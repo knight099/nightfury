@@ -1,4 +1,5 @@
 import type {
+  OpsMetrics,
   AgentSummary,
   AlertRule,
   NotifyContact,
@@ -216,6 +217,10 @@ class ApiClient {
       method: "POST",
       body: JSON.stringify({ offer, quality }),
     });
+  }
+
+  async getOpsMetrics(days = 7): Promise<OpsMetrics> {
+    return this.request<OpsMetrics>(`/api/metrics/ops?days=${days}`);
   }
 
   async getIceServers(): Promise<{ iceServers: RTCIceServer[] }> {

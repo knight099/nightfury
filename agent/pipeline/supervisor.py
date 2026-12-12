@@ -6,7 +6,7 @@ import os
 from config import config
 from models import CameraConfig
 from camera_worker import CameraWorker
-from capacity import CapacityTracker
+from capacity import CapacityTracker, SystemLoad
 from vision_router import VisionRouter
 from api_client import ApiClient
 from event_outbox import OutboxSender, get_outbox
@@ -74,6 +74,7 @@ class WorkerSupervisor:
         # config.max_cameras is now a ceiling an operator can set, not the
         # capacity itself — the box measures what it can actually run.
         self.capacity = CapacityTracker(config.max_cameras)
+        self.system_load = SystemLoad()
         # Cameras the backend assigned that this box could not start. Reported
         # every heartbeat so the backend can mark them unassigned and place
         # them elsewhere. Never silently dropped.
@@ -378,6 +379,7 @@ class WorkerSupervisor:
             load_reason=load_reason,
             rejected_cameras=sorted(self.rejected),
             event_backlog=await self._event_backlog(),
+            system=self.system_load.read(),
         )
 
         # Restart dead workers

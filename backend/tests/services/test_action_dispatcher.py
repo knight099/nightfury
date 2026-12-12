@@ -64,6 +64,7 @@ async def test_evaluate_event_only_enqueues(db_session, test_org, monkeypatch):
     assert await action_dispatcher.drain_once(db_session) == 1
     await db_session.refresh(rows[0])
     assert rows[0].status == "sent"
+    assert rows[0].delivered_at is not None
     assert rows[0].attempts == 1
     assert sent[0]["channel"] == "sms"
 

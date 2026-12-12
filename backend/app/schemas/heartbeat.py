@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CameraHeartbeat(BaseModel):
@@ -28,6 +28,13 @@ class EventBacklog(BaseModel):
     oldest_seconds: int | None = None
     bytes: int = 0
     dropped: int = 0
+
+
+class SystemLoad(BaseModel):
+    """Whole-box CPU and memory, as the pipeline sees it."""
+    cpu_percent: float = Field(ge=0, le=100)
+    memory_used_mb: int = Field(ge=0)
+    memory_total_mb: int = Field(ge=0)
 
 
 class HeartbeatRequest(BaseModel):
@@ -66,6 +73,7 @@ class HeartbeatRequest(BaseModel):
     # Persist-first outbox on the box: {"pending": n, "oldest_seconds": s,
     # "bytes": b, "dropped": d}. Absent from boxes older than the outbox.
     event_backlog: EventBacklog | None = None
+    system: SystemLoad | None = None
 
     # Legacy single-camera shape
     camera_id: str | None = None

@@ -68,6 +68,7 @@ class ApiClient:
         load_reason: str | None,
         rejected_cameras: list[str],
         event_backlog: dict | None = None,
+        system: dict | None = None,
     ) -> bool:
         """Send ONE heartbeat covering every camera on this box.
 
@@ -87,6 +88,8 @@ class ApiClient:
         }
         if event_backlog is not None:
             payload["event_backlog"] = event_backlog
+        if system is not None:
+            payload["system"] = system
         return await self._post_heartbeat(payload)
 
     async def _post_heartbeat(self, payload: dict) -> bool:

@@ -376,6 +376,10 @@ async def worker_heartbeat(
         if body.event_backlog is not None:
             agent.event_backlog = max(0, body.event_backlog.pending)
             agent.event_backlog_oldest_seconds = body.event_backlog.oldest_seconds
+        if body.system is not None:
+            agent.cpu_percent = body.system.cpu_percent
+            agent.memory_used_mb = body.system.memory_used_mb
+            agent.memory_total_mb = body.system.memory_total_mb
         # An agent that has never had a site (paired before this column
         # existed, or paired before any camera was registered) adopts the site
         # of the cameras it is actually serving.

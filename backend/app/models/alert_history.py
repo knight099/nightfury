@@ -34,7 +34,10 @@ class AlertHistory(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Despite the name, set when the row is queued. delivered_at is when the
+    # provider accepted it, the end of the event-to-alert measurement.
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Which escalation rung produced this delivery. NULL = the rule's initial
     # fire. Keeping it here rather than on the event means the ladder holds no
     # state of its own: history IS the record of what was sent, so the sweep

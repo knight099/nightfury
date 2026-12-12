@@ -488,3 +488,29 @@ export interface AssistantMessageResponse {
   navigate: string | null;
   stopped_early: boolean;
 }
+
+/** GET /api/metrics/ops */
+export interface OpsMetrics {
+  days: number;
+  event_to_alert: { samples: number; p50_seconds: number | null; p95_seconds: number | null };
+  rules: {
+    rule_id: string;
+    name: string;
+    mode: string;
+    events_matched: number;
+    events_reviewed: number;
+    false_alarms: number;
+    false_alarm_rate: number | null;
+  }[];
+  boxes: {
+    agent_id: string;
+    machine_id: string;
+    cameras: number;
+    cpu_percent: number | null;
+    memory_used_mb: number | null;
+    memory_total_mb: number | null;
+    cpu_percent_per_camera: number | null;
+    memory_mb_per_camera: number | null;
+    last_seen_at: string | null;
+  }[];
+}

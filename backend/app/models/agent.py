@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import Float, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -68,6 +68,10 @@ class Agent(Base):
     # the network, not lost.
     event_backlog: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     event_backlog_oldest_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Whole-box load from the last heartbeat (latest value only, no history).
+    cpu_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
+    memory_used_mb: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    memory_total_mb: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

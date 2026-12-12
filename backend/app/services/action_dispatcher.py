@@ -114,6 +114,7 @@ async def drain_once(db: AsyncSession, now: datetime | None = None) -> int:
 
         if ok:
             row.status = "sent"
+            row.delivered_at = datetime.now(timezone.utc)
             row.last_error = None
             row.next_attempt_at = None
         elif row.attempts >= MAX_ATTEMPTS_BY_CHANNEL.get(row.channel, MAX_ATTEMPTS):
