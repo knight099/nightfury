@@ -210,7 +210,9 @@ Design + gap analysis: `docs/superpowers/plans/2026-08-18-mall-scale-architectur
 
 ### Cross-camera journeys (COMPLETE)
 - Operator-drawn adjacency (`camera_connections`) plus event timing correlates activity across cameras into a path
-- Journeys themselves use no appearance at all; the summary sentence is templated, never model-generated, so the "may or may not be the same person" caveat cannot drift into a certainty. Appearance matching is the separate, opt-in re-identification feature below
+- `build_journey` walks both ways from the opened event (any route the map allows: 1→3→2, 2→1→3→1, …; the same path whichever event on it is opened), only through events of the same kind (person-like, vehicle, animal), and allows a return to a camera after 60s (`MIN_RETURN`; quicker is someone standing in an overlap). With re-ID on, a candidate scoring below `REID_MIN_SCORE` is ruled out (keeps two people who cross apart); the next sighting in time still wins, never the best score further on. Steps carry `is_seed` and `appearance_score`
+- Shown on the event page (`JourneyCard`, "Show on map") and drawn on `/app/map?event=<id>` (numbered stops, gold path). The assistant's `trace_journey` tool returns the same path plus look-alikes
+- The summary sentence is templated, never model-generated, so the "may or may not be the same person" caveat cannot drift into a certainty. Tests: `backend/tests/services/test_journeys.py`
 - Design: `docs/superpowers/specs/2026-08-13-camera-map-journeys-design.md`
 
 ### Footfall counting (COMPLETE — estimates only)

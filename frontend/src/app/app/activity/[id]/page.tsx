@@ -145,7 +145,7 @@ export default function EventDetailPageV2() {
       {/* Renders nothing unless this event correlates with activity on a
           connected camera. Journeys are adjacency + timing, never re-ID. */}
       <div className="mb-4">
-        <JourneyCard eventId={event.id} />
+        <JourneyCard eventId={event.id} mapHref={`/app/map?event=${event.id}`} />
         <AppearanceMatchesCard eventId={event.id} />
       </div>
 

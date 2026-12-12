@@ -430,6 +430,81 @@ async def get_camera_connections(ctx: ToolContext, site_id: str) -> dict:
     }
 
 
+# ─── trace_journey ───────────────────────────────────────────────────────────
+# Mirrors GET /api/events/{id}/journey (+ /appearance-matches when the org has
+# re-identification on), org-hardened as above.
+
+TRACE_JOURNEY_DECL = {
+    "name": "trace_journey",
+    "description": (
+        "Trace where someone (or a vehicle) went across the camera map around "
+        "one event: the path through connected cameras before and after it, "
+        "in time order, with the connection used and, when re-identification "
+        "is on, the clothing-similarity score of each hop. Use for 'where did "
+        "they go', 'where did they come from', 'follow this person'. Always "
+        "pass on the caveat: it is not identity."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "event_id": {"type": "string", "description": "Event UUID to trace from."},
+            "window_minutes": {"type": "integer", "description": "Max gap between hops, default 10, cap 60."},
+        },
+        "required": ["event_id"],
+    },
+}
+
+
+@register(TRACE_JOURNEY_DECL)
+async def trace_journey(ctx: ToolContext, event_id: str, window_minutes: int | None = None) -> dict:
+    from app.config import settings
+    from app.models.organization import Organization
+    from app.services import journeys, reid
+
+    q = select(Event).where(Event.org_id == ctx.org_id, Event.id == uuid.UUID(event_id))
+    q = scope_to_sites(q, Event.site_id, ctx.user)
+    event = (await ctx.db.execute(q)).scalar_one_or_none()
+    if event is None:
+        return {"error": "event not found"}
+
+    window = journeys.DEFAULT_WINDOW
+    if window_minutes:
+        window = timedelta(minutes=max(1, min(int(window_minutes), 60)))
+    journey = await journeys.build_journey(ctx.db, event, window=window)
+    names = await _camera_names(ctx, {s.camera_id for s in journey.steps})
+    out = {
+        "has_journey": journey.has_journey,
+        "summary": journey.summary,
+        "steps": [
+            {
+                "order": i + 1,
+                "camera_id": str(s.camera_id),
+                "camera_name": names.get(s.camera_id, s.camera_name),
+                "event_id": str(s.event_id),
+                "timestamp": _iso(s.timestamp),
+                "event_type": s.event_type,
+                "via": s.via,
+                "clothing_similarity": s.appearance_score,
+                "is_this_event": s.is_seed,
+            }
+            for i, s in enumerate(journey.steps)
+        ],
+        "caveat": "Linked by camera adjacency and timing (plus clothing similarity when re-identification is on). "
+                  "No face recognition; this may or may not be the same person.",
+    }
+    org = await ctx.db.get(Organization, ctx.org_id)
+    if org is not None and reid.reid_enabled(org):
+        matches = await reid.appearance_matches(
+            ctx.db, ctx.user, event, settings.reid_window_minutes, settings.reid_min_score, limit=10
+        )
+        out["look_alikes"] = [
+            {"event_id": str(m["event_id"]), "camera_name": m["camera_name"],
+             "timestamp": _iso(m["timestamp"]), "score": m["score"], "strength": m["strength"]}
+            for m in matches["matches"]
+        ]
+    return out
+
+
 # ─── get_digests ─────────────────────────────────────────────────────────────
 # Mirrors backend/app/api/digests.py:list_digests (`_scope`), org-hardened.
 

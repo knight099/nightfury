@@ -35,6 +35,10 @@ class JourneyStepResponse(BaseModel):
     severity: str
     # Operator's label for the connection walked to reach this step.
     via: str | None = None
+    # Clothing similarity to the previous step when re-identification is on.
+    appearance_score: float | None = None
+    # The event the journey was built around.
+    is_seed: bool = False
 
 
 class JourneyResponse(BaseModel):

@@ -178,7 +178,8 @@ async def event_journey(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Correlate this event forward across adjacent cameras.
+    """The path through this event across adjacent cameras: where it
+    probably came from and where it went.
 
     Most events return ``has_journey: false`` — that is the normal outcome,
     not an error. A journey only exists when something actually happened on a

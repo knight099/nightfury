@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { Camera as CameraIcon, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { StatusDot } from "@/components/shared/status-dot";
@@ -23,7 +24,7 @@ import type { CameraConnection } from "@/types";
  * turn "which cameras are linked" into something you see, not something you
  * read out of a list.
  */
-export default function CameraMapV2() {
+export default function CameraMapV2({ eventId = null }: { eventId?: string | null } = {}) {
   const qc = useQueryClient();
   const [siteId, setSiteId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -32,7 +33,19 @@ export default function CameraMapV2() {
     queryKey: ["sites"],
     queryFn: () => api.getSites(),
   });
-  const activeSiteId = siteId ?? sites?.[0]?.id ?? null;
+  const { data: seedEvent } = useQuery({
+    queryKey: ["event", eventId],
+    queryFn: () => api.getEvent(eventId as string),
+    enabled: !!eventId,
+  });
+  const { data: journey } = useQuery({
+    queryKey: ["journey", eventId],
+    queryFn: () => api.getEventJourney(eventId as string),
+    enabled: !!eventId,
+  });
+  const activeSiteId = siteId ?? seedEvent?.site_id ?? sites?.[0]?.id ?? null;
+  const showJourney = !!journey && !!seedEvent && activeSiteId === seedEvent.site_id;
+  const trail = showJourney ? journey.steps : [];
 
   const { data: cameras, isLoading: camsLoading } = useQuery({
     queryKey: ["cameras", activeSiteId],
@@ -227,6 +240,24 @@ export default function CameraMapV2() {
                 />
               );
             })}
+            {trail.slice(1).map((step, i) => {
+              const a = positions[trail[i].camera_id];
+              const b = positions[step.camera_id];
+              if (!a || !b) return null;
+              return (
+                <line
+                  key={`trail-${step.event_id}`}
+                  x1={a[0]}
+                  y1={a[1]}
+                  x2={b[0]}
+                  y2={b[1]}
+                  stroke="#ffca64"
+                  strokeLinecap="round"
+                  strokeWidth={3}
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
           </svg>
 
           {(connections ?? []).map((conn: CameraConnection) => {
@@ -266,6 +297,9 @@ export default function CameraMapV2() {
             const [x, y] = positions[camera.id] ?? [50, 50];
             const isSelected = selected === camera.id;
             const isLinked = linkedToSelected.has(camera.id);
+            const stops = trail
+              .map((t, i) => ({ n: i + 1, t }))
+              .filter(({ t }) => t.camera_id === camera.id);
             return (
               <button
                 key={camera.id}
@@ -293,6 +327,23 @@ export default function CameraMapV2() {
                 <span className="line-clamp-2 text-center text-[12px] font-bold leading-tight break-words">
                   {camera.name}
                 </span>
+                {stops.length > 0 && (
+                  <span className="absolute -left-2 -top-2 flex gap-0.5">
+                    {stops.map(({ n, t }) => (
+                      <span
+                        key={t.event_id}
+                        title={new Date(t.timestamp).toLocaleTimeString()}
+                        className={`flex h-[20px] min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-bold ${
+                          t.is_seed
+                            ? "bg-[#64e6c2] text-[#0b0e13]"
+                            : "bg-[#ffca64] text-[#0b0e13]"
+                        }`}
+                      >
+                        {n}
+                      </span>
+                    ))}
+                  </span>
+                )}
                 {selected && isLinked && (
                   <span className="text-center text-[10px] font-normal leading-tight text-[oklch(79.2%_0.209_151.711)]">
                     linked — click to unlink
@@ -309,6 +360,40 @@ export default function CameraMapV2() {
           )}
         </div>
       )}
+      {showJourney && journey.has_journey && (
+        <div className="mt-4 rounded-[14px] border border-[#27303c] bg-[#131922]/95 p-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[12.5px] font-semibold text-[#ffca64]">Journey</span>
+            <Link href="/app/map" className="text-[11.5px] text-[#a2afbd] hover:underline">
+              Clear
+            </Link>
+          </div>
+          <ol className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#e6ebf0]">
+            {trail.map((t, i) => (
+              <li key={t.event_id} className="flex items-center gap-2">
+                {i > 0 && <span className="text-[#a2afbd]">→</span>}
+                <Link href={`/app/activity/${t.event_id}`} className="hover:underline">
+                  <span className={t.is_seed ? "text-[#64e6c2]" : "text-[#ffca64]"}>{i + 1}</span>{" "}
+                  {t.camera_name}{" "}
+                  <span className="font-mono text-[11px] text-[#a2afbd]">
+                    {new Date(t.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                  {t.appearance_score != null && (
+                    <span className="text-[11px] text-[#a2afbd]"> · {Math.round(t.appearance_score * 100)}%</span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-1.5 text-[11px] leading-snug text-[#a2afbd]">{journey.summary}</p>
+        </div>
+      )}
+      {showJourney && !journey.has_journey && (
+        <div className="mt-4 rounded-[14px] border border-[#27303c] bg-[#131922]/95 p-3 text-[12px] text-[#a2afbd]">
+          Nothing on a connected camera around this event.
+        </div>
+      )}
+
     </Page>
   );
 }

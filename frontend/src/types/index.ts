@@ -417,6 +417,10 @@ export interface JourneyStep {
   severity: string;
   /** Operator's label for the connection walked to reach this step. */
   via: string | null;
+  /** Clothing similarity to the previous step (re-ID on), else null. */
+  appearance_score: number | null;
+  /** The event the journey was opened from. */
+  is_seed: boolean;
 }
 
 export interface Journey {

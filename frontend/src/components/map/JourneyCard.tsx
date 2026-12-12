@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { SeverityBadge } from "@/components/shared/severity-badge";
@@ -10,7 +11,7 @@ import { SeverityBadge } from "@/components/shared/severity-badge";
  * Renders nothing when there is no journey — which is the case for most
  * events, and is a normal outcome rather than an empty state worth showing.
  */
-export function JourneyCard({ eventId }: { eventId: string }) {
+export function JourneyCard({ eventId, mapHref }: { eventId: string; mapHref?: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ["journey", eventId],
     // Fetched on demand rather than eagerly for every row in a feed: at mall
@@ -23,9 +24,17 @@ export function JourneyCard({ eventId }: { eventId: string }) {
 
   return (
     <section className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-4">
-      <h3 className="font-heading text-sm font-semibold text-[#F5F5F5]">
-        Seen on connected cameras
-      </h3>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-heading text-sm font-semibold text-[#F5F5F5]">
+          Seen on connected cameras
+        </h3>
+        {mapHref && (
+          <Link href={mapHref} className="text-xs text-[#1E90FF] hover:underline">
+            Show on map
+          </Link>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-[#A3A3A3]">{data.summary}</p>
 
       <ol className="mt-3 space-y-0">
         {data.steps.map((step, i) => (
@@ -33,7 +42,7 @@ export function JourneyCard({ eventId }: { eventId: string }) {
             <div className="flex flex-col items-center">
               <span
                 className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                  i === 0 ? "bg-[#1E90FF]" : "bg-[#2A2A2A]"
+                  step.is_seed ? "bg-[#1E90FF]" : "bg-[#3A3A3A]"
                 }`}
               />
               {i < data.steps.length - 1 && (
@@ -42,7 +51,9 @@ export function JourneyCard({ eventId }: { eventId: string }) {
             </div>
             <div className="flex-1 pb-3">
               <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs text-[#666666]">{i + 1}</span>
                 <span className="text-sm text-[#F5F5F5]">{step.camera_name}</span>
+                {step.is_seed && <span className="text-xs text-[#1E90FF]">this event</span>}
                 <SeverityBadge severity={step.severity} />
                 <span className="font-mono text-xs text-[#666666]">
                   {new Date(step.timestamp).toLocaleTimeString("en-IN", {
@@ -51,8 +62,14 @@ export function JourneyCard({ eventId }: { eventId: string }) {
                   })}
                 </span>
               </div>
-              {step.via && (
-                <div className="mt-0.5 text-xs text-[#666666]">via {step.via}</div>
+              {(step.via || step.appearance_score != null) && (
+                <div className="mt-0.5 text-xs text-[#666666]">
+                  {step.via && <>via {step.via}</>}
+                  {step.via && step.appearance_score != null && " · "}
+                  {step.appearance_score != null && (
+                    <>clothing match {Math.round(step.appearance_score * 100)}%</>
+                  )}
+                </div>
               )}
             </div>
           </li>
@@ -63,8 +80,9 @@ export function JourneyCard({ eventId }: { eventId: string }) {
           one above reads as "we tracked this person", which is a claim the
           system cannot make and deliberately does not make. */}
       <p className="mt-1 border-t border-[#2A2A2A] pt-3 text-xs text-[#666666]">
-        Linked by camera location and timing only — no face recognition is
-        used, so this may or may not be the same person.
+        Linked by camera location and timing
+        {data.steps.some((s) => s.appearance_score != null) ? ", plus clothing similarity" : " only"} — no
+        face recognition is used, so this may or may not be the same person.
       </p>
     </section>
   );
