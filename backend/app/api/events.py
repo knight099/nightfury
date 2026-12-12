@@ -377,7 +377,7 @@ async def appearance_matches(
     result = await reid.appearance_matches(
         db, user, event,
         window_minutes or settings.reid_window_minutes,
-        min_score if min_score is not None else settings.reid_min_score,
+        min_score,
     )
     snaps = await asyncio.gather(*[_signed_or_data_uri(m["snapshot_url"]) for m in result["matches"]])
     for m, snap in zip(result["matches"], snaps):

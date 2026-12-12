@@ -149,8 +149,9 @@ async def _sightings(db: AsyncSession, event_ids) -> dict[uuid.UUID, list]:
     return out
 
 
-def _similarity(a: list, b: list) -> float | None:
-    """Best cosine between any person in ``a`` and any in ``b`` (same descriptor)."""
+def _similarity(a: list, b: list) -> tuple[float, str] | None:
+    """Best cosine between any person in ``a`` and any in ``b`` (same
+    descriptor), with the descriptor it was measured with."""
     from app.services.reid import cosine
 
     best = None
@@ -158,7 +159,8 @@ def _similarity(a: list, b: list) -> float | None:
         for y in b:
             if x.model == y.model:
                 score = cosine(x.embedding, y.embedding)
-                best = score if best is None else max(best, score)
+                if best is None or score > best[0]:
+                    best = (score, x.model)
     return best
 
 
@@ -173,15 +175,14 @@ async def build_journey(
     from, then forwards to where it went, across operator-drawn connections.
 
     Each step goes to a connected camera with an event about the same kind of
-    thing within ``window`` of the previous step. When both events carry
-    appearance vectors (re-identification on), the best-looking match wins
-    and clearly different-looking people are skipped; otherwise the closest
-    in time wins. ``max_chain`` bounds the whole path, seed included.
+    thing within ``window`` of the previous step; the closest in time wins.
+    When both events carry appearance vectors (re-identification on), a
+    candidate scoring below its descriptor's ``rule_out`` (or ``min_score``
+    when given) is skipped as clearly somebody else. ``max_chain`` bounds the
+    whole path, seed included.
     """
-    if min_score is None:
-        from app.config import settings
+    from app.services.reid import thresholds
 
-        min_score = settings.reid_min_score
     graph = await _adjacency(db, seed.site_id)
     names = dict(
         (await db.execute(select(Camera.id, Camera.name).where(Camera.site_id == seed.site_id))).all()
@@ -242,9 +243,14 @@ async def build_journey(
                 scored = []
                 for e in candidates:
                     there = vectors.get(e.id)
-                    score = _similarity(here, there) if there else None
-                    if score is not None and score < min_score:
-                        continue  # looks like somebody else
+                    sim = _similarity(here, there) if there else None
+                    score = sim[0] if sim else None
+                    # Ruled out only when clearly somebody else: the same
+                    # person, turned round or under other light, scores well
+                    # under the match threshold on real footage.
+                    floor = min_score if min_score is not None else (thresholds(sim[1]).rule_out if sim else 0)
+                    if score is not None and score < floor:
+                        continue
                     scored.append((e, score))
                 # Appearance only rules people out; the next sighting in time
                 # still wins, or a better-lit camera further on would make the

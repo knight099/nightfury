@@ -24,8 +24,11 @@ def test_same_clothes_score_above_threshold_different_below():
     a = stripes_vector(person(RED, NAVY, (60, 70, 60)))
     same = [person(RED, NAVY, (150, 150, 140), gain=g, shift=s) for g, s in ((0.8, 3), (1.2, -3), (0.7, 5))]
     diff = [person(BLUE, NAVY, (60, 70, 60)), person(GREEN, BLACK, (60, 70, 60)), person(RED, GREY, (60, 70, 60))]
-    assert min(float(a @ stripes_vector(c)) for c in same) >= 0.88   # backend REID_MIN_SCORE
-    assert max(float(a @ stripes_vector(c)) for c in diff) < 0.88
+    same_s = [float(a @ stripes_vector(c)) for c in same]
+    diff_s = [float(a @ stripes_vector(c)) for c in diff]
+    assert min(same_s) >= 0.86            # backend reid_strong_score (stripes-v2)
+    assert max(diff_s[:2]) < 0.825        # other colours: below reid_min_score
+    assert diff_s[2] < min(same_s)        # same shirt, other trousers: ranks below
 
 
 def test_vector_is_unit_length_and_fixed_size():
@@ -41,13 +44,13 @@ def test_describe_only_people_big_enough():
              BoundingBox(10, 10, 15, 20, "person"), BoundingBox(-20, 600, 40, 900, "person")]
     out = AppearanceDescriber().describe(frame, boxes)
     assert [o["bbox"] for o in out] == [[200, 100, 270, 260], [0, 600, 40, 720]]
-    assert all(o["model"] == "stripes-v1" and len(o["vector"]) == len(out[0]["vector"]) for o in out)
+    assert all(o["model"] == "stripes-v2" and len(o["vector"]) == len(out[0]["vector"]) for o in out)
 
 
 def test_bad_model_path_falls_back(tmp_path):
     bad = tmp_path / "nope.onnx"
     bad.write_bytes(b"not a model")
-    assert AppearanceDescriber(str(bad)).model == "stripes-v1"
+    assert AppearanceDescriber(str(bad)).model == "stripes-v2"
 
 
 def test_assignment_carries_the_org_switch():

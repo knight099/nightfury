@@ -211,3 +211,39 @@ async def test_a_better_match_further_on_does_not_skip_the_camera_between(db_ses
     await db_session.flush()
     for seed in events:
         assert (await _path(db_session, seed, names))[0] == "132"
+
+
+def _toward(base, other, w):
+    v = [(1 - w) * x + w * y for x, y in zip(base, other)]
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v]
+
+
+async def test_same_person_turned_round_stays_on_the_path(db_session):
+    """Real footage: one person on two cameras often scores well under the
+    match threshold (about 0.7-0.85 with stripes-v2). Only a clearly
+    different person (below rule_out) may break the path."""
+    from app.services.reid import thresholds
+
+    org = await _org(db_session, "turn")
+    cams, names = await _map(db_session, org, [(1, 2), (2, 3)], 3)
+    events = await _walk(db_session, org, cams, [1, 2, 3])
+    for e, v in zip(events, (RED, _toward(RED, BLUE, 0.45), _unit(12, 13))):
+        db_session.add(PersonSighting(org_id=org.id, site_id=e.site_id, camera_id=e.camera_id, event_id=e.id,
+                                      timestamp=e.timestamp, bbox=[0, 0, 10, 30], model="stripes-v2", embedding=v))
+    await db_session.flush()
+    got, j = await _path(db_session, events[0], names)
+    s12 = j.steps[1].appearance_score
+    assert thresholds("stripes-v2").rule_out < s12 < thresholds("stripes-v2").min_score
+    # 1 -> 2 kept although under the match threshold; 2 -> 3 is someone else.
+    assert got == "12"
+
+
+def test_thresholds_are_per_descriptor():
+    from app.services.reid import strength, thresholds
+
+    s, o = thresholds("stripes-v2"), thresholds("onnx:youtu.onnx")
+    assert o.min_score < s.min_score and o.rule_out <= o.min_score <= o.strong
+    assert strength(0.75, "onnx:youtu.onnx") == "strong"
+    assert strength(0.75, "stripes-v2") == "possible"
+    assert thresholds("stripes-v1").min_score == 0.88  # boxes not yet upgraded

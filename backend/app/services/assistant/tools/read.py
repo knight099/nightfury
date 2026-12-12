@@ -495,7 +495,7 @@ async def trace_journey(ctx: ToolContext, event_id: str, window_minutes: int | N
     org = await ctx.db.get(Organization, ctx.org_id)
     if org is not None and reid.reid_enabled(org):
         matches = await reid.appearance_matches(
-            ctx.db, ctx.user, event, settings.reid_window_minutes, settings.reid_min_score, limit=10
+            ctx.db, ctx.user, event, settings.reid_window_minutes, limit=10
         )
         out["look_alikes"] = [
             {"event_id": str(m["event_id"]), "camera_name": m["camera_name"],

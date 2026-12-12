@@ -190,9 +190,19 @@ class Settings(BaseSettings):
     # event still counts as the same visitor, and how many cameras one
     # journey may span.
     # Cross-camera re-identification (appearance similarity, opt-in per org).
+    # Scores only mean something per descriptor, so each has its own three.
+    # Measured on recorded CCTV (agent/pipeline/tools/footage_eval.py, six
+    # clips): min = 5% of different-people pairs pass, strong = 1%, rule_out =
+    # 95% of same-person pairs clear it (journeys drop a candidate below it).
     reid_window_minutes: int = 60
-    reid_min_score: float = 0.88
-    reid_strong_score: float = 0.93
+    reid_min_score: float = 0.83  # stripes-v2, the box's default descriptor
+    reid_strong_score: float = 0.86
+    reid_rule_out_score: float = 0.35
+    # Any "onnx:<file>" descriptor; measured with OpenCV zoo's Youtu re-ID
+    # model. Another network needs its own run of footage_eval.
+    reid_onnx_min_score: float = 0.68
+    reid_onnx_strong_score: float = 0.71
+    reid_onnx_rule_out_score: float = 0.30  # 97.6% same-person kept: 0.39 (95%) broke real paths
     journey_window_minutes: int = 10
     journey_max_chain: int = 5
     # Agentic setup: frames sampled per camera and over how long. Travels

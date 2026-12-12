@@ -2,7 +2,9 @@
 
 The edge box describes each person in an event's frame with an appearance
 vector (``agent/pipeline/reid.py``: clothing colour, brightness and texture
-by body stripe, or an OSNet-style ONNX model when the box has one). Vectors
+by body stripe, or an OSNet-style ONNX model when the box has one). Each
+descriptor has its own thresholds (``thresholds``), measured on recorded
+CCTV with ``agent/pipeline/tools/footage_eval.py``. Vectors
 are stored per event in ``person_sightings``. Given one event, this module
 finds events at the same site within a time window whose people look alike,
 and strings the best match per camera into a trail.
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from dataclasses import dataclass
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -92,8 +95,30 @@ def cosine(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b))
 
 
-def strength(score: float) -> str:
-    return "strong" if score >= settings.reid_strong_score else "possible"
+@dataclass(frozen=True)
+class Thresholds:
+    min_score: float
+    strong: float
+    rule_out: float
+
+
+# Boxes not yet upgraded still send stripes-v1 (measured the same way).
+STRIPES_V1 = Thresholds(0.88, 0.93, 0.38)
+
+
+def thresholds(model: str) -> Thresholds:
+    """Cosine scores are only comparable within one descriptor: an ONNX
+    network's "same person" sits far lower than the stripes descriptors'."""
+    if model.startswith("onnx:"):
+        return Thresholds(settings.reid_onnx_min_score, settings.reid_onnx_strong_score,
+                          settings.reid_onnx_rule_out_score)
+    if model == "stripes-v1":
+        return STRIPES_V1
+    return Thresholds(settings.reid_min_score, settings.reid_strong_score, settings.reid_rule_out_score)
+
+
+def strength(score: float, model: str = "stripes-v2") -> str:
+    return "strong" if score >= thresholds(model).strong else "possible"
 
 
 async def appearance_matches(
@@ -101,7 +126,7 @@ async def appearance_matches(
     user: User,
     event: Event,
     window_minutes: int,
-    min_score: float,
+    min_score: float | None = None,
     limit: int = 20,
 ) -> dict:
     """Events at the event's site, within ``window_minutes`` either side,
@@ -113,8 +138,12 @@ async def appearance_matches(
     seeds = (await db.execute(
         select(PersonSighting).where(PersonSighting.event_id == event.id)
     )).scalars().all()
+    # No explicit floor: each descriptor's own (see ``thresholds``).
+    floor = {m: (min_score if min_score is not None else thresholds(m).min_score)
+             for m in {s.model for s in seeds}}
     base = {"people": len(seeds), "matches": [], "trail": [], "caveat": CAVEAT,
-            "window_minutes": window_minutes, "min_score": min_score}
+            "window_minutes": window_minutes,
+            "min_score": min_score if min_score is not None else (min(floor.values()) if floor else None)}
     if not seeds:
         return base
 
@@ -143,13 +172,13 @@ async def appearance_matches(
             if seed.model != s.model:
                 continue
             score = cosine(seed.embedding, s.embedding)
-            if score < min_score:
+            if score < floor[s.model]:
                 continue
             cur = best.get(s.event_id)
             if cur is None or score > cur["score"]:
                 best[s.event_id] = {
                     "event_id": s.event_id, "camera_id": s.camera_id, "camera_name": camera_name,
-                    "timestamp": s.timestamp, "score": round(score, 3), "strength": strength(score),
+                    "timestamp": s.timestamp, "score": round(score, 3), "strength": strength(score, s.model),
                     "bbox": s.bbox, "seed_bbox": seed.bbox,
                 }
     if not best:

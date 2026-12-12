@@ -7,12 +7,16 @@ per frame), so it costs a few milliseconds when something already happened.
 
 Two describers, chosen by ``REID_MODEL_PATH``:
 
-* ``stripes-v1`` (default, no model file): the person box is cut into six
+* ``stripes-v2`` (default, no model file): the person box is cut into six
   horizontal stripes (head to feet) on its central 70% (less background).
   Each stripe contributes a hue/saturation histogram (clothing colour),
   a brightness histogram and a gradient-orientation histogram (texture,
   which still works on grey infrared frames). Each part is normalised,
   square-rooted (Hellinger) and weighted, then the whole vector normalised.
+  v2 (16x4 hue/saturation bins, was 8x3) lifts same-person recall at a 5%
+  false-match rate from 38% to 42% on recorded CCTV
+  (``tools/footage_eval.py``, six clips). Its scores are not comparable
+  with v1's, hence the new name: the backend only compares like with like.
 * ``onnx:<file>``: any person re-ID network exported to ONNX that takes a
   256x128 RGB crop with ImageNet normalisation and returns one feature
   vector (OSNet, ResNet-50 BoT and the like). Much better at telling apart
@@ -35,7 +39,8 @@ STRIPES = 6
 CROP_W, CROP_H = 64, 128
 MIN_W, MIN_H = 12, 28
 MAX_PEOPLE = 8
-_H_BINS, _S_BINS, _V_BINS, _G_BINS = 8, 3, 8, 8
+STRIPES_MODEL = "stripes-v2"
+_H_BINS, _S_BINS, _V_BINS, _G_BINS = 16, 4, 8, 8
 _WEIGHTS = {"colour": 1.0, "light": 0.35, "texture": 0.5}
 _MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 _STD = np.array([0.229, 0.224, 0.225], np.float32)
@@ -49,13 +54,13 @@ def _norm(v: np.ndarray) -> np.ndarray:
 class AppearanceDescriber:
     def __init__(self, model_path: str | None = None):
         self._net = None
-        self.model = "stripes-v1"
+        self.model = STRIPES_MODEL
         if model_path:
             try:
                 self._net = cv2.dnn.readNetFromONNX(model_path)
                 self.model = f"onnx:{os.path.basename(model_path)}"[:64]
             except Exception as exc:  # noqa: BLE001 — fall back, never stop events
-                logger.warning("re-ID model %s failed to load (%s); using stripes-v1", model_path, exc)
+                logger.warning("re-ID model %s failed to load (%s); using %s", model_path, exc, STRIPES_MODEL)
 
     # -- public ----------------------------------------------------------
 
