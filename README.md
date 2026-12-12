@@ -4,6 +4,8 @@ AI-powered CCTV event-intelligence SaaS. Instead of humans watching camera feeds
 
 It also has a consumer onboarding path: a small LAN agent lets non-technical users connect a home NVR (Hikvision/Dahua/CP Plus, etc.) without port-forwarding. The agent is a **self-contained edge box** — it runs the detection pipeline on the customer's own premises and talks directly to the backend.
 
+Review the [security and deployment checklist](SECURITY.md) before deploying.
+
 ## Proposed AI agent and account changes
 
 The [architecture plan](docs/superpowers/specs/2026-12-12-openai-logical-agents.md) separates edge devices from user-defined monitoring tasks and explains optional ChatGPT sign-in and plan sharing. The [implementation plan](docs/superpowers/plans/2026-12-12-openai-logical-agents.md) covers migration, testing and rollout. These features are proposed.

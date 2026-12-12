@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.agents import enqueue_setup_job
-from app.api.alerts import _validate_webhook_url
+from app.services.alert_policy import validate_webhook_url
 from app.config import settings
 from app.core.database import get_db
 from app.core.redis import get_redis
@@ -489,7 +489,7 @@ async def apply_suggested_alert(
         raise HTTPException(status_code=400, detail="Add at least one person or siren to notify")
     for c in contacts:
         if c["type"] == "webhook":
-            _validate_webhook_url(c["value"])
+            validate_webhook_url(c["value"])
 
     rule = AlertRule(
         org_id=row.org_id,

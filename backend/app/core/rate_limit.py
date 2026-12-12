@@ -72,6 +72,7 @@ async def check_rate_limit(
 # Each entry: (method or "*", path, limit, window_seconds, scope)
 # scope: "ip" -> key by client IP, "session" -> key by bearer-token tail
 _ROUTE_RULES: list[tuple[str, str, int, int, str]] = [
+    ("POST", "/api/assistant/message", 20, 60, "session"),
     ("POST", "/api/auth/login", 10, 60, "ip"),
     ("POST", "/api/auth/signup", 5, 3600, "ip"),
     ("POST", "/api/agents/pair", 20, 3600, "ip"),
