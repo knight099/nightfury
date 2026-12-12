@@ -22,7 +22,6 @@
 
 ### Not Yet Built (Planned)
 - Nginx-RTMP server config (for RTMP push mode receiving)
-- Local event queue (SQLite fallback when backend unreachable)
 - Model hot-swap / OTA update capability
 - GCE instance template / auto-scaling config
 - Integration tests with real RTSP streams
@@ -115,9 +114,9 @@
 - Encode snapshot as WebP quality 85 (~50-100KB)
 - Cut 10s clip from ring buffer (5s before + 5s after event)
 - Encode clip as H.264 MP4 via FFmpeg subprocess (CRF 28, fast preset)
-- Upload snapshot + clip to GCS asynchronously
-- POST event to backend `/internal/events` endpoint
-- On backend unreachable: log locally, retry on next heartbeat cycle
+- Persist first: the event, snapshot and clip go into the disk outbox (`event_outbox.py`) before any upload or POST
+- Then upload snapshot → upload clip → POST `/internal/events` with `client_event_id`, each step's result stored; failures back off and the supervisor's drain loop retries (backend dedupes on `client_event_id`)
+- Outbox is bounded (`OUTBOX_MAX_BYTES`, `OUTBOX_MAX_ROWS`); oldest clips are shed first, then oldest events; backlog reported in the heartbeat as `event_backlog`
 
 ### Live snapshot upload
 - Each camera worker uploads its latest decoded frame as WebP q70 to GCS `latest/{camera_id}.webp` every 2s
@@ -163,6 +162,7 @@ worker/
 ├── prompt_builder.py    # Camera-config-driven prompts
 ├── event_packager.py    # Annotate, clip, upload, post
 ├── gcs_uploader.py      # GCS upload
+├── event_outbox.py      # Persist-first event outbox + staged delivery
 ├── api_client.py        # Backend HTTP client
 ├── config.py            # Environment config
 ├── models.py            # Dataclasses

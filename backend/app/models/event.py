@@ -15,6 +15,12 @@ class Event(Base):
         # The shift-handover query — "what is still open here" — is the one a
         # control room runs constantly, and it filters on status before time.
         Index("ix_events_org_status_timestamp", "org_id", "status", text("timestamp DESC")),
+        # A box retrying an event it already delivered (response lost, crash
+        # before it could mark it sent) must not create a second event.
+        Index(
+            "uq_events_org_client_event_id", "org_id", "client_event_id",
+            unique=True, postgresql_where=text("client_event_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -65,6 +71,9 @@ class Event(Base):
     feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     metadata_extra: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # Stable ID the edge box assigns before it first tries to deliver; NULL
+    # for events from boxes older than the persist-first outbox.
+    client_event_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     camera = relationship("Camera")

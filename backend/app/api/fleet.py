@@ -113,6 +113,8 @@ async def get_site_fleet(
                 assignment_version=agent.assignment_version,
                 load_state=agent.load_state,
                 load_reason=agent.load_reason,
+                event_backlog=agent.event_backlog or 0,
+                event_backlog_oldest_seconds=agent.event_backlog_oldest_seconds,
                 is_stale=is_stale,
                 spare_capacity=max(0, capacity - len(agent_cameras)),
                 cameras=[FleetCamera.model_validate(c) for c in agent_cameras],

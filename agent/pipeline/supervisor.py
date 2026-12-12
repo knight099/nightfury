@@ -9,6 +9,8 @@ from camera_worker import CameraWorker
 from capacity import CapacityTracker
 from vision_router import VisionRouter
 from api_client import ApiClient
+from event_outbox import OutboxSender, get_outbox
+from gcs_uploader import GCSUploader
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +96,7 @@ class WorkerSupervisor:
 
         reconcile_task = asyncio.create_task(self._reconcile_loop())
         setup_task = asyncio.create_task(self._setup_loop())
+        outbox_task = asyncio.create_task(self._outbox_loop())
         try:
             while True:
                 await asyncio.sleep(config.health_report_interval)
@@ -105,16 +108,33 @@ class WorkerSupervisor:
                 await reconcile_task
             except (asyncio.CancelledError, Exception):
                 pass
-            setup_task.cancel()
-            try:
-                await setup_task
-            except (asyncio.CancelledError, Exception):
-                pass
+            for task in (setup_task, outbox_task):
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
             await self._stop_all()
             try:
                 await self.api_client.close()
             except Exception as e:
                 logger.debug(f"api_client close error: {e}")
+
+    async def _outbox_loop(self):
+        """Deliver persisted events the immediate attempt could not."""
+        try:
+            outbox = get_outbox()
+            await outbox.import_legacy(config.legacy_offline_queue_path)
+        except Exception as e:
+            logger.error(f"event outbox unavailable: {e}")
+            return
+        sender = OutboxSender(outbox, self.api_client, GCSUploader(self.api_client))
+        while True:
+            try:
+                await sender.drain()
+            except Exception as e:
+                logger.warning(f"outbox drain failed: {e}")
+            await asyncio.sleep(config.outbox_drain_interval_seconds)
 
     async def _cold_start_configs(self) -> list[CameraConfig]:
         """Try backend first, fall back to cameras.json on failure."""
@@ -313,6 +333,13 @@ class WorkerSupervisor:
         for camera_id in list(self.workers.keys()):
             await self._stop_worker(camera_id)
 
+    async def _event_backlog(self) -> dict | None:
+        try:
+            return await get_outbox().stats()
+        except Exception as e:
+            logger.debug(f"outbox stats failed: {e}")
+            return None
+
     async def _health_check(self):
         """Check worker health, revise capacity, and send ONE batched heartbeat."""
         dead_workers = []
@@ -350,6 +377,7 @@ class WorkerSupervisor:
             load_state=load_state,
             load_reason=load_reason,
             rejected_cameras=sorted(self.rejected),
+            event_backlog=await self._event_backlog(),
         )
 
         # Restart dead workers

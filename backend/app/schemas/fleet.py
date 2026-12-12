@@ -35,6 +35,8 @@ class FleetAgent(BaseModel):
     assignment_version: int = 1
     load_state: str = "ok"
     load_reason: str | None = None
+    event_backlog: int = 0
+    event_backlog_oldest_seconds: int | None = None
 
     # Derived, so the UI does not have to re-implement the rule that a stale
     # heartbeat means the box is not actually working.

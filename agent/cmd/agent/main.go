@@ -240,9 +240,17 @@ func main() {
 	sup := supervisor.New(loadCamerasFromEnv(), registry)
 	go sup.PollAssignments(ctx, backend, tok.DeviceToken, assignmentsInterval())
 
+	// Absolute: the pipeline runs with its own working directory.
+	stateDir, err := filepath.Abs(cfg.StateDir)
+	if err != nil {
+		stateDir = cfg.StateDir
+	}
 	pipelineEnv := append(os.Environ(),
 		"NIGHTWATCH_DEVICE_TOKEN="+tok.DeviceToken,
 		"NIGHTWATCH_BACKEND_URL="+backend,
+		// The pipeline's persist-first event outbox lives here, beside the
+		// device token, so queued events survive a reboot.
+		"NIGHTWATCH_STATE_DIR="+stateDir,
 	)
 	// Only supervise the Python pipeline sidecar when it is actually
 	// installed. An agent without the pipeline directory still serves live

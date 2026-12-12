@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -29,6 +30,16 @@ from app.ws.events import broadcast_to_org
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/internal", tags=["internal"], dependencies=[Depends(verify_worker_key)])
+
+
+async def _existing_event(db: AsyncSession, org_id, client_event_id: str):
+    return (
+        await db.execute(
+            select(Event.id).where(
+                Event.org_id == org_id, Event.client_event_id == client_event_id
+            )
+        )
+    ).scalar_one_or_none()
 
 
 async def _broadcast_event(org_id: str, message: dict) -> None:
@@ -71,6 +82,13 @@ async def ingest_event(
     if not camera:
         raise HTTPException(status_code=404, detail="Camera not found")
 
+    if body.client_event_id:
+        existing = await _existing_event(db, camera.org_id, body.client_event_id)
+        if existing is not None:
+            # A retry of an event already stored: same answer, no second
+            # event, no second round of alerts.
+            return {"event_id": str(existing), "alerts_triggered": 0, "duplicate": True}
+
     # Device identity comes from authentication, never from the payload.
     metadata = dict(body.metadata_extra)
     metadata.pop("source_agent_id", None)
@@ -93,9 +111,18 @@ async def ingest_event(
         ai_model=body.ai_model,
         ai_response_raw=body.ai_response_raw,
         metadata_extra=metadata,
+        client_event_id=body.client_event_id,
     )
-    db.add(event)
-    await db.flush()
+    try:
+        async with db.begin_nested():
+            db.add(event)
+            await db.flush()
+    except IntegrityError:
+        # Two deliveries of the same event raced; the other one won.
+        existing = await _existing_event(db, camera.org_id, body.client_event_id or "")
+        if existing is None:
+            raise
+        return {"event_id": str(existing), "alerts_triggered": 0, "duplicate": True}
 
     alerts_triggered = await alert_service.evaluate_event(event, db)
     if alerts_triggered and settings.action_worker_enabled:
@@ -333,6 +360,9 @@ async def worker_heartbeat(
         if body.load_state is not None:
             agent.load_state = body.load_state
         agent.load_reason = body.load_reason
+        if body.event_backlog is not None:
+            agent.event_backlog = max(0, body.event_backlog.pending)
+            agent.event_backlog_oldest_seconds = body.event_backlog.oldest_seconds
         # An agent that has never had a site (paired before this column
         # existed, or paired before any camera was registered) adopts the site
         # of the cameras it is actually serving.

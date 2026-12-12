@@ -82,9 +82,23 @@ class Config(BaseSettings):
     latest_frame_interval_seconds: float = 2.0
     latest_frame_quality: int = 70
 
-    # Offline queue (events buffered when backend unreachable)
-    offline_queue_path: str = "/tmp/nightwatch_worker_queue.sqlite3"
-    offline_queue_max_rows: int = 10000
+    # Persist-first event outbox: every event is written here before any
+    # upload or POST and stays until the backend has it. Lives under the
+    # agent's state dir (NIGHTWATCH_STATE_DIR, passed by the Go agent), not
+    # /tmp, so a reboot does not lose an outage's worth of events.
+    nightwatch_state_dir: str = "./state"
+    outbox_path: str = ""  # default: <nightwatch_state_dir>/outbox
+    outbox_max_rows: int = 10000
+    outbox_max_bytes: int = 2 * 1024**3
+    outbox_drain_interval_seconds: float = 10.0
+    # The pre-outbox payload-only queue; its rows are imported once on start.
+    legacy_offline_queue_path: str = "/tmp/nightwatch_worker_queue.sqlite3"
+
+    @property
+    def outbox_dir(self) -> str:
+        import os
+
+        return self.outbox_path or os.path.join(self.nightwatch_state_dir, "outbox")
 
 
 

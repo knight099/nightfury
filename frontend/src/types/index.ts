@@ -370,6 +370,9 @@ export interface FleetAgent {
   /** "ok" | "degraded" | "over_capacity" */
   load_state: string;
   load_reason: string | null;
+  /** Events persisted on the box, not yet accepted by the backend. */
+  event_backlog: number;
+  event_backlog_oldest_seconds: number | null;
   /** Heartbeat too old — its capacity does not count toward coverage. */
   is_stale: boolean;
   spare_capacity: number;

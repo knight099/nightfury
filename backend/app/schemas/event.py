@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import Field, BaseModel, ConfigDict
 
 
 class CreateEventRequest(BaseModel):
@@ -17,6 +17,8 @@ class CreateEventRequest(BaseModel):
     ai_model: str = "gemini-2.0-flash"
     ai_response_raw: dict | None = None
     metadata_extra: dict = {}
+    # Idempotency key from the edge outbox; a repeat returns the first event.
+    client_event_id: str | None = Field(default=None, max_length=64)
 
 
 class EventResponse(BaseModel):

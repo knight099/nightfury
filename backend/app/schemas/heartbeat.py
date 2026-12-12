@@ -53,6 +53,13 @@ class CameraHeartbeat(BaseModel):
     model_config = ConfigDict(extra="allow")  # free-form per-camera metrics
 
 
+class EventBacklog(BaseModel):
+    pending: int = 0
+    oldest_seconds: int | None = None
+    bytes: int = 0
+    dropped: int = 0
+
+
 class HeartbeatRequest(BaseModel):
     """One heartbeat post.
 
@@ -86,6 +93,9 @@ class HeartbeatRequest(BaseModel):
     # `unassigned` so the fleet view can surface them and the reconciler can
     # place them elsewhere — never silently dropped.
     rejected_cameras: list[str] | None = None
+    # Persist-first outbox on the box: {"pending": n, "oldest_seconds": s,
+    # "bytes": b, "dropped": d}. Absent from boxes older than the outbox.
+    event_backlog: EventBacklog | None = None
 
     # Legacy single-camera shape
     camera_id: str | None = None
