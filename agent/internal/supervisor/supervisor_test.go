@@ -63,7 +63,7 @@ func TestPullsOnlyWhileWatchedAndReconnects(t *testing.T) {
 		t.Fatal("pulled with no viewer")
 	}
 
-	pub, release, err := s.Acquire("cam1")
+	pub, release, err := s.Acquire("cam1", QualityMain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,18 +73,18 @@ func TestPullsOnlyWhileWatchedAndReconnects(t *testing.T) {
 		t.Fatalf("first frame should be a keyframe, got %v", f)
 	}
 
-	pub2, release2, _ := s.Acquire("cam1")
+	pub2, release2, _ := s.Acquire("cam1", QualityMain)
 	if pub2 == pub {
 		t.Fatal("viewers must not share a buffer")
 	}
 	release()
 	release() // extra release ignored
 	time.Sleep(120 * time.Millisecond)
-	if !s.Pulling("cam1") {
+	if !s.Pulling("cam1", QualityMain) {
 		t.Fatal("stopped while a viewer remained")
 	}
 	release2()
-	waitFor(t, func() bool { return !s.Pulling("cam1") && atomic.LoadInt32(active) == 0 }, "pull not stopped after linger")
+	waitFor(t, func() bool { return !s.Pulling("cam1", QualityMain) && atomic.LoadInt32(active) == 0 }, "pull not stopped after linger")
 	if _, ok := s.Registry.Get("cam1"); ok {
 		t.Fatal("publisher left registered")
 	}
@@ -96,11 +96,11 @@ func TestUnknownAndUnassignedCameras(t *testing.T) {
 	defer cancel()
 	go s.Run(ctx)
 
-	if _, _, err := s.Acquire("wizard-cam"); !errors.Is(err, ErrUnknownCamera) {
+	if _, _, err := s.Acquire("wizard-cam", QualityMain); !errors.Is(err, ErrUnknownCamera) {
 		t.Fatalf("want ErrUnknownCamera, got %v", err)
 	}
 	s.SetAssigned([]CameraSpec{{ID: "wizard-cam", URL: "rtsp://nvr/ch1"}})
-	_, release, err := s.Acquire("wizard-cam")
+	_, release, err := s.Acquire("wizard-cam", QualityMain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestUnknownAndUnassignedCameras(t *testing.T) {
 	waitFor(t, func() bool { return atomic.LoadInt32(active) == 1 }, "pull not started")
 
 	s.SetAssigned(nil)
-	waitFor(t, func() bool { return !s.Pulling("wizard-cam") && atomic.LoadInt32(active) == 0 }, "unassigned camera still pulling")
+	waitFor(t, func() bool { return !s.Pulling("wizard-cam", QualityMain) && atomic.LoadInt32(active) == 0 }, "unassigned camera still pulling")
 }
 
 func TestFetchAssignmentsUsesTokenAndETag(t *testing.T) {
@@ -155,8 +155,8 @@ func TestEveryViewerGetsEveryFrame(t *testing.T) {
 	defer cancel()
 	go s.Run(ctx)
 
-	a, relA, _ := s.Acquire("cam1")
-	b, relB, _ := s.Acquire("cam1")
+	a, relA, _ := s.Acquire("cam1", QualityMain)
+	b, relB, _ := s.Acquire("cam1", QualityMain)
 	defer relA()
 	defer relB()
 	push := <-frames

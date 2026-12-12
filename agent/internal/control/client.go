@@ -156,6 +156,8 @@ func (c *Client) runOnce(ctx context.Context) error {
 func (c *Client) handleOffer(conn *websocket.Conn, writeMu *sync.Mutex, msg map[string]any) {
 	cameraID, _ := msg["camera_id"].(string)
 	viewToken, _ := msg["view_token"].(string)
+	// "sub" for grids and phones, "main" (or absent) for full screen.
+	quality, _ := msg["quality"].(string)
 	requestID, _ := msg["request_id"].(string)
 
 	reply := func(payload map[string]any) {
@@ -176,7 +178,7 @@ func (c *Client) handleOffer(conn *websocket.Conn, writeMu *sync.Mutex, msg map[
 	}
 	offer := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offerSDP}
 
-	answer, err := c.viewer.HandleOffer(cameraID, viewToken, offer)
+	answer, err := c.viewer.HandleOffer(cameraID, viewToken, quality, offer)
 	if err != nil {
 		log.Printf("HandleOffer failed for camera %s: %v", cameraID, err)
 		reply(map[string]any{"error": err.Error()})

@@ -306,6 +306,7 @@ async def camera_webrtc_offer(
                     "type": "signal_offer",
                     "camera_id": str(camera_id),
                     "view_token": view_token,
+                    "quality": body.quality,
                     # Raw SDP string, as the browser sends it.
                     "offer": body.offer,
                 },

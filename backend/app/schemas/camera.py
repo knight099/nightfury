@@ -1,3 +1,4 @@
+from typing import Literal
 import uuid
 from datetime import datetime
 
@@ -75,6 +76,10 @@ class LatestFrameResponse(BaseModel):
 
 class WebRTCOfferRequest(BaseModel):
     offer: str
+    # "sub" = the NVR's low-resolution sub-stream (grids, phones); "main" =
+    # full stream (full screen). The box falls back to main when it can't
+    # derive or open a sub-stream.
+    quality: Literal["main", "sub"] = "main"
 
 
 class WebRTCAnswerResponse(BaseModel):

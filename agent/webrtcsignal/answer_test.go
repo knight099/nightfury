@@ -21,7 +21,7 @@ type fakeSource struct {
 
 func (f *fakeSource) Known(id string) bool { return f.known[id] }
 
-func (f *fakeSource) Acquire(id string) (*republish.Publisher, func(), error) {
+func (f *fakeSource) Acquire(id, quality string) (*republish.Publisher, func(), error) {
 	if !f.known[id] {
 		return nil, nil, errors.New("unknown")
 	}
@@ -63,7 +63,7 @@ func TestUnassignedCameraIsRefusedWithoutOpeningAPull(t *testing.T) {
 	s := NewViewerServerWithSource("secret", src)
 	offer, pc := browserOffer(t)
 	defer pc.Close()
-	if _, err := s.HandleOffer("cam1", token("secret", "cam1"), offer); !errors.Is(err, ErrCameraNotFound) {
+	if _, err := s.HandleOffer("cam1", token("secret", "cam1"), "main", offer); !errors.Is(err, ErrCameraNotFound) {
 		t.Fatalf("want ErrCameraNotFound, got %v", err)
 	}
 	if src.acquired != 0 || s.active != 0 {
@@ -75,7 +75,7 @@ func TestOfferPullsOnDemandAndReleasesWhenViewerLeaves(t *testing.T) {
 	src := &fakeSource{known: map[string]bool{"cam1": true}}
 	s := NewViewerServerWithSource("secret", src)
 	offer, pc := browserOffer(t)
-	if _, err := s.HandleOffer("cam1", token("secret", "cam1"), offer); err != nil {
+	if _, err := s.HandleOffer("cam1", token("secret", "cam1"), "main", offer); err != nil {
 		t.Fatal(err)
 	}
 	if atomic.LoadInt32(&src.acquired) != 1 {

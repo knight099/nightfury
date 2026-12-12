@@ -43,7 +43,8 @@ type ViewerServer struct {
 // StreamSource hands out a camera's frame buffer for one viewer, starting
 // the pull if needed. release must be called once when the viewer leaves.
 type StreamSource interface {
-	Acquire(cameraID string) (pub *republish.Publisher, release func(), err error)
+	// quality is "sub" (grids, phones) or "main" (full screen).
+	Acquire(cameraID, quality string) (pub *republish.Publisher, release func(), err error)
 	Known(cameraID string) bool
 }
 

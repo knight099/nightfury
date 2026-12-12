@@ -42,6 +42,9 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://nightfury-backend.v
  * existing `catch (e) { e instanceof Error ? e.message : ... }` caller keeps
  * working unchanged.
  */
+/** Live view: NVR sub-stream for grids and phones, main stream for full screen. */
+export type LiveQuality = "main" | "sub";
+
 export class ApiError extends Error {
   status: number;
 
@@ -208,10 +211,10 @@ class ApiClient {
     return res.json();
   }
 
-  async cameraWebRTCOffer(cameraId: string, offer: string): Promise<{ answer: string }> {
+  async cameraWebRTCOffer(cameraId: string, offer: string, quality: LiveQuality = "main"): Promise<{ answer: string }> {
     return this.request<{ answer: string }>(`/api/cameras/${cameraId}/webrtc-offer`, {
       method: "POST",
-      body: JSON.stringify({ offer }),
+      body: JSON.stringify({ offer, quality }),
     });
   }
 

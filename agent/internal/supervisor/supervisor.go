@@ -51,10 +51,13 @@ type runner interface {
 }
 
 type stream struct {
-	url    string
-	refs   int
-	cancel context.CancelFunc
-	linger *time.Timer
+	cameraID string
+	quality  string
+	url      string // what the pull opens: the sub-stream URL for "sub"
+	mainURL  string // the camera's configured URL, for change detection
+	refs     int
+	cancel   context.CancelFunc
+	linger   *time.Timer
 
 	// Each viewer drains its own buffer. A single shared buffer would split
 	// frames between viewers, since every viewer pops what it sends.
@@ -127,7 +130,7 @@ func (s *Supervisor) Run(ctx context.Context) error {
 }
 
 // SetAssigned replaces the backend-assigned camera set. A camera that is no
-// longer assigned, or whose URL changed, has its pull stopped; open viewers
+// longer assigned, or whose URL changed, has its pulls stopped; open viewers
 // of it see the stream end.
 func (s *Supervisor) SetAssigned(specs []CameraSpec) {
 	next := make(map[string]string, len(specs))
@@ -139,9 +142,9 @@ func (s *Supervisor) SetAssigned(specs []CameraSpec) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.assigned = next
-	for id, st := range s.live {
-		if url, ok := s.urlLocked(id); !ok || url != st.url {
-			s.stopLocked(id, st)
+	for key, st := range s.live {
+		if url, ok := s.urlLocked(st.cameraID); !ok || url != st.mainURL {
+			s.stopLocked(key, st)
 		}
 	}
 }
@@ -154,27 +157,42 @@ func (s *Supervisor) Known(cameraID string) bool {
 	return ok
 }
 
-// Acquire returns the camera's frame buffer, starting its RTSP pull if no
-// one else is watching. The caller must call release exactly once when the
-// viewer goes away; extra calls are ignored.
-func (s *Supervisor) Acquire(cameraID string) (*republish.Publisher, func(), error) {
+// Acquire returns the camera's frame buffer at the given quality (QualitySub
+// for grids and phones, QualityMain for full screen), starting its RTSP pull
+// if no one else is watching that quality. The caller must call release
+// exactly once when the viewer goes away; extra calls are ignored.
+func (s *Supervisor) Acquire(cameraID, quality string) (*republish.Publisher, func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.base.Err() != nil {
 		return nil, nil, ErrStopped
 	}
-	url, ok := s.urlLocked(cameraID)
+	mainURL, ok := s.urlLocked(cameraID)
 	if !ok {
 		return nil, nil, ErrUnknownCamera
 	}
-	st := s.live[cameraID]
+	url, fallback := mainURL, ""
+	if quality == QualitySub {
+		if sub := SubstreamURL(mainURL); sub != "" {
+			url, fallback = sub, mainURL
+		} else {
+			quality = QualityMain // nothing to derive: share the main pull
+		}
+	} else {
+		quality = QualityMain
+	}
+	key := streamKey(cameraID, quality)
+	st := s.live[key]
 	if st == nil {
 		ctx, cancel := context.WithCancel(s.base)
 		main := republish.NewPublisher(cameraID, publisherBufCap)
-		st = &stream{url: url, cancel: cancel, main: main, subs: map[*republish.Publisher]struct{}{}}
-		s.live[cameraID] = st
-		s.Registry.Register(cameraID, main)
-		go s.runCamera(ctx, st, cameraID, url)
+		st = &stream{
+			cameraID: cameraID, quality: quality, url: url, mainURL: mainURL,
+			cancel: cancel, main: main, subs: map[*republish.Publisher]struct{}{},
+		}
+		s.live[key] = st
+		s.Registry.Register(key, main)
+		go s.runCamera(ctx, st, key, url, fallback)
 	}
 	if st.linger != nil {
 		st.linger.Stop()
@@ -192,16 +210,16 @@ func (s *Supervisor) Acquire(cameraID string) (*republish.Publisher, func(), err
 			st.subMu.Lock()
 			delete(st.subs, pub)
 			st.subMu.Unlock()
-			s.release(cameraID, st)
+			s.release(key, st)
 		})
 	}
 	return pub, release, nil
 }
 
-func (s *Supervisor) release(cameraID string, st *stream) {
+func (s *Supervisor) release(key string, st *stream) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.live[cameraID] != st {
+	if s.live[key] != st {
 		return // already stopped (unassigned, URL changed or shutdown)
 	}
 	st.refs--
@@ -215,8 +233,8 @@ func (s *Supervisor) release(cameraID string, st *stream) {
 	st.linger = time.AfterFunc(linger, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if s.live[cameraID] == st && st.refs == 0 {
-			s.stopLocked(cameraID, st)
+		if s.live[key] == st && st.refs == 0 {
+			s.stopLocked(key, st)
 		}
 	})
 }
@@ -238,21 +256,26 @@ func (s *Supervisor) stopLocked(id string, st *stream) {
 	s.Registry.Unregister(id)
 }
 
-// Pulling reports whether a camera's RTSP pull is currently open.
-func (s *Supervisor) Pulling(cameraID string) bool {
+// Pulling reports whether a camera's RTSP pull at the given quality is open.
+func (s *Supervisor) Pulling(cameraID, quality string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.live[cameraID]
+	_, ok := s.live[streamKey(cameraID, quality)]
 	return ok
 }
 
-func (s *Supervisor) runCamera(ctx context.Context, st *stream, id, url string) {
+// runCamera keeps one pull open until ctx ends. fallback, when set, is the
+// main-stream URL to switch to for good if the sub-stream's first session
+// produces no frame (an NVR that doesn't publish the guessed sub-stream).
+func (s *Supervisor) runCamera(ctx context.Context, st *stream, id, url, fallback string) {
 	backoff := initialBackoff
 	for ctx.Err() == nil {
 		// A fresh session starts at the next keyframe: frames before it
 		// can't be decoded and would show as grey smear in the browser.
 		seenKey := false
+		gotFrame := false
 		onFrame := func(payload []byte, keyframe bool) {
+			gotFrame = true
 			if keyframe {
 				seenKey = true
 			}
@@ -273,6 +296,12 @@ func (s *Supervisor) runCamera(ctx context.Context, st *stream, id, url string) 
 		}
 		if time.Since(started) > maxBackoff {
 			backoff = initialBackoff
+		}
+		if !gotFrame && fallback != "" {
+			log.Printf("supervisor: sub-stream for %s gave no video (%v); using the main stream", id, err)
+			url, fallback = fallback, ""
+			backoff = initialBackoff
+			continue
 		}
 		log.Printf("supervisor: rtsp client %s exited: %v (retry in %s)", id, err, backoff)
 		if !sleepCtx(ctx, backoff) {
