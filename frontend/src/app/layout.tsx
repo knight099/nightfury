@@ -9,8 +9,9 @@ const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-space
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono" });
 
 export const metadata: Metadata = {
-  title: "Nightwatch — AI CCTV Intelligence",
-  description: "Event-based AI CCTV intelligence platform",
+  title: "Nightwatch",
+  description:
+    "A small box on your network that watches the cameras you already have and messages your team when something needs a person. The video stays in your building.",
 };
 
 export const viewport: Viewport = {

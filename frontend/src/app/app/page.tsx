@@ -2,15 +2,30 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, PanelsTopLeft, Sparkles } from "lucide-react";
+import { ArrowRight, PanelsTopLeft, Plus } from "lucide-react";
 import { useAuthStore } from "@/lib/store";
 import { api } from "@/lib/api";
 import { HomeCameraTile, unassigned } from "@/components/v2/HomeCameraTile";
 import { ActivityRow } from "@/components/v2/ActivityRow";
+import type { Camera } from "@/types";
+
+function greeting(now: Date) {
+  const h = now.getHours();
+  if (h < 5) return "Night shift";
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function problem(c: Camera) {
+  if (unassigned(c)) return "no edge box is analysing it";
+  if (c.status === "error") return "reporting an error";
+  return "offline";
+}
 
 export default function Overview() {
-  const role = useAuthStore((s) => s.user?.role);
-  const canManage = role && ["admin", "owner", "super_admin"].includes(role);
+  const user = useAuthStore((s) => s.user);
+  const canManage = !!user && ["admin", "owner", "super_admin"].includes(user.role);
   const cameras = useQuery({
     queryKey: ["cameras"],
     queryFn: () => api.getCameras(),
@@ -18,153 +33,135 @@ export default function Overview() {
   });
   const open = useQuery({
     queryKey: ["events", "overview", "open"],
-    queryFn: () => api.getEvents({ status: "open", per_page: 6 }),
+    queryFn: () => api.getEvents({ status: "open", per_page: 8 }),
     refetchInterval: 15000,
   });
+
   const list = cameras.data ?? [];
-  const online = list.filter((c) => c.status === "online" && !unassigned(c)).length;
-  const missing = list.filter(unassigned).length;
-  const offline = list.length - online - missing;
-  const ratio = list.length ? online / list.length : 0;
   const known = !!cameras.data && !cameras.isError;
   const empty = known && !list.length;
+  const healthy = list.filter((c) => c.status === "online" && !unassigned(c));
+  const trouble = list.filter((c) => !(c.status === "online" && !unassigned(c)));
+  const now = new Date();
+  const firstName = user?.name?.split(" ")[0];
+  const openCount = open.data?.total ?? 0;
+
   return (
     <div className="nw-page">
       <header className="nw-head">
         <div>
-          <div className="nw-kicker">Workspace</div>
-          <h1>Overview</h1>
+          <p className="text-[13px] text-[#8a96a5] mb-1">
+            {now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
+          </p>
+          <h1>
+            {greeting(now)}
+            {firstName ? `, ${firstName}` : ""}
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link className="nw-btn" href="/app/guide">
-            <BookOpen size={16} />
-            Setup guide
-          </Link>
-          <Link
-            className="nw-btn primary"
-            href={empty && canManage ? "/app/cameras/connect" : "/app/wall"}
-          >
+          {canManage && (
+            <Link className="nw-btn" href="/app/cameras/connect">
+              <Plus size={16} />
+              Add cameras
+            </Link>
+          )}
+          <Link className="nw-btn primary" href="/app/wall">
             <PanelsTopLeft size={16} />
-            {empty && canManage ? "Connect camera" : "Live view"}
+            Live view
           </Link>
         </div>
       </header>
-      <section className="nw-hero">
-        <div className="nw-dial" aria-hidden>
-          <svg viewBox="0 0 160 160" fill="none">
-            <circle
-              cx="80"
-              cy="80"
-              r="76"
-              stroke="#8191a3"
-              strokeWidth="5"
-              strokeDasharray="1 4"
-              opacity=".5"
-            />
-            <circle cx="80" cy="80" r="65" stroke="#273846" strokeWidth="8" />
-            <circle
-              cx="80"
-              cy="80"
-              r="65"
-              stroke="#64e6c2"
-              strokeWidth="8"
-              strokeLinecap={ratio ? "round" : "butt"}
-              pathLength="100"
-              strokeDasharray={`${100 * ratio} 100`}
-              transform="rotate(-90 80 80)"
-            />
-          </svg>
-          <div>
-            <strong>{known ? online : "–"}</strong>
-            <span> / {known ? list.length : "–"}</span>
-            <small>Online</small>
+
+      <section className="nw-panel px-6 py-5 mb-9" aria-live="polite">
+        {!known ? (
+          <div className="flex flex-wrap items-center gap-3 text-[15px]">
+            {cameras.isError ? (
+              <>
+                <span>Couldn&apos;t load your cameras.</span>
+                <button className="nw-btn" onClick={() => cameras.refetch()}>
+                  Try again
+                </button>
+              </>
+            ) : (
+              <span className="text-[#a2afbd]">Checking cameras…</span>
+            )}
           </div>
-        </div>
-        <div className="flex-1">
-          <div className="nw-kicker">Camera coverage</div>
-          <h2>
-            {!known
-              ? cameras.isError
-                ? "Status unavailable"
-                : "Checking cameras…"
-              : empty
-                ? canManage
-                  ? "Connect your first camera"
-                  : "No cameras assigned"
-                : offline + missing
-                  ? `${offline + missing} camera${offline + missing === 1 ? "" : "s"} need${offline + missing === 1 ? "s" : ""} attention`
-                  : "All cameras online"}
-          </h2>
-          <p>
-            {empty
-              ? "Start with a location, then pair your edge box."
-              : "Online count includes cameras assigned to an edge box."}
-          </p>
-          <div className="nw-segments" aria-hidden>
-            {list.slice(0, 64).map((c) => (
-              <i
-                key={c.id}
-                style={{
-                  background: unassigned(c) ? "#ffc65a" : c.status === "online" ? "#64e6c2" : "#ff8088",
-                }}
-              />
-            ))}
+        ) : empty ? (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="!text-[15px] !mt-0 !text-[#eff3f8]">
+              {canManage
+                ? "No cameras yet. Plug in your edge box and pair it to get started."
+                : "No cameras are shared with you yet. Ask an owner or admin to add you to a site."}
+            </p>
+            {canManage && (
+              <Link className="nw-btn primary" href="/app/guide">
+                Start setup <ArrowRight size={15} />
+              </Link>
+            )}
           </div>
-          {cameras.isError ? (
-            <button className="nw-btn" onClick={() => cameras.refetch()}>
-              Retry
-            </button>
-          ) : (
-            <Link className="nw-text" href={empty ? "/app/guide" : "/app/cameras"}>
-              {empty
-                ? "Start setup"
-                : known
-                  ? [missing && `${missing} unassigned`, offline && `${offline} offline or error`]
-                      .filter(Boolean)
-                      .join(" · ") || "View cameras"
-                  : "View cameras"}{" "}
-              <ArrowRight size={15} />
-            </Link>
-          )}
-        </div>
-        <Link className="nw-assist" href="/app/assistant">
-          <Sparkles size={22} />
-          <strong>Ask Nightwatch</strong>
-          <span>Explore events or create a rule</span>
-          <ArrowRight size={16} />
-        </Link>
-      </section>
-      <div className="grid xl:grid-cols-[1.35fr_1fr] gap-7">
-        <section className="min-w-0">
-          <div className="nw-sub">
-            <h2>Camera snapshots</h2>
-            <Link href="/app/cameras">View all →</Link>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-4">
-            {list.slice(0, 4).map((c) => (
-              <HomeCameraTile key={c.id} camera={c} />
-            ))}
-          </div>
-          {!list.length && (
-            <div className="nw-panel p-8 text-sm">
-              {empty
-                ? "Snapshots will appear after your first camera sends a frame."
-                : cameras.isError
-                  ? "Cameras unavailable."
-                  : "Loading snapshots…"}
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start">
+            <div>
+              <p className="!mt-0 !text-[18px] !leading-snug !text-[#eff3f8] font-semibold">
+                {trouble.length === 0
+                  ? `All ${list.length} cameras are being watched.`
+                  : `${healthy.length} of ${list.length} cameras are being watched.`}
+              </p>
+              <p className="!mt-1 !text-[14px]">
+                {openCount === 0
+                  ? "Nothing waiting for anyone."
+                  : `${openCount} event${openCount === 1 ? "" : "s"} still open.`}
+              </p>
+              <div className="mt-4 flex h-1.5 max-w-md gap-[3px] overflow-hidden rounded-full" aria-hidden>
+                {list.slice(0, 80).map((c) => (
+                  <span
+                    key={c.id}
+                    className="flex-1"
+                    style={{ background: c.status === "online" && !unassigned(c) ? "#64e6c2" : unassigned(c) ? "#ffca64" : "#ff8088" }}
+                  />
+                ))}
+              </div>
             </div>
-          )}
-        </section>
+            {trouble.length > 0 && (
+              <ul className="text-[14px] divide-y divide-[#222a35] border-t border-[#222a35] lg:border-t-0">
+                {trouble.slice(0, 4).map((c) => (
+                  <li key={c.id}>
+                    <Link href={`/app/cameras/${c.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-white group">
+                      <span className="min-w-0 truncate">
+                        <span className="font-semibold">{c.name}</span>
+                        <span className="text-[#a2afbd]"> is {problem(c)}</span>
+                      </span>
+                      <ArrowRight size={15} className="shrink-0 text-[#6b7684] group-hover:text-white" />
+                    </Link>
+                  </li>
+                ))}
+                {trouble.length > 4 && (
+                  <li className="py-2.5">
+                    <Link href="/app/cameras" className="text-[#ffca64]">
+                      {trouble.length - 4} more →
+                    </Link>
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="grid xl:grid-cols-[1.25fr_1fr] gap-8">
         <section className="min-w-0">
-          <div className="nw-sub">
-            <h2>Open events {open.data && <span>{open.data.total}</span>}</h2>
-            <Link href="/app/activity">Activity →</Link>
+          <div className="nw-sub !mb-4">
+            <h2>Waiting for someone</h2>
+            <Link href="/app/activity">All activity →</Link>
           </div>
           <div className="nw-panel overflow-hidden">
             {open.isError ? (
-              <button className="nw-btn m-4" onClick={() => open.refetch()}>
-                Retry events
-              </button>
+              <div className="p-6 text-sm text-[#a2afbd]">
+                Couldn&apos;t load events.{" "}
+                <button className="underline underline-offset-4" onClick={() => open.refetch()}>
+                  Try again
+                </button>
+              </div>
             ) : open.data?.events.length ? (
               open.data.events.map((e) => (
                 <ActivityRow
@@ -174,11 +171,29 @@ export default function Overview() {
                 />
               ))
             ) : (
-              <div className="p-8 text-sm text-slate-400">
-                {open.isLoading ? "Loading events…" : "No open events."}
+              <div className="p-6 text-sm text-[#a2afbd]">
+                {open.isLoading ? "Loading…" : "Nothing open. New events will show up here as they happen."}
               </div>
             )}
           </div>
+        </section>
+
+        <section className="min-w-0">
+          <div className="nw-sub !mb-4">
+            <h2>Cameras</h2>
+            {list.length > 0 && <Link href="/app/cameras">All {list.length} →</Link>}
+          </div>
+          {list.length ? (
+            <div className="grid grid-cols-2 gap-3">
+              {[...trouble, ...healthy].slice(0, 4).map((c) => (
+                <HomeCameraTile key={c.id} camera={c} />
+              ))}
+            </div>
+          ) : (
+            <div className="nw-panel p-6 text-sm text-[#a2afbd]">
+              {empty ? "Pictures from your cameras will show here." : cameras.isError ? "Cameras unavailable." : "Loading…"}
+            </div>
+          )}
         </section>
       </div>
     </div>
