@@ -75,6 +75,18 @@ export default function EventDetailPageV2() {
     onSuccess: invalidate,
   });
 
+  const { data: sirenData } = useQuery({
+    queryKey: ["event-sirens", id],
+    queryFn: () => api.getEventSirens(id as string),
+    enabled: !!id && canFeedback,
+    retry: false,
+  });
+  const sirens = sirenData?.sirens ?? [];
+
+  const sirenMutation = useMutation({
+    mutationFn: (output: string) => api.soundSiren(id as string, output),
+  });
+
   if (isLoading) {
     return (
       <Page>
@@ -201,6 +213,33 @@ export default function EventDetailPageV2() {
               </p>
             )}
           </Section>
+
+          {canFeedback && sirens.length > 0 && (
+            <Section label="Respond">
+              <div className="flex flex-wrap gap-1.5">
+                {sirens.map((name) => (
+                  <Btn
+                    key={name}
+                    variant="danger"
+                    onClick={() => sirenMutation.mutate(name)}
+                    disabled={sirenMutation.isPending}
+                  >
+                    Sound siren: {name}
+                  </Btn>
+                ))}
+              </div>
+              {sirenMutation.isSuccess && (
+                <p className="text-[11.5px] text-[oklch(72%_0.01_265)] mt-2">
+                  Sent to the edge box.
+                </p>
+              )}
+              {sirenMutation.isError && (
+                <p className="text-[11.5px] text-[oklch(70.4%_0.191_22.216)] mt-2">
+                  {(sirenMutation.error as Error).message}
+                </p>
+              )}
+            </Section>
+          )}
 
           <Section label="Camera">
             <p className="text-[11.5px] font-mono text-[oklch(72%_0.01_265)] break-all">

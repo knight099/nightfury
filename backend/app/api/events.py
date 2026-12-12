@@ -3,10 +3,12 @@ import base64
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, require_role
 from app.core.dependencies import scope_to_sites
@@ -21,6 +23,7 @@ from app.schemas.event import (
     EventStatusRequest,
     FeedbackRequest,
 )
+from app.services import action_dispatcher, event_actions
 from app.services.gcs import fetch_gcs_object, sign_gcs_url
 
 MAX_CAMERA_BREAKDOWN_ROWS = 10
@@ -296,6 +299,45 @@ async def submit_feedback(
     event.feedback_at = datetime.now(timezone.utc)
     await db.flush()
     return {"status": "ok", "feedback": body.feedback}
+
+
+class SirenRequest(BaseModel):
+    output: str
+
+
+@router.get("/{event_id}/sirens")
+async def list_sirens(
+    event_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Siren/relay outputs that can be sounded for this event."""
+    event = (await db.execute(_event_query(user).where(Event.id == event_id))).scalar_one_or_none()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    return {"sirens": await event_actions.siren_outputs(db, event.org_id)}
+
+
+@router.post("/{event_id}/siren", status_code=202)
+async def sound_siren(
+    event_id: uuid.UUID,
+    body: SirenRequest,
+    background: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Sound a siren on the edge box that owns this event's camera."""
+    require_role(user, "operator")
+    event = (await db.execute(_event_query(user).where(Event.id == event_id))).scalar_one_or_none()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    if body.output not in await event_actions.siren_outputs(db, event.org_id):
+        raise HTTPException(status_code=400, detail="Unknown siren")
+    event_actions.sound_siren(db, event, body.output, via=f"user:{user.username}")
+    await db.flush()
+    if settings.action_worker_enabled:
+        background.add_task(action_dispatcher.drain_now)
+    return {"status": "queued"}
 
 
 # Operational states an event can be moved to. "new" is included so an event

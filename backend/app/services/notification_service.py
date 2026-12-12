@@ -1,4 +1,5 @@
 import hashlib
+import html
 import hmac
 import json
 import logging
@@ -11,6 +12,7 @@ from app.config import settings
 from app.core.egress import UnsafeURLError, assert_public_url
 from app.models.alert_rule import AlertRule
 from app.models.event import Event
+from app.services import quick_actions
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +66,8 @@ class NotificationService:
         return 200 <= resp.status_code < 300
 
     async def _send_sms(self, phone: str, event: Event) -> bool:
-        return await self._twilio_post("Messages", {"To": phone, "Body": self.short_text(event)})
+        body = f"{self.short_text(event)} Respond: {quick_actions.link(event.id, phone)}"
+        return await self._twilio_post("Messages", {"To": phone, "Body": body})
 
     async def _send_call(self, phone: str, event: Event) -> bool:
         spoken = xml_escape(self.short_text(event))
@@ -84,7 +87,8 @@ class NotificationService:
             f"🕐 Time: {event.timestamp.strftime('%H:%M:%S')}\n"
             f"⚡ Event: {event.event_type.replace('_', ' ').title()}\n"
             f"📝 {event.description}\n\n"
-            f"Confidence: {event.confidence:.0%}"
+            f"Confidence: {event.confidence:.0%}\n\n"
+            f"👉 Acknowledge / False alarm / Sound siren:\n{quick_actions.link(event.id, phone)}"
         )
 
         payload = {
@@ -156,14 +160,19 @@ class NotificationService:
             return False
 
         subject = f"[{event.severity.upper()}] {event.event_type.replace('_', ' ').title()} detected"
+        # Description and labels come from the detector/model: escape them
+        # so they can't inject markup into the email.
+        esc = html.escape
+        respond = esc(quick_actions.link(event.id, email), quote=True)
         html_body = f"""
         <div style="font-family: sans-serif; background: #0D0D0D; color: #F5F5F5; padding: 20px;">
-            <h2 style="color: #1E90FF;">🚨 {event.severity.upper()} Alert</h2>
-            <p><strong>Event:</strong> {event.event_type.replace('_', ' ').title()}</p>
+            <h2 style="color: #1E90FF;">🚨 {esc(event.severity.upper())} Alert</h2>
+            <p><strong>Event:</strong> {esc(event.event_type.replace('_', ' ').title())}</p>
             <p><strong>Time:</strong> {event.timestamp.strftime('%Y-%m-%d %H:%M:%S')}</p>
-            <p><strong>Description:</strong> {event.description}</p>
+            <p><strong>Description:</strong> {esc(event.description or '')}</p>
             <p><strong>Confidence:</strong> {event.confidence:.0%}</p>
-            <p><img src="{event.snapshot_url}" style="max-width: 600px; border-radius: 8px;" /></p>
+            <p><img src="{esc(event.snapshot_url or '', quote=True)}" style="max-width: 600px; border-radius: 8px;" /></p>
+            <p><a href="{respond}" style="color: #1E90FF;">Acknowledge / False alarm / Sound siren</a></p>
         </div>
         """
 

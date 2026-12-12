@@ -4,6 +4,7 @@ import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.redis import get_redis
 from app.models.alert_history import AlertHistory
 from app.models.alert_rule import AlertRule
@@ -26,6 +27,18 @@ class AlertService:
         triggered_count = 0
 
         redis_client = await get_redis()
+
+        # Incident grouping: a person walking past three cameras in one zone,
+        # or a detector firing every second, is one incident and one alert.
+        # Follow-up events are kept (they are evidence) but tagged with the
+        # incident's first event and never alert or escalate on their own.
+        first = await self._join_incident(redis_client, event)
+        if first is not None:
+            extra = dict(event.metadata_extra or {})
+            extra["incident_of"] = first
+            event.metadata_extra = extra
+            await db.flush()
+            return 0
 
         for rule in rules:
             if not self._matches(rule, event):
@@ -98,6 +111,24 @@ class AlertService:
             return start <= event_t <= end
         else:  # overnight window (e.g., 22:00 - 06:00)
             return event_t >= start or event_t <= end
+
+    @staticmethod
+    def _incident_key(event: Event) -> str:
+        zone = (event.metadata_extra or {}).get("zone") if event.metadata_extra else None
+        where = f"zone:{zone}" if zone else f"camera:{event.camera_id}"
+        return f"incident:{event.org_id}:{event.site_id}:{where}:{event.event_type}"
+
+    async def _join_incident(self, redis_client: aioredis.Redis, event: Event) -> str | None:
+        """Start a new incident (returns None) or return the open incident's first event id."""
+        window = settings.incident_window_seconds
+        if not window or window <= 0:
+            return None
+        key = self._incident_key(event)
+        started = await redis_client.set(key, str(event.id), ex=window, nx=True)
+        if started:
+            return None
+        first = await redis_client.get(key)
+        return first if first and first != str(event.id) else None
 
     async def _is_in_cooldown(self, redis_client: aioredis.Redis, rule: AlertRule, event: Event) -> bool:
         key = f"cooldown:{rule.id}:{event.camera_id}:{event.event_type}"

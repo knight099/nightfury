@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # header and use the socket peer.
     trusted_proxy_hops: int = 1
 
+    # Events of the same type in the same zone (or camera, if no zone) at a
+    # site within this window form one incident: only the first one alerts.
+    incident_window_seconds: int = 120
+
     # In-process loop that delivers queued alert actions with retry.
     action_worker_enabled: bool = True
 

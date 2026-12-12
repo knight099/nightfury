@@ -64,6 +64,31 @@ type CreateCameraRequest = {
   active_fps?: number;
 };
 
+export type QuickActionView = {
+  event_id: string;
+  event_type: string;
+  severity: string;
+  description: string | null;
+  timestamp: string;
+  camera_name: string | null;
+  status: string;
+  feedback: string | null;
+  snapshot_url: string | null;
+  sirens: string[];
+};
+
+async function quickRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(body.detail || `HTTP ${res.status}`, res.status);
+  }
+  return res.json();
+}
+
 class ApiClient {
   private token: string | null = null;
 
@@ -224,6 +249,30 @@ class ApiClient {
     return this.request<{ status: string }>(`/api/events/${id}/feedback`, {
       method: "POST",
       body: JSON.stringify({ feedback, label }),
+    });
+  }
+
+  async getEventSirens(id: string) {
+    return this.request<{ sirens: string[] }>(`/api/events/${id}/sirens`);
+  }
+
+  async soundSiren(id: string, output: string) {
+    return this.request<{ status: string }>(`/api/events/${id}/siren`, {
+      method: "POST",
+      body: JSON.stringify({ output }),
+    });
+  }
+
+  // One-tap response links from alert messages. No login: the token is the
+  // credential, so these never send the Authorization header.
+  async getQuickAction(token: string) {
+    return quickRequest<QuickActionView>(`/api/quick/${encodeURIComponent(token)}`);
+  }
+
+  async doQuickAction(token: string, action: "acknowledge" | "false_alarm" | "siren", output?: string) {
+    return quickRequest<QuickActionView>(`/api/quick/${encodeURIComponent(token)}`, {
+      method: "POST",
+      body: JSON.stringify({ action, output }),
     });
   }
 

@@ -35,6 +35,7 @@ from app.api.edge_uploads import router as edge_uploads_router
 from app.api.edge_credentials import router as edge_credentials_router
 from app.api.webrtc import router as webrtc_router
 from app.api.agent_control import router as agent_control_router
+from app.api.quick import router as quick_router
 from app.ws.events import router as ws_router
 from app.services.alert_escalation import run_escalation_sweep
 from app.services.fleet_health import run_fleet_health_sweep
@@ -232,6 +233,7 @@ app.include_router(edge_uploads_router)
 app.include_router(edge_credentials_router)
 app.include_router(webrtc_router)
 app.include_router(agent_control_router)
+app.include_router(quick_router)
 app.include_router(ws_router)
 
 

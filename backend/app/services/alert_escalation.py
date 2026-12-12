@@ -124,6 +124,10 @@ async def sweep(db: AsyncSession, now: datetime | None = None) -> int:
 
     sent = 0
     for event in events:
+        # Follow-up events of a grouped incident escalate through the
+        # incident's first event, never on their own.
+        if (event.metadata_extra or {}).get("incident_of"):
+            continue
         age = (now - _aware(event.timestamp)).total_seconds()
         for rule in rules_with_ladder:
             if rule.org_id != event.org_id:
