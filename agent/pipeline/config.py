@@ -18,6 +18,10 @@ class Config(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     gemini_max_concurrent: int = 5
     gemini_timeout_seconds: int = 10
+    # Cost guard: at most one Gemini call per camera per this many seconds,
+    # and at most this many per camera per day. YOLO decides everything else.
+    gemini_min_interval_seconds: float = 30.0
+    gemini_daily_cap_per_camera: int = 200
     gemini_vertex_project: str = "gebra-ai"
     gemini_vertex_location: str = "us-central1"
     gemini_api_key: str = ""
@@ -27,6 +31,9 @@ class Config(BaseSettings):
     frame_width: int = 1280
     frame_height: int = 720
     max_decode_fps: int = 10
+    # Decode the NVR's low-res sub-stream for detection when its URL can be
+    # derived from the main-stream URL (falls back to main automatically).
+    use_substream: bool = True
     ring_buffer_seconds: int = 30
 
     # Motion detection

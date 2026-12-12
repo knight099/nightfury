@@ -1,4 +1,5 @@
 import logging
+import threading
 from dataclasses import dataclass, field
 
 import cv2
@@ -338,3 +339,22 @@ class YoloDetector:
                 bbox=BoundingBox(x1=int(fx1), y1=int(fy1), x2=int(fx2), y2=int(fy2), label=coco_class),
             ))
         return detections
+
+
+_shared_lock = threading.Lock()
+_shared: "YoloDetector | None" = None
+
+
+def shared_yolo() -> "YoloDetector":
+    """One YOLO model per box, shared by every camera.
+
+    The detector holds no per-camera state and onnxruntime's
+    InferenceSession.run is thread-safe, so N cameras need one copy of the
+    weights in RAM, not N.
+    """
+    global _shared
+    with _shared_lock:
+        if _shared is None:
+            _shared = YoloDetector()
+        return _shared
+

@@ -16,8 +16,8 @@ from gemini_client import GeminiClient
 from event_packager import EventPackager
 from gcs_uploader import GCSUploader
 from api_client import ApiClient
-from yolo_detector import YoloDetector, decide
-from pose_detector import PoseDetector
+from yolo_detector import decide, shared_yolo
+from pose_detector import shared_pose
 from person_tracker import PersonTracker
 from sequence_engine import SequenceState, advance, build_detected_event
 from yolo_detector import point_in_polygon
@@ -41,12 +41,12 @@ class CameraWorker:
             active_fps=camera_config.active_fps,
         )
         self.gemini = gemini
-        self.yolo = YoloDetector()
+        self.yolo = shared_yolo()
         # Footfall runs off the YOLO person detections the gate already
         # produces — no extra inference, so a camera with counting lines costs
         # no more per frame than one without.
         self.footfall = FootfallCounter(lines_from_config(camera_config.counting_lines))
-        self.pose = PoseDetector()
+        self.pose = shared_pose()
         self.tracker = PersonTracker(
             iou_threshold=config.track_iou_threshold,
             ttl_seconds=config.track_ttl_seconds,
@@ -66,6 +66,10 @@ class CameraWorker:
         self.frames_processed = 0
         self.events_detected = 0
         self.gemini_calls = 0
+        self.gemini_skipped = 0
+        self._gemini_last_call = 0.0
+        self._gemini_day = ""
+        self._gemini_today = 0
         self.yolo_calls = 0
         self.yolo_gated_frames = 0
         self.yolo_fastpath_events = 0
@@ -197,6 +201,13 @@ class CameraWorker:
 
                         # decision.action == "escalate" -> fall through to Gemini below
 
+                # Cost guard: YOLO escalated (or is unavailable), but Gemini is
+                # only consulted within the per-camera interval and daily cap.
+                if not self._gemini_budget_ok(time.time()):
+                    self.gemini_skipped += 1
+                    self._record_analysis(analysis_started)
+                    continue
+
                 # Encode frame as JPEG for Gemini
                 _, jpeg_buffer = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
                 frame_jpeg = jpeg_buffer.tobytes()
@@ -253,6 +264,19 @@ class CameraWorker:
                     f"[{self.camera_config.name}] latest-frame loop error: {e}"
                 )
 
+    def _gemini_budget_ok(self, now: float) -> bool:
+        """Allow a Gemini call only within the interval and daily cap; records it if allowed."""
+        day = time.strftime("%Y-%m-%d", time.gmtime(now))
+        if day != self._gemini_day:
+            self._gemini_day, self._gemini_today = day, 0
+        if self._gemini_today >= config.gemini_daily_cap_per_camera:
+            return False
+        if now - self._gemini_last_call < config.gemini_min_interval_seconds:
+            return False
+        self._gemini_last_call = now
+        self._gemini_today += 1
+        return True
+
     def _zone_for_bbox(self, bbox):
         cx = (bbox.x1 + bbox.x2) / 2
         cy = (bbox.y1 + bbox.y2) / 2
@@ -284,6 +308,8 @@ class CameraWorker:
             "frames_processed": self.frames_processed,
             "events_detected": self.events_detected,
             "gemini_calls": self.gemini_calls,
+            "gemini_skipped": self.gemini_skipped,
+            "using_substream": self.stream.using_substream,
             "yolo_calls": self.yolo_calls,
             "yolo_gated_frames": self.yolo_gated_frames,
             "yolo_fastpath_events": self.yolo_fastpath_events,
