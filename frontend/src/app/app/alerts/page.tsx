@@ -38,6 +38,10 @@ export default function AlertsPageV2() {
       api.updateAlertRule(id, { enabled }),
     onSuccess: invalidate,
   });
+  const goLiveMutation = useMutation({
+    mutationFn: (id: string) => api.updateAlertRule(id, { mode: "live" }),
+    onSuccess: invalidate,
+  });
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteAlertRule(id),
     onSuccess: invalidate,
@@ -117,12 +121,21 @@ export default function AlertsPageV2() {
                   {rule.name}
                 </span>
                 {rule.deleted_at && <Pill tone="red">deleted</Pill>}
+                {rule.mode === "shadow" && !rule.deleted_at && (
+                  <Pill tone="amber">
+                    Testing silently · would have alerted {rule.shadow_matches_7d ?? 0}× in 7 days
+                  </Pill>
+                )}
               </div>
               {rule.deleted_at
                 ? canManage && (
                     <Btn onClick={() => restoreMutation.mutate(rule.id)}>Restore</Btn>
                   )
                 : canManage && (
+                    <div className="flex items-center gap-2">
+                    {rule.mode === "shadow" && (
+                      <Btn onClick={() => goLiveMutation.mutate(rule.id)}>Go live</Btn>
+                    )}
                     <button
                       onClick={() => deleteMutation.mutate(rule.id)}
                       className="p-2 text-[oklch(42%_0.01_265)] hover:text-[oklch(70.4%_0.191_22.216)] transition-colors"
@@ -130,6 +143,7 @@ export default function AlertsPageV2() {
                     >
                       <Trash2 size={15} />
                     </button>
+                    </div>
                   )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[12px] text-[oklch(72%_0.01_265)]">
@@ -338,6 +352,7 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
   const [plain, setPlain] = useState("");
   const [callAfter, setCallAfter] = useState(0);
   const [callNumber, setCallNumber] = useState("");
+  const [shadow, setShadow] = useState(false);
 
   const applyTemplate = (t: RuleTemplate) => {
     setTemplate(t);
@@ -365,6 +380,7 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
         notify_channels: contacts.map((c) => c.type),
         notify_contacts: contacts,
         escalation,
+        mode: shadow ? "shadow" : "live",
         cooldown_seconds: cooldown,
         ...(template && {
           event_types: template.rule.event_types,
@@ -502,6 +518,14 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
           </div>
         </Field>
       </div>
+
+      <label className="flex items-start gap-2 text-[12px] text-[oklch(72%_0.01_265)]">
+        <input type="checkbox" checked={shadow} onChange={(e) => setShadow(e.target.checked)} className="mt-0.5" />
+        <span>
+          Test silently first — record every match but send nothing, so you can see how often it would fire before
+          it reaches anyone. Leave off for intrusion alerts you need now.
+        </span>
+      </label>
 
       <div>
         <span className="block text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)] mb-2">

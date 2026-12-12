@@ -113,6 +113,8 @@ export interface AlertRule {
   webhook_url: string | null;
   cooldown_seconds: number;
   enabled: boolean;
+  mode?: "live" | "shadow";
+  shadow_matches_7d?: number | null;
   created_at: string;
   deleted_at?: string | null;
 }

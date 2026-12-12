@@ -1,7 +1,8 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -99,7 +100,32 @@ async def list_rules(
     if user.role == "super_admin" and org_id:
         q = q.where(AlertRule.org_id == org_id)
     result = await db.execute(q.order_by(AlertRule.created_at.desc()))
-    return [AlertRuleResponse.model_validate(r) for r in result.scalars().all()]
+    rules = result.scalars().all()
+    counts = await _shadow_counts(db, [r.id for r in rules if r.mode == "shadow"])
+    out = []
+    for r in rules:
+        resp = AlertRuleResponse.model_validate(r)
+        if r.mode == "shadow":
+            resp.shadow_matches_7d = counts.get(r.id, 0)
+        out.append(resp)
+    return out
+
+
+async def _shadow_counts(db: AsyncSession, rule_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """Distinct events each shadow rule matched in the last 7 days."""
+    if not rule_ids:
+        return {}
+    since = datetime.now(timezone.utc) - timedelta(days=7)
+    rows = await db.execute(
+        select(AlertHistory.rule_id, func.count(func.distinct(AlertHistory.event_id)))
+        .where(
+            AlertHistory.rule_id.in_(rule_ids),
+            AlertHistory.status == "shadow",
+            AlertHistory.sent_at >= since,
+        )
+        .group_by(AlertHistory.rule_id)
+    )
+    return {rid: n for rid, n in rows.all()}
 
 
 @router.post("/rules", response_model=AlertRuleResponse, status_code=201)
@@ -126,6 +152,7 @@ async def create_rule(
         webhook_url=body.webhook_url,
         cooldown_seconds=body.cooldown_seconds,
         escalation=body.escalation,
+        mode=body.mode,
     )
     db.add(rule)
     await db.flush()
@@ -204,10 +231,13 @@ async def alert_history(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     rule_id: uuid.UUID | None = Query(None),
+    include_shadow: bool = Query(False),
     page: int = Query(1, ge=1),
     per_page: int = Query(50, ge=1, le=100),
 ):
     q = select(AlertHistory)
+    if not include_shadow:
+        q = q.where(AlertHistory.status != "shadow")
     if user.role != "super_admin":
         q = q.where(AlertHistory.org_id == user.org_id)
     if permitted_site_ids(user) is not None:

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.database import get_db
+from app.core.rls import apply_tenant_scope
 from app.core.sessions import session_manager
 from app.models.agent import Agent
 from app.models.user import User
@@ -56,6 +57,7 @@ async def get_current_user(
             detail="User not found or disabled",
         )
 
+    await apply_tenant_scope(db, user)
     return user
 
 

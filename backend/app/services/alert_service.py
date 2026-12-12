@@ -47,6 +47,9 @@ class AlertService:
             if await self._is_in_cooldown(redis_client, rule, event):
                 continue
 
+            # Shadow rules record what they would have sent and stop there:
+            # the dispatcher only drains "queued", escalation skips them.
+            status = "shadow" if rule.mode == "shadow" else "queued"
             # Enqueue only. Delivery (with retry) happens in
             # services/action_dispatcher, outside this request, so a slow or
             # failing provider can neither delay ingestion nor lose the alert.
@@ -58,10 +61,11 @@ class AlertService:
                         event_id=event.id,
                         channel=contact["type"],
                         recipient=contact["value"],
-                        status="queued",
+                        status=status,
                     )
                 )
-                triggered_count += 1
+                if status == "queued":
+                    triggered_count += 1
 
             await self._set_cooldown(redis_client, rule, event)
 

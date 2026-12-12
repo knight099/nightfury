@@ -109,6 +109,7 @@ async def sweep(db: AsyncSession, now: datetime | None = None) -> int:
                 select(AlertRule).where(
                     AlertRule.org_id.in_(org_ids),
                     AlertRule.enabled.is_(True),
+                    AlertRule.mode == "live",
                     AlertRule.deleted_at.is_(None),
                 )
             )

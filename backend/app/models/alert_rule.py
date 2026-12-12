@@ -38,6 +38,11 @@ class AlertRule(Base, TimestampMixin, SoftDeleteMixin):
 
     cooldown_seconds: Mapped[int] = mapped_column(Integer, default=60)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # "live" sends notifications; "shadow" matches and records what it would
+    # have sent (alert_history status "shadow") but never delivers or
+    # escalates. Lets an operator measure a new rule's noise before it pages
+    # anyone. New rules default to live: a silent rule could miss an intrusion.
+    mode: Mapped[str] = mapped_column(String(10), nullable=False, default="live", server_default="live")
 
     # Ordered escalation rungs, each:
     #   {"after_seconds": int, "channels": [str], "contacts": [{type, value}]}
