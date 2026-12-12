@@ -76,6 +76,24 @@ async def _fired_rungs(db: AsyncSession, event_id: uuid.UUID, rule_id: uuid.UUID
     return {r for (r,) in rows.all() if r is not None}
 
 
+async def _first_fired_live(db: AsyncSession, event_id: uuid.UUID, rule_id: uuid.UUID) -> bool:
+    """Whether this rule's first notification for the event went out live.
+
+    A ladder only climbs from a real first fire. Without this, a rule created
+    or switched from shadow to live would start calling people about
+    up-to-24h-old events they were never told about.
+    """
+    row = await db.execute(
+        select(AlertHistory.id).where(
+            AlertHistory.event_id == event_id,
+            AlertHistory.rule_id == rule_id,
+            AlertHistory.escalation_rung.is_(None),
+            AlertHistory.status != "shadow",
+        ).limit(1)
+    )
+    return row.first() is not None
+
+
 async def sweep(db: AsyncSession, now: datetime | None = None) -> int:
     """Fire any due escalation rungs. Returns the number of actions queued.
 
@@ -137,6 +155,8 @@ async def sweep(db: AsyncSession, now: datetime | None = None) -> int:
             # reach people the rule would never have notified in the first
             # place.
             if not alert_service._matches(rule, event):
+                continue
+            if not await _first_fired_live(db, event.id, rule.id):
                 continue
 
             already = await _fired_rungs(db, event.id, rule.id)

@@ -31,6 +31,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/internal", tags=["internal"], dependencies=[Depends(verify_worker_key)])
 
 
+async def _broadcast_event(org_id: str, message: dict) -> None:
+    try:
+        await broadcast_to_org(org_id, message)
+        await broadcast_to_org("all", message)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("ws broadcast failed: %s", exc)
+
+
 def _principal_camera_filter(principal: dict) -> list:
     """Camera filters implied by the authenticated internal principal.
 
@@ -94,8 +102,10 @@ async def ingest_event(
         if event.clip_url:
             payload["clip_url"] = sign_gcs_url(event.clip_url)
         message = {"type": "event.created", "event": payload}
-        await broadcast_to_org(str(event.org_id), message)
-        await broadcast_to_org("all", message)
+        # After the response, i.e. after the request's commit: a dashboard
+        # must never be told about an event it cannot yet load, or one that
+        # was rolled back.
+        background.add_task(_broadcast_event, str(event.org_id), message)
     except Exception as exc:  # noqa: BLE001
         logger.warning("ws broadcast failed for event %s: %s", event.id, exc)
 
