@@ -1,26 +1,26 @@
 # Nightwatch — Agent Rules (Root)
 
 ## Project Overview
-AI-powered CCTV event intelligence SaaS platform. Five services:
-- **backend/** — FastAPI REST API + WebSocket + Digest service (Python)
-- **worker/** — Stream processing + Gemini Vision AI (Python) — runs the cloud-VM fallback deployment path only; the default edge-box deployment runs an identical copy of this pipeline locally as `agent/pipeline/`
+AI-powered CCTV event intelligence SaaS platform. Three services:
+- **backend/** — FastAPI REST API + WebSocket + Digest service + alert action queue (Python)
 - **frontend/** — Next.js dashboard (TypeScript)
-- **agent/** — self-contained edge box for home/site users (Go) — runs on customer premises, pulls RTSP from NVR, and (default deployment) supervises its own detection pipeline + WebRTC live-view stack in-process, talking directly to backend. No relay dependency in the default path.
-- **relay/** — Cloud tunnel terminator (Go) — **fallback-only**, for the legacy cloud-VM deployment path (direct-connect cameras, or edge boxes that can't run the pipeline sidecar); accepts agent gRPC/WebRTC tunnels, republishes streams as local RTSP for the worker. Not used by the default edge-box agent.
+- **agent/** — the edge box (Go) — runs on customer premises, pulls RTSP from the NVR, supervises the detection pipeline (`agent/pipeline/`, Python: FFmpeg → motion → YOLO → Gemini/OpenAI only when needed) and answers WebRTC live view in-process, talking directly to backend.
+
+The old cloud `worker/` and `relay/` (cloud-VM fallback path) were deleted in 2026-12. Every camera, including a "direct RTSP" one, is analysed by an edge box; a camera with no agent is analysed by nobody.
 
 ## Home-camera plugin (consumer onboarding)
 Lets non-technical users connect home NVRs (CP Plus, Hikvision, Dahua, etc.) without port-forwarding or a PC.
 
-**Default deployment: self-contained edge box, direct to backend, nothing in between.** See `docs/superpowers/specs/2026-08-12-edge-detection-architecture-design.md` for the full design.
+**Deployment: self-contained edge box, direct to backend, nothing in between.** See `docs/superpowers/specs/2026-08-12-edge-detection-architecture-design.md` for the full design.
 - **Capture:** small Docker LAN agent (edge box: Pi / NAS / on-prem server) auto-discovers NVR via ONVIF on a periodic sweep, plus an on-demand `scan_now` command (backend pushes `{"type":"scan_now"}` down the control WebSocket, rate-limited to one scan per 10s) so the wizard doesn't make the customer wait out a fixed interval. Falls back to manual RTSP URL entry per brand.
-- **Detection runs on the edge box, not the cloud.** The Go agent supervises a Python pipeline sidecar (`agent/pipeline/` — a self-contained copy of `worker/`'s logic: FFmpeg → motion gate → Gemini Vision → event packaging) as a restarting child process. No continuous video tunnel to the cloud; only small event payloads and on-demand live view ever cross the network.
-- **Control plane:** one persistent, device-token-authenticated control WebSocket (`WS /api/agents/me/control`) direct from agent to backend — carries merged agent+pipeline heartbeat, WebRTC signaling (SDP/ICE) for live view, and fire-and-forget commands (`scan_now`, `resolve_channels`) via `ControlRegistry.send_command` — distinct from the WebRTC-only `request_signal` path, since commands have no synchronous answer to wait on. No relay hop.
+- **Detection runs on the edge box, not the cloud.** The Go agent supervises a Python pipeline sidecar (`agent/pipeline/`: FFmpeg → motion gate → shared YOLO → Gemini or OpenAI vision only when YOLO can't decide → event packaging) as a restarting child process. No continuous video tunnel to the cloud; only small event payloads and on-demand live view ever cross the network.
+- **Control plane:** one persistent, device-token-authenticated control WebSocket (`WS /api/agents/me/control`) direct from agent to backend — carries merged agent+pipeline heartbeat, WebRTC signaling (SDP/ICE) for live view, and fire-and-forget commands (`scan_now`, `resolve_channels`) via `ControlRegistry.send_command` — distinct from the WebRTC-only `request_signal` path, since commands have no synchronous answer to wait on. Also carries `edge_output` (siren/strobe switching, see `agent/internal/control/outputs.go`, configured by `NW_OUTPUTS`).
 - **Pairing:** crypto-secure 6-digit code (`crypto/rand`, not `math/rand`) issued by the agent itself and shown as a QR code (`agent/internal/devicepair/display.go`) pointing at a short-lived opaque claim URL, plus the digits as a fallback for displays a phone camera can't focus on. Backend also issues a matching opaque one-time claim token (`POST /api/devices/provision` → `claim_url`), stored in Redis with a TTL and deleted on first use — the QR/URL never carries the device token itself. Once claimed, the agent holds a long-lived device token bound to its pubkey; the same token also authenticates the pipeline sidecar's own calls to backend (`/internal/*` accepts this Bearer token alongside the legacy static `X-Worker-Key`).
 - **Guided wizard (`/app/cameras/connect`):** one explicit state machine (`waiting_claim → paired → scanning → cameras_selected → stream_verified → zones_saved → alert_verified → protected`), derived server-side by `backend/app/services/onboarding_status_service.py` from facts already in Postgres/Redis and served by `GET /api/agents/{agent_id}/onboarding-status` — the wizard renders whatever that returns and keeps no step state of its own, so a refresh or resuming on a different device lands on the same step. NVR credentials are prompted once (`POST /api/agents/{agent_id}/nvr-channels`, Redis-only, 120s TTL, deleted on read, never logged or persisted) and enumerate the NVR's channels as a checklist; `Camera.last_frame_at` is gated on the heartbeat's `frames_processed > 0` (not just an opened stream) so "stream verified" means a decoded frame, catching a wrong NVR password before the customer draws a zone. Final steps: `POST /api/alerts/test` (delivery-only, no Gemini call, no Event row) and `GET /api/agents/{agent_id}/walk-test` (polls for a real Event since a timestamp, up to 2min). Design: `docs/superpowers/plans/2026-08-20-guided-onboarding-wizard.md`.
 - **Live view (on demand only):** frontend requests → backend mints a short-lived signed view request, forwards it down the control WebSocket → agent's embedded WebRTC stack (`agent/webrtcsignal/`, pion/webrtc) answers directly → media negotiates browser ⇄ edge box (STUN first, coturn TURN fallback for symmetric NAT/CGNAT, see `deploy/coturn/`). Backend and TURN never see media, only signaling.
 - **Uploads:** pipeline sidecar requests a signed GCS upload URL from backend (`POST /api/edge/upload-url`, org-scoped) and PUTs snapshot/clip directly — no GCS service-account key on customer-owned hardware.
 - **Gemini credentials:** pipeline sidecar exchanges its device token for a short-lived (≤30min) Vertex AI token via backend's broker (`POST /api/edge/gemini-token`) — no static Gemini key on the device; revoking the device token kills Gemini access within one TTL window.
-- **Cloud-VM fallback (non-default, opt-in):** `relay/` + `worker/` remain untouched and independently deployable for direct-connect cameras or edge boxes that can't run the pipeline sidecar — relay republishes tunneled cameras as `rtsp://relay-internal:8554/<camera_id>` and worker runs the same pipeline logic centrally. New deployments default to the self-contained edge box above; don't reach for this path without a specific reason.
+- **OpenAI (ChatGPT) vision:** second provider beside Gemini. `VISION_PROVIDERS` (default `gemini,openai`) sets the order in `agent/pipeline/vision_router.py`; the next provider is tried only when the previous could not answer, never on "no events". OpenAI has no short-lived token, so the box calls `POST /api/edge/vision/openai` (device token) and the backend holds `OPENAI_API_KEY`; per-box daily cap `OPENAI_EDGE_DAILY_CAP_PER_AGENT`. Only the motion/YOLO-escalated frames cross, never a stream. `OPENAI_BASE_URL` takes any OpenAI-compatible endpoint (Azure, gateway).
 - **Summaries:** Digest service runs scheduled morning (covers prior night) + evening (covers day) recaps per org timezone, plus on-demand `POST /api/digests` with custom range. Operates on event metadata only (no raw video to Gemini), one Gemini text call per digest. Delivered via existing WhatsApp/email alert engine + new `/digests` dashboard page. Per-org daily Gemini spend cap.
 - **Empty windows:** templated "all quiet" digest, no Gemini call.
 - **Gemini failure:** one retry, then fallback degraded digest from event metadata so users always receive something.
@@ -31,7 +31,7 @@ Lets non-technical users connect home NVRs (CP Plus, Hikvision, Dahua, etc.) wit
 ```bash
 ./start.sh
 ```
-Starts all five services in order: backend → relay → worker → agent → frontend.
+Starts backend → agent (+ its pipeline sidecar) → frontend.
 Uses cloud DB (Neon) + cloud Redis (Upstash) — no Docker needed for deps.
 All logs go to `/tmp/nightwatch-*.log`. Press Ctrl+C to stop everything.
 
@@ -39,9 +39,9 @@ All logs go to `/tmp/nightwatch-*.log`. Press Ctrl+C to stop everything.
 - `uv` installed (`curl -LsSf https://astral.sh/uv/install.sh | sh`)
 - `go` 1.21+ installed
 - `node` 20+ + `npm` installed
-- `ffmpeg` installed (for worker)
+- `ffmpeg` installed (for the pipeline)
 - `backend/.env` filled in (copy `backend/.env.example`)
-- `worker/.env` filled in (copy `worker/.env.example`)
+- `agent/.env` to start the agent (optional)
 
 ### Run each service independently
 
@@ -53,28 +53,12 @@ uv run alembic upgrade head   # run once to apply DB migrations
 uv run uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
 ```
 
-**Worker (MJPEG port 8090):**
-```bash
-cd worker
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env   # fill in BACKEND_URL, GEMINI_API_KEY, GCS_BUCKET
-.venv/bin/python3 main.py
-```
-
-**Relay (gRPC :9443, RTSP :8554, WebRTC :9080):**
-```bash
-cd relay
-cp .env.example .env   # fill in STREAM_TOKEN_SECRET, RELAY_BACKEND_URL
-go build -o nightwatch-relay ./cmd/relay/
-./nightwatch-relay
-```
-
 **Agent (device-initiated pairing, default):**
 ```bash
 cd agent
 go build -o nightwatch-agent ./cmd/agent/
 rm -f state/token.json state/device_id   # force re-pair if already paired
-BACKEND_URL=http://localhost:8080 RELAY_INSECURE=true RELAY_ADDR=localhost:9443 ./nightwatch-agent
+BACKEND_URL=http://localhost:8080 ./nightwatch-agent
 # Agent logs: DEVICE PAIRING CODE: NW-XXXX
 # Go to http://localhost:3000/cameras/connect → "Nightwatch Device" → enter code
 ```
@@ -94,7 +78,7 @@ npm run dev
 # 2. Delete old agent state to force re-pair
 rm -f agent/state/token.json agent/state/device_id
 # 3. Run agent pointing at local backend
-cd agent && BACKEND_URL=http://localhost:8080 RELAY_INSECURE=true ./nightwatch-agent
+cd agent && BACKEND_URL=http://localhost:8080 ./nightwatch-agent
 # 4. Copy the NW-XXXX code from agent logs
 # 5. Open http://localhost:3000/cameras/connect → Nightwatch Device → enter code
 ```
@@ -106,11 +90,9 @@ cd agent && BACKEND_URL=http://localhost:8080 RELAY_INSECURE=true ./nightwatch-a
 ### Infrastructure overview
 | Service  | Host                          | Notes                                      |
 |----------|-------------------------------|--------------------------------------------|
-| Backend  | Vercel (serverless) or Cloud Run | `POSTGRES_URL`, `REDIS_URL` from Supabase/Upstash; also brokers GCS upload URLs + short-lived Vertex AI tokens for edge boxes |
-| Agent (edge box) | Customer's LAN device — **default deployment** | Outbound-only (control WebSocket + HTTPS), no inbound ports needed. Runs `agent/pipeline/` (detection) + `agent/webrtcsignal/` (live view) in-process — self-contained, no dependency on `worker/`/`relay/` |
+| Backend  | Vercel (serverless) or Cloud Run | `POSTGRES_URL`, `REDIS_URL` from Supabase/Upstash; also brokers GCS upload URLs, short-lived Vertex AI tokens and OpenAI vision calls for edge boxes. Run with `--workers 1` (the action dispatcher and scheduler live in-process) |
+| Agent (edge box) | Customer's LAN device | Outbound-only (control WebSocket + HTTPS), no inbound ports needed. Runs `agent/pipeline/` (detection) + `agent/webrtcsignal/` (live view) in-process |
 | coturn   | Small VM, public IP          | TURN fallback for live view when direct WebRTC P2P fails (symmetric NAT/CGNAT); see `deploy/coturn/` |
-| Worker   | GCE VM or dedicated server — **cloud-VM fallback path only** | Needs FFmpeg + GCS access + direct NVR LAN |
-| Relay    | GCE VM with public IP — **cloud-VM fallback path only** | Ports 9443 (gRPC), 8554 (RTSP), 9080 (WebRTC) open |
 | Frontend | Vercel                       | Static Next.js build                       |
 
 ### Backend — Cloud Run or Vercel
@@ -119,10 +101,15 @@ cd agent && BACKEND_URL=http://localhost:8080 RELAY_INSECURE=true ./nightwatch-a
 POSTGRES_URL=postgresql+asyncpg://...
 REDIS_URL=rediss://...
 SECRET_KEY=<32-byte random hex>
-WORKER_API_KEY=<shared with worker>
-STREAM_TOKEN_SECRET=<shared with relay + worker>
-RELAY_PUBLIC_URL=grpcs://relay.yourdomain.com:9443
-RELAY_WEBRTC_URL=http://<relay-internal-ip>:9080
+WORKER_API_KEY=<random, >=16 chars; legacy X-Worker-Key>
+STREAM_TOKEN_SECRET=<random, >=16 chars; live-view tokens>
+# Production refuses to boot if any of the three secrets above is a
+# "change-me" placeholder or shorter than 16 chars.
+TWILIO_ACCOUNT_SID=...        # SMS + phone-call alerts
+TWILIO_AUTH_TOKEN=...
+TWILIO_FROM_NUMBER=+1...
+OPENAI_API_KEY=...            # optional: OpenAI vision for edge boxes
+TRUSTED_PROXY_HOPS=1          # proxies in front of the backend (rate-limit IP)
 SUPER_ADMIN_USERNAME=super_nightvision
 SUPER_ADMIN_PASSWORD=<strong password>
 GCS_BUCKET=nightwatch-prod
@@ -130,82 +117,6 @@ GOOGLE_APPLICATION_CREDENTIALS=/secrets/gcs-sa.json
 
 # Apply migrations once (run from local or CI):
 cd backend && uv run alembic upgrade head
-```
-
-### Worker — GCE VM
-```bash
-# On the VM:
-git clone ... && cd vision/worker
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-# Fill .env:
-BACKEND_URL=https://api.yourdomain.com
-WORKER_API_KEY=<same as backend WORKER_API_KEY>
-GEMINI_API_KEY=...
-GCS_BUCKET=nightwatch-prod
-STREAM_TOKEN_SECRET=<same as backend>
-MJPEG_SERVER_HOST=0.0.0.0
-MJPEG_SERVER_PORT=8090
-
-# Run as a systemd service:
-sudo tee /etc/systemd/system/nightwatch-worker.service > /dev/null <<EOF
-[Unit]
-Description=Nightwatch Worker
-After=network.target
-
-[Service]
-WorkingDirectory=/home/ubuntu/vision/worker
-EnvironmentFile=/home/ubuntu/vision/worker/.env
-ExecStart=/home/ubuntu/vision/worker/.venv/bin/python3 main.py
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-EOF
-sudo systemctl enable --now nightwatch-worker
-```
-
-### Relay — GCE VM
-```bash
-# On the VM:
-cd vision/relay
-go build -o nightwatch-relay ./cmd/relay/
-# Fill .env:
-RELAY_GRPC_ADDR=:9443
-RELAY_RTSP_ADDR=:8554
-RELAY_WEBRTC_ADDR=:9080
-RELAY_BACKEND_URL=https://api.yourdomain.com
-RELAY_WORKER_KEY=<same as WORKER_API_KEY>
-STREAM_TOKEN_SECRET=<same as backend>
-
-# TLS for gRPC (agents connect over the public internet):
-# Use a reverse proxy (nginx/caddy) to terminate TLS on port 9443,
-# or set RELAY_TLS_CERT / RELAY_TLS_KEY env vars if relay supports it.
-
-# Systemd service:
-sudo tee /etc/systemd/system/nightwatch-relay.service > /dev/null <<EOF
-[Unit]
-Description=Nightwatch Relay
-After=network.target
-
-[Service]
-WorkingDirectory=/home/ubuntu/vision/relay
-EnvironmentFile=/home/ubuntu/vision/relay/.env
-ExecStart=/home/ubuntu/vision/relay/nightwatch-relay
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-EOF
-sudo systemctl enable --now nightwatch-relay
-```
-
-**Firewall rules to open on the relay VM:**
-```
-TCP 9443   # gRPC (agent tunnel)
-TCP 8554   # RTSP (worker pulls from relay)
-TCP 9080   # WebRTC signaling (browser → backend → relay)
 ```
 
 ### Agent — Customer device (Pi / NAS / OpenWRT)
@@ -223,8 +134,13 @@ docker run -d --name nightwatch-agent \
   --network host \
   --restart unless-stopped \
   -e BACKEND_URL=https://api.yourdomain.com \
+  -e NW_OUTPUTS='{"siren-1":{"on":"http://10.0.0.50/relay/0?turn=on","off":"http://10.0.0.50/relay/0?turn=off"}}' \
   -v /var/lib/nightwatch:/data \
   nightwatchhq/agent:latest
+# NW_OUTPUTS (optional) maps siren/strobe names used in alert rules to the
+# LAN URLs that switch them; the backend sends {"type":"edge_output"}.
+# Pipeline knobs: USE_SUBSTREAM, GEMINI_MIN_INTERVAL_SECONDS,
+# GEMINI_DAILY_CAP_PER_CAMERA, VISION_PROVIDERS.
 ```
 
 ### Frontend — Vercel
@@ -232,7 +148,6 @@ docker run -d --name nightwatch-agent \
 cd frontend
 # Set in Vercel dashboard:
 NEXT_PUBLIC_API_URL=https://api.yourdomain.com
-NEXT_PUBLIC_RELAY_URL=grpcs://relay.yourdomain.com:9443
 
 # Deploy:
 vercel --prod
@@ -259,9 +174,10 @@ GitHub Actions workflow at `.github/workflows/deploy.yml` handles:
 - Internal edge endpoints: event ingestion, batched heartbeat, agent-scoped camera assignments, setup jobs
 - Scheduled work: digests, escalation sweep (1min), fleet-health/failover sweep (1min), retention purge (nightly)
 
-### Worker / agent pipeline (cloud-VM fallback and edge box run the same logic)
-- Full stream-to-event pipeline: FFmpeg → motion detect → YOLO gate → Gemini Vision → event package → upload
-- Motion detection + YOLO gating cut Gemini calls sharply; adaptive sampling (1fps idle, 5fps active) with deduplication
+### Edge pipeline (`agent/pipeline/`)
+- Full stream-to-event pipeline: FFmpeg (NVR sub-stream when derivable, main-stream fallback) → motion detect → shared YOLO gate (one model per box) → Gemini or OpenAI vision → event package → upload
+- Motion detection + YOLO gating cut vision calls sharply; adaptive sampling (1fps idle, 5fps active) with deduplication; per-camera vision cap (one call per `GEMINI_MIN_INTERVAL_SECONDS`, `GEMINI_DAILY_CAP_PER_CAMERA` a day)
+- Each event records the model that produced it (`ai_model`: yolo26n, yolo26n-pose, the Gemini or OpenAI model)
 - Pose detection + step-sequence tracking for procedure monitoring
 - Footfall line-crossing counting (estimates — see Footfall below)
 - Self-sizing capacity, graceful degradation, batched heartbeat, setup-job polling
@@ -295,14 +211,13 @@ Design + gap analysis: `docs/superpowers/plans/2026-08-18-mall-scale-architectur
 - Built on tracking **without** re-identification, so it over-counts on occlusion and under-counts in crowds. Honest as relative trend, dishonest as absolute counts — the API returns `estimate: true` plus a caveat string so a client cannot render it as a turnstile figure by omission
 - Stored as raw per-heartbeat buckets, never a running total
 
-### Edge Detection Architecture (COMPLETE — now the default deployment model)
-- Agent (`agent/`) is self-contained: supervises its own copy of the detection pipeline (`agent/pipeline/`, copied from `worker/`) as a restarting child process, and embeds its own WebRTC answer stack (`agent/webrtcsignal/`, copied from `relay/webrtcsignal/`) for live view — no runtime dependency on `relay/`/`worker/` for new deployments
+### Edge Detection Architecture (COMPLETE — the only deployment model)
+- Agent (`agent/`) is self-contained: supervises the detection pipeline (`agent/pipeline/`) as a restarting child process, pulls each camera's RTSP into an in-memory buffer (`internal/supervisor`, `internal/republish/registry.go`) and answers live view with its embedded WebRTC stack (`agent/webrtcsignal/`)
 - Persistent control WebSocket (`WS /api/agents/me/control`, device-token auth) carries merged agent+pipeline heartbeat and WebRTC signaling direct from agent to backend
 - `backend/app/api/edge_uploads.py` — org-scoped signed GCS upload URLs for the pipeline sidecar (no service-account key on customer hardware)
 - `backend/app/services/gemini_broker.py` + `backend/app/api/edge_credentials.py` — short-lived (≤30min) Vertex AI token broker, lazy + fail-safe
-- `backend/app/core/dependencies.py::verify_worker_key` — dual-mode: accepts the legacy static `X-Worker-Key` OR a device-token Bearer, additive, no regression to the cloud-VM fallback path
+- `backend/app/core/dependencies.py::verify_worker_key` — dual-mode: accepts the legacy static `X-Worker-Key` OR a device-token Bearer
 - `deploy/coturn/` — TURN fallback for live view when direct WebRTC P2P fails; TURN credentials wired into the browser's `RTCPeerConnection`
-- `relay/` and `worker/` are untouched and remain deployable as an opt-in cloud-VM fallback path (direct-connect cameras, or edge boxes that can't run the pipeline sidecar)
 - Full design: `docs/superpowers/specs/2026-08-12-edge-detection-architecture-design.md`; implementation plan: `docs/superpowers/plans/2026-08-12-edge-detection-architecture.md`
 
 ### Guided Onboarding Wizard (COMPLETE except real-hardware validation)
@@ -345,7 +260,9 @@ section above and is not repeated here.
 - **Alert rules are proposed but never applied.** `suggested_alert` is stored and displayed; approval never writes an alert rule. The per-camera confirm-and-write flow is unbuilt
 - **Scheduled digests are still org-wide.** On-demand digests are site-scoped, so a site-restricted account sees those but never the morning/evening runs. Needs per-site scheduled generation
 - **No end-to-end test against a real camera** (CP Plus RTSP → pipeline → backend → frontend). This is Task 9 of the guided-onboarding-wizard plan — single Docker image packaging the agent + pipeline sidecar, then a timed walk-through on real CP Plus/Hikvision/Dahua hardware. Still the highest-value pre-pilot check, and the one piece of that plan not done
-- **Gemini image-token usage is never recorded.** `gemini_client._call_gemini` discards `response.usage_metadata`, so per-camera AI spend is inferred from call counts rather than measured. Any argument about vision cost is currently unfalsifiable
+- **Gemini image-token usage is never recorded.** `gemini_client._call_gemini` discards `response.usage_metadata`, so per-camera AI spend is inferred from call counts rather than measured. Any argument about vision cost is currently unfalsifiable. (The OpenAI endpoint returns `usage` but nothing stores it yet either)
+- **Cameras without an edge box are not analysed.** The cloud worker is gone; a "direct RTSP" camera needs an agent on its network
+- **Template severities are tied to the YOLO path's fixed severities** (person/vehicle/animal = low, intrusion = medium). Changing those in `yolo_detector.py` silently changes which alert templates fire
 
 ### Not built
 - **Fall / person-down detection.** Pose labels exist (`standing`, `bending`, `crouching`, `sitting`, `reaching`) but there is no validated fallen state. Do not promise this to customers
@@ -369,11 +286,11 @@ Vision/
 ├── MVP_PLAN.md          # Cloud SaaS MVP spec
 ├── plans/               # Detailed plans per service
 ├── docs/superpowers/specs/  # Design specs (brainstorm output)
-├── backend/             # FastAPI API server (+ digest service)
-├── worker/              # Stream processing workers
+├── backend/             # FastAPI API server (+ digest service, action queue)
 ├── frontend/            # Next.js web dashboard
-├── agent/               # Go LAN agent (user-installed)
-└── relay/               # Go cloud tunnel terminator
+├── agent/               # Go edge box (+ agent/pipeline/ Python detection sidecar)
+├── deploy/coturn/       # TURN for live view NAT traversal
+└── terraform/           # GCP infra (backend, bucket, secrets)
 ```
 
 ## Cross-Service Rules
@@ -382,29 +299,28 @@ Vision/
 - Auth is username + password (NOT email)
 - Backend issues AES-256-GCM encrypted opaque tokens (NOT JWT)
 - Frontend stores token in localStorage, sends as `Authorization: Bearer <token>`
-- Worker authenticates via static `X-Worker-Key` header (cloud-VM fallback path only)
+- Static `X-Worker-Key` is still accepted on `/internal/*` (legacy; no shipped component uses it now)
 - Agent authenticates via long-lived device token bound to its pubkey, scoped to one `org_id`. `/internal/*` routes accept this device-token Bearer in addition to the legacy `X-Worker-Key` (dual-mode, additive — see `backend/app/core/dependencies.py::verify_worker_key`)
 - The agent's pipeline sidecar (`agent/pipeline/`) reuses the same device token for its own backend calls (events, GCS upload URLs, Gemini token broker) — no separate secret
 - Backend brokers short-lived (≤30min) Vertex AI tokens to device-token-authenticated edge boxes instead of shipping a static Gemini key to customer hardware (`POST /api/edge/gemini-token`)
-- Relay (cloud-VM fallback path only) rejects any stream tagged with a `camera_id` that doesn't belong to the agent's `org_id`
+- `/internal/events` and `/internal/heartbeat` reject any `camera_id` outside the calling agent's `org_id` (heartbeat also outside its `agent_id`)
 - super_admin belongs to its own organisation (`nightwatch-hq`, seeded on boot) so the "my org" surfaces — settings, sites, team, cameras, digests — work for them and they have somewhere to keep their own test hardware. It still sees all data across all orgs: **every org-filter bypass keys off `role == "super_admin"`, never off `org_id` being null.** Do not reintroduce `org_id is None` as a super-admin test
 - Endpoints that let a super admin act on another org (`POST /api/sites?org_id=`, pair codes, device claim) still accept an explicit `org_id`; omitting it now falls back to the super admin's own org rather than returning 400
 
 ### API Contract
 - Backend runs on port 8080
 - Frontend calls backend at `NEXT_PUBLIC_API_URL` (default: `http://localhost:8080`)
-- Worker calls backend at `BACKEND_URL` (default: `http://localhost:8080`)
-- Worker uses `/internal/events` (POST) and `/internal/heartbeat` (POST)
+- The pipeline sidecar calls backend at `BACKEND_URL` and uses `/internal/events` (POST) and `/internal/heartbeat` (POST)
 - All client-facing routes under `/api/`
 - All responses are JSON
 
 ### Data Flow
 ```
-# Home-user camera — DEFAULT: self-contained edge box, direct to backend, nothing in between
+# Camera: self-contained edge box, direct to backend, nothing in between
 NVR ──RTSP (LAN)──► Agent (Go) ──spawns──► pipeline sidecar (agent/pipeline/, Python)
                         │                       │
-                        │            FFmpeg → motion gate → Gemini Vision → event packaging
-                        │              (Gemini/GCS creds brokered from Backend, per-call,
+                        │            FFmpeg → motion gate → YOLO → Gemini/OpenAI (only if needed) → event packaging
+                        │              (Gemini/GCS creds brokered from Backend, OpenAI called via Backend,
                         │               device-token authenticated — no static secrets on device)
                         │                       │
                         │                       ▼
@@ -417,9 +333,11 @@ Frontend requests view → Backend (verifies org/session, mints signed view requ
   → forwards over agent's control WebSocket → agent's embedded WebRTC stack answers directly
   → media negotiates browser ⇄ agent (STUN first, coturn TURN fallback). Backend/TURN never see media.
 
-# Cloud-VM fallback path (legacy, opt-in — relay/worker untouched, NOT the default)
-Camera → Worker → Backend → DB/GCS → Alerts/WS → Frontend
-NVR ──RTSP (LAN)──► Agent ──gRPC/WebRTC tunnel──► Relay ──RTSP republish (relay-internal:8554)──► Worker → Backend → ...
+# Alert actions
+Event ingested → rules matched → incident grouping (Redis SET NX, INCIDENT_WINDOW_SECONDS)
+  → alert_history rows status=queued (Postgres) → action_dispatcher (FOR UPDATE SKIP LOCKED,
+  exponential backoff) → WhatsApp / SMS / call (Twilio) / email / signed webhook / edge_output siren
+  → messages carry a signed one-tap link (/a/<token>): Acknowledge, False alarm, Sound siren
 
 # Digest (new)
 Scheduler tick (per org, per slot, in org timezone)
@@ -427,13 +345,11 @@ Scheduler tick (per org, per slot, in org timezone)
       → query events in window → compact (sample if >200) → Gemini text summary
       → persist digests row → render WhatsApp message + dashboard view
 
-# Live view fallback chain (frontend, unchanged priority order)
-WebRTC (edge box answers directly for default deployments; relay-VM proxy for cloud-VM fallback
-  deployments) → MJPEG (cloud-VM fallback deployments only — pure edge-box deployments have no
-  MJPEG server, so this leg is skipped) → snapshot polling.
-NEVER stream raw video through Backend or over the control WebSocket — media is either
-edge-box↔browser P2P/TURN (default) or worker-VM-local MJPEG (fallback only); only event
-snapshots + 10s clips and small signaling messages ever reach cloud infra.
+# Live view fallback chain (frontend)
+WebRTC (edge box answers directly) → snapshot polling.
+NEVER stream raw video through Backend or over the control WebSocket — media is
+edge-box↔browser P2P/TURN; only event snapshots + 10s clips, escalated frames for
+OpenAI, and small signaling messages ever reach cloud infra.
 ```
 
 ### Naming Conventions
@@ -446,7 +362,7 @@ snapshots + 10s clips and small signaling messages ever reach cloud infra.
 ### Security Principles
 - Zero plaintext secrets in code — always environment variables
 - All camera credentials in config files, never in database directly
-- Video NEVER leaves customer premises to cloud compute — only event snapshots + 10s clips go to cloud storage. Default (edge-box) deployments: motion-gated frames go straight from the agent's pipeline sidecar to Gemini's/Vertex's API, never through Backend/Worker/Relay. Cloud-VM fallback deployments: video stays on the Worker only.
+- Video NEVER leaves customer premises to cloud compute — only event snapshots + 10s clips go to cloud storage. Motion/YOLO-escalated frames go straight from the pipeline sidecar to Vertex (Gemini); when OpenAI is used they pass through Backend's `/api/edge/vision/openai` because the OpenAI key cannot live on the box. Single frames only, never a stream.
 - No standing static secrets on customer-owned hardware — edge boxes get short-lived, device-token-brokered credentials (Vertex AI tokens, signed GCS upload URLs) instead of a service-account key or static Gemini key
 - Multi-tenant isolation: every query filters by org_id (except super_admin)
 - Rate limiting on all public endpoints (Redis-backed)
@@ -455,7 +371,7 @@ snapshots + 10s clips and small signaling messages ever reach cloud infra.
 ### Development Workflow
 - Each service runs independently (docker compose for deps only)
 - Backend needs: PostgreSQL + Redis (docker compose up db redis)
-- Worker needs: FFmpeg + Gemini API key + cameras.json
+- Pipeline needs: FFmpeg + a paired device token (or cameras.json for local testing)
 - Frontend needs: Node.js 20+ (npm run dev)
 - Always run `npm run build` for frontend before considering work done
 - Always verify backend imports with `python3 -c "from app.main import app"`
@@ -463,12 +379,11 @@ snapshots + 10s clips and small signaling messages ever reach cloud infra.
 ### What NOT To Do
 - Don't add email-based auth — we use username only
 - Don't use JWT anywhere — sessions are server-side Redis
-- Don't stream video to cloud — only events leave the edge/worker
+- Don't stream video to cloud — only events leave the edge box
 - Don't use light mode — UI is dark-only
 - Don't add ORM raw queries — SQLAlchemy models only
 - Don't hardcode IPs, ports, or credentials
 - Don't add features not in MVP_PLAN.md without explicit instruction
 - Don't add HLS or raw RTSP republishing to the live view.
-- Live view priority order: (1) WebRTC — for the default edge-box deployment, the agent answers directly over its control WebSocket (no relay hop); for cloud-VM fallback deployments, `POST /api/cameras/{id}/webrtc-offer` proxies to relay `/view` as before; (2) MJPEG worker stream (signed URL, cloud-VM fallback deployments only — pure edge-box deployments have no MJPEG server); (3) snapshot polling. coturn (`deploy/coturn/`) is deployed as an already-approved, explicit exception for edge-box NAT traversal — don't stand up additional TURN infra beyond that without explicit instruction.
-- Don't add WebRTC direct-to-browser from the cloud Worker — for the cloud-VM fallback path, WebRTC still goes through the relay only. (The edge box's own embedded WebRTC stack answering directly is a separate, already-approved default path — see `docs/superpowers/specs/2026-08-12-edge-detection-architecture-design.md`.)
-- Don't route the default edge-box deployment's control-plane, detection, uploads, or live-view signaling through `relay/`/`worker/` — those exist solely for the opt-in cloud-VM fallback path. New camera/agent features default to the direct-to-backend model unless there's a specific reason to target the fallback path.
+- Live view priority order: (1) WebRTC — the agent answers over its control WebSocket (`POST /api/cameras/{id}/webrtc-offer`, 503 when the box is offline); (2) snapshot polling. Don't reintroduce MJPEG or a relay hop. coturn (`deploy/coturn/`) is deployed as an already-approved, explicit exception for edge-box NAT traversal — don't stand up additional TURN infra beyond that without explicit instruction.
+- Don't bring back a cloud worker or relay. New camera/agent features go on the edge box, talking directly to backend.

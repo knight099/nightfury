@@ -6,6 +6,7 @@
 - Motion detection: frame differencing gate (saves ~80% of Gemini API cost)
 - Frame sampling: adaptive IDLE/ACTIVE state machine with deduplication
 - Gemini Vision: async client with circuit breaker, structured JSON parsing, confidence filtering
+- OpenAI (ChatGPT) vision as second provider: `vision_router.py` orders providers by `VISION_PROVIDERS` (default `gemini,openai`) and falls back only when one could not answer. On an edge box OpenAI calls go through the backend (`/api/edge/vision/openai`); no OpenAI key on the device
 - Event packaging: annotated snapshots (WebP), 10s H.264 clips, GCS upload, backend POST
 - Supervisor: multi-camera management, health reporting, auto-restart dead workers
 - 10 unit tests passing (motion detector, ring buffer, prompt builder)
@@ -25,7 +26,7 @@ Processes camera streams: decodes video → detects motion → calls Gemini Visi
 - One CameraWorker per camera (isolated asyncio task, not process)
 - Supervisor manages all workers + handles restarts
 - Camera configs from JSON file (not pulled from backend API in MVP)
-- Circuit breaker on Gemini: 10 failures → 30s pause
+- Circuit breaker on each vision provider: 10 failures → 30s pause
 - Gemini auth: Vertex AI ADC primary; falls back to `GEMINI_API_KEY` (AI Studio) on auth failure if set
 
 ## Pipeline Order (Never Reorder)

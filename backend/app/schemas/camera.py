@@ -66,11 +66,6 @@ class LatestFrameResponse(BaseModel):
     updated_at: datetime
 
 
-class StreamUrlResponse(BaseModel):
-    url: str
-    expires_at: int
-
-
 class WebRTCOfferRequest(BaseModel):
     offer: str
 

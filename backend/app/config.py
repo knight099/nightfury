@@ -86,13 +86,12 @@ class Settings(BaseSettings):
         "https://github.com/knight099/nightfury/releases/latest/download"
     )
 
-    relay_public_url: str = "grpcs://relay.nightwatch.local:443"
-    relay_webrtc_url: str = "http://relay:9080"  # internal URL for backend→relay WebRTC proxy
+    # Deprecated: the relay tunnel is gone. Still echoed as relay_url in
+    # pairing responses so older agents parse them; leave empty.
+    relay_public_url: str = ""
 
-    # Live MJPEG stream (worker-hosted). Public base URL of the worker's
-    # stream server, and a shared HMAC secret used to sign short-lived
-    # per-camera stream tokens (verified by the worker without a callback).
-    worker_stream_url: str = "http://localhost:8090"
+    # HMAC secret for the short-lived view tokens the backend puts in every
+    # live-view offer it forwards to an edge box.
     stream_token_secret: str = "change-me-stream-secret"
     stream_token_ttl_seconds: int = 900
 

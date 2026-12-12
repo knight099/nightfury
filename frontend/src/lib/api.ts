@@ -206,10 +206,6 @@ class ApiClient {
     return res.json();
   }
 
-  async getCameraStreamUrl(cameraId: string): Promise<{ url: string; expires_at: number }> {
-    return this.request(`/api/cameras/${cameraId}/stream-url`);
-  }
-
   async cameraWebRTCOffer(cameraId: string, offer: string): Promise<{ answer: string }> {
     return this.request<{ answer: string }>(`/api/cameras/${cameraId}/webrtc-offer`, {
       method: "POST",

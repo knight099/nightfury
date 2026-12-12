@@ -12,7 +12,6 @@ import { WebRTCPlayer } from "@/components/cameras/WebRTCPlayer";
 export default function CameraDetailPageV2({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [webrtcFailed, setWebrtcFailed] = useState(false);
-  const [streamFailed, setStreamFailed] = useState(false);
 
   const {
     data: cameras,
@@ -25,18 +24,11 @@ export default function CameraDetailPageV2({ params }: { params: Promise<{ id: s
   });
   const camera = cameras?.find((c) => c.id === id);
 
-  const { data: streamUrl } = useQuery({
-    queryKey: ["camera-stream-url", id],
-    queryFn: () => api.getCameraStreamUrl(id),
-    refetchInterval: 10 * 60 * 1000,
-    enabled: !!camera && webrtcFailed && !streamFailed,
-  });
-
   const { data: frame } = useQuery({
     queryKey: ["camera-latest-frame", id],
     queryFn: () => api.getCameraLatestFrame(id),
     refetchInterval: 1000,
-    enabled: !!camera && webrtcFailed && streamFailed,
+    enabled: !!camera && webrtcFailed,
   });
 
   const {
@@ -90,14 +82,6 @@ export default function CameraDetailPageV2({ params }: { params: Promise<{ id: s
       <div className="rounded-[18px] overflow-hidden mb-6 bg-[oklch(11%_0.015_265)] h-[400px] relative">
         {!webrtcFailed ? (
           <WebRTCPlayer cameraId={id} className="w-full h-full object-cover" onError={() => setWebrtcFailed(true)} />
-        ) : !streamFailed && streamUrl?.url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={streamUrl.url}
-            alt={camera.name}
-            className="w-full h-full object-cover"
-            onError={() => setStreamFailed(true)}
-          />
         ) : frame?.url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={frame.url} alt={camera.name} className="w-full h-full object-cover" />

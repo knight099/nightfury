@@ -21,7 +21,6 @@ from app.schemas.event import CreateEventRequest, EventResponse
 from app.schemas.heartbeat import HeartbeatRequest
 from app.services import action_dispatcher
 from app.services.alert_service import alert_service
-from app.services.agent_auth import resolve_agent_by_token
 from app.services.camera_placement import reconcile_site
 from app.services.gcs import sign_gcs_url
 from app.ws.events import broadcast_to_org
@@ -335,23 +334,3 @@ async def worker_heartbeat(
         logger.info("pipeline health from worker %s: %s", body.worker_id, body.pipeline)
 
     return {"status": "ok"}
-
-
-class VerifyTokenReq(BaseModel):
-    token: str
-
-
-class VerifyTokenResp(BaseModel):
-    org_id: str
-    agent_id: str
-
-
-@router.post("/agents/verify-token", response_model=VerifyTokenResp)
-async def verify_agent_token(
-    body: VerifyTokenReq, db: AsyncSession = Depends(get_db)
-) -> VerifyTokenResp:
-    """Verify an agent's device token (called by relay)."""
-    agent = await resolve_agent_by_token(db, body.token)
-    if agent is None:
-        raise HTTPException(status_code=401, detail="invalid device token")
-    return VerifyTokenResp(org_id=str(agent.org_id), agent_id=str(agent.id))

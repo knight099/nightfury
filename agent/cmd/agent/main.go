@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -19,9 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/google/uuid"
 
@@ -35,7 +31,6 @@ import (
 	"github.com/nightwatch/agent/internal/republish"
 	"github.com/nightwatch/agent/internal/store"
 	"github.com/nightwatch/agent/internal/supervisor"
-	"github.com/nightwatch/agent/internal/transport"
 	"github.com/nightwatch/agent/webrtcsignal"
 )
 
@@ -72,7 +67,7 @@ func (p *pairAdapter) Pair(ctx context.Context, code string) error {
 func main() {
 	// config.Load() auto-loads .env from cwd before reading env vars.
 	cfg := config.Load()
-	slog.Info("agent starting", "relay", cfg.RelayAddr, "insecure", cfg.RelayInsecure)
+	slog.Info("agent starting")
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -92,13 +87,8 @@ func main() {
 
 	if !s.Exists() {
 		if cfg.DeviceToken != "" {
-			relayURL := os.Getenv("AGENT_RELAY_URL")
-			if relayURL == "" {
-				relayURL = cfg.RelayAddr
-			}
 			if err := s.Save(store.Token{
 				DeviceToken: cfg.DeviceToken,
-				RelayURL:    relayURL,
 				OrgID:       cfg.OrgID,
 				AgentID:     cfg.AgentID,
 			}); err != nil {
@@ -235,27 +225,6 @@ func main() {
 		return
 	}
 
-	relayAddr := stripRelayScheme(tok.RelayURL)
-	if relayAddr == "" {
-		relayAddr = cfg.RelayAddr
-	}
-
-	var dialOpts []grpc.DialOption
-	if cfg.RelayInsecure {
-		dialOpts = append(dialOpts, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	} else {
-		dialOpts = append(dialOpts, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{})))
-	}
-
-	primary := transport.NewGRPC(relayAddr, tok.DeviceToken, dialOpts)
-
-	signalScheme := "https"
-	if cfg.RelayInsecure {
-		signalScheme = "http"
-	}
-	signalURL := signalScheme + "://" + relayAddr + "/signal"
-	fallback := transport.NewWebRTC(signalURL, tok.DeviceToken)
-
 	interval := defaultDiscoveryInterval
 	if raw := os.Getenv("AGENT_DISCOVERY_INTERVAL"); raw != "" {
 		if d, derr := time.ParseDuration(raw); derr == nil && d > 0 {
@@ -277,9 +246,6 @@ func main() {
 
 	sup := &supervisor.Supervisor{
 		Cameras:  cams,
-		Primary:  primary,
-		Fallback: fallback,
-		Decider:  &transport.Decider{},
 		Registry: registry,
 	}
 
@@ -288,9 +254,8 @@ func main() {
 		"NIGHTWATCH_BACKEND_URL="+backend,
 	)
 	// Only supervise the Python pipeline sidecar when it is actually
-	// installed. Existing agent deployments (and any agent running purely as
-	// a relay tunnel) have no pipeline directory, and unconditionally
-	// spawning a nonexistent interpreter would crash-loop forever.
+	// installed. An agent without the pipeline directory still serves live
+	// view; spawning a nonexistent interpreter would crash-loop forever.
 	pipelinePython := filepath.Join(cfg.PipelineDir, ".venv", "bin", "python3")
 	if pipelineInstalled(cfg.PipelineDir, pipelinePython) {
 		pipelineSup := pipeline.NewSupervisor(pipelinePython, cfg.PipelineDir, pipelineEnv)
@@ -305,13 +270,11 @@ func main() {
 	}
 
 	// registry is populated by sup.Run (each camera's RTSP frames are pushed
-	// into its Publisher alongside the existing remote-transport send) —
-	// see supervisor.Supervisor.Registry. If a camera is never opened
-	// (transport down, RTSP unreachable), HandleOffer still fails cleanly
-	// and fast for it: control.Client.handleOffer replies immediately with
-	// an explicit {"error": ...} signal_answer, so the backend's
-	// request_signal raises straight away (no 10s timeout wait) and
-	// camera_webrtc_offer falls through to the relay-VM proxy path.
+	// into its Publisher). If a camera never opens (RTSP unreachable),
+	// HandleOffer still fails cleanly and fast: control.Client.handleOffer
+	// replies immediately with an explicit {"error": ...} signal_answer, so
+	// the backend's request_signal raises straight away and the browser
+	// falls back to snapshot polling.
 	viewer := webrtcsignal.NewViewerServer(cfg.StreamTokenSecret, registry)
 	controlClient := control.NewClient(backend, tok.DeviceToken, viewer)
 	go func() {
@@ -396,17 +359,6 @@ func ensurePubkey(dataDir string) string {
 	_ = os.WriteFile(filepath.Join(dataDir, "agent.key"), priv, 0600)
 	_ = os.WriteFile(pubPath, []byte(pubB64), 0644)
 	return pubB64
-}
-
-// stripRelayScheme removes grpc:// or grpcs:// scheme prefixes from a relay
-// URL so the result is a plain host:port suitable for gRPC dialing.
-func stripRelayScheme(addr string) string {
-	for _, prefix := range []string{"grpcs://", "grpc://"} {
-		if strings.HasPrefix(addr, prefix) {
-			return addr[len(prefix):]
-		}
-	}
-	return addr
 }
 
 // loadOrCreateDeviceID reads a persistent device UUID from dataDir/device_id,

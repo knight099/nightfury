@@ -10,8 +10,6 @@ env:
   AR_HOST:      asia-south1-docker.pkg.dev
   AR_REPO:      nightwatch
   BACKEND_SERVICE: nightwatch-backend
-  WORKER_ZONE:  asia-south1-a
-  WORKER_NAME:  nightwatch-worker
 
 jobs:
   # ── Backend → Cloud Run ──────────────────────────────────────────────────────
@@ -43,7 +41,6 @@ jobs:
           IMAGE=$AR_HOST/$GCP_PROJECT/$AR_REPO/backend:${{ github.sha }}
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
-          # Also tag as :latest for the worker cloud-init pull
           docker tag "$IMAGE" "$AR_HOST/$GCP_PROJECT/$AR_REPO/backend:latest"
           docker push "$AR_HOST/$GCP_PROJECT/$AR_REPO/backend:latest"
           echo "BACKEND_IMAGE=$IMAGE" >> $GITHUB_ENV
@@ -62,72 +59,6 @@ jobs:
             --region "$GCP_REGION" --format "value(status.url)")
           echo "Backend URL: $URL"
           curl -fsS "$URL/healthz" || (echo "Health check failed" && exit 1)
-
-  # ── Worker → GCE ────────────────────────────────────────────────────────────
-  deploy-worker:
-    name: Worker → GCE
-    runs-on: ubuntu-latest
-    needs: deploy-backend
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Authenticate to GCP
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
-          service_account:            ${{ secrets.GCP_SA_EMAIL }}
-
-      - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
-
-      - name: Configure Docker for Artifact Registry
-        run: gcloud auth configure-docker $AR_HOST --quiet
-
-      - name: Build and push worker image
-        working-directory: worker
-        run: |
-          IMAGE=$AR_HOST/$GCP_PROJECT/$AR_REPO/worker:${{ github.sha }}
-          docker build -t "$IMAGE" .
-          docker push "$IMAGE"
-          docker tag "$IMAGE" "$AR_HOST/$GCP_PROJECT/$AR_REPO/worker:latest"
-          docker push "$AR_HOST/$GCP_PROJECT/$AR_REPO/worker:latest"
-          echo "WORKER_IMAGE=$IMAGE" >> $GITHUB_ENV
-
-      - name: Rolling update worker (SSH + docker pull)
-        run: |
-          # SSH into the worker VM and pull the new image, then restart the service
-          gcloud compute ssh $WORKER_NAME \
-            --zone "$WORKER_ZONE" \
-            --command "
-              sudo docker pull $WORKER_IMAGE && \
-              sudo systemctl restart nightwatch-worker
-            " \
-            --quiet \
-            --tunnel-through-iap
-
-      - name: Verify worker health
-        run: |
-          # Give the worker 30s to restart and connect to the backend
-          sleep 30
-          STATUS=$(gcloud compute ssh $WORKER_NAME \
-            --zone "$WORKER_ZONE" \
-            --command "sudo systemctl is-active nightwatch-worker" \
-            --quiet \
-            --tunnel-through-iap 2>&1)
-          echo "Worker systemd status: $STATUS"
-          if [ "$STATUS" != "active" ]; then
-            echo "Worker failed to start — check logs:"
-            gcloud compute ssh $WORKER_NAME \
-              --zone "$WORKER_ZONE" \
-              --command "sudo journalctl -u nightwatch-worker -n 50" \
-              --quiet \
-              --tunnel-through-iap
-            exit 1
-          fi
 
   # ── Frontend → Vercel ───────────────────────────────────────────────────────
   deploy-frontend:

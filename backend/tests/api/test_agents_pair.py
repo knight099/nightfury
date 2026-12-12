@@ -17,7 +17,7 @@ async def test_pair_valid_code(auth_client, client):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["device_token"]
-    assert body["relay_url"]
+    assert "relay_url" in body  # kept for older agents; empty now
     assert body["org_id"]
     assert body["agent_id"]
 

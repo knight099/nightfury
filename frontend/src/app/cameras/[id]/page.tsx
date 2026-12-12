@@ -52,23 +52,14 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
 
   const [showZones, setShowZones] = useState(false);
   const [showSequence, setShowSequence] = useState(false);
-  const [webrtcFailed, setWebrtcFailed] = useState(true);
-  const [streamFailed, setStreamFailed] = useState(false);
-
-  const { data: streamUrl } = useQuery({
-    queryKey: ["camera-stream-url", id],
-    queryFn: () => api.getCameraStreamUrl(id),
-    refetchInterval: 10 * 60 * 1000,
-    refetchIntervalInBackground: false,
-    enabled: !!camera && webrtcFailed && !streamFailed,
-  });
+  const [webrtcFailed, setWebrtcFailed] = useState(false);
 
   const { data: frame } = useQuery({
     queryKey: ["camera-latest-frame", id],
     queryFn: () => api.getCameraLatestFrame(id),
     refetchInterval: 1000,
     refetchIntervalInBackground: false,
-    enabled: !!camera && webrtcFailed && streamFailed,
+    enabled: !!camera && webrtcFailed,
   });
 
   const { data: eventsData, isLoading: eventsLoading } = useQuery<PaginatedResponse<Event>>({
@@ -189,16 +180,6 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
                 cameraId={id}
                 className="absolute inset-0 w-full h-full object-contain bg-black"
                 onError={() => setWebrtcFailed(true)}
-              />
-            ) : !streamFailed && streamUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                key={streamUrl.url}
-                src={streamUrl.url}
-                alt={camera.name}
-                className="absolute inset-0 w-full h-full object-contain bg-black"
-                draggable={false}
-                onError={() => setStreamFailed(true)}
               />
             ) : frame?.url ? (
               // eslint-disable-next-line @next/next/no-img-element

@@ -4,7 +4,6 @@ import logging
 import secrets
 import uuid
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,7 +25,6 @@ from app.schemas.camera import (
     CompileSequenceResponse,
     CreateCameraRequest,
     LatestFrameResponse,
-    StreamUrlResponse,
     UpdateCameraRequest,
     WebRTCAnswerResponse,
     WebRTCOfferRequest,
@@ -266,23 +264,6 @@ async def get_camera_latest_frame(
     return LatestFrameResponse(url=signed_url, updated_at=updated_at)
 
 
-@router.get("/{camera_id}/stream-url", response_model=StreamUrlResponse)
-async def get_camera_stream_url(
-    camera_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    q = _camera_query(user).where(Camera.id == camera_id)
-    result = await db.execute(q)
-    camera = result.scalar_one_or_none()
-    if not camera:
-        raise HTTPException(status_code=404, detail="Camera not found")
-
-    token, expires_at = sign_stream_token(str(camera_id))
-    url = f"{settings.worker_stream_url}/stream/{camera_id}?token={token}"
-    return StreamUrlResponse(url=url, expires_at=expires_at)
-
-
 @router.post("/{camera_id}/webrtc-offer", response_model=WebRTCAnswerResponse)
 async def camera_webrtc_offer(
     camera_id: uuid.UUID,
@@ -290,23 +271,12 @@ async def camera_webrtc_offer(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Route a browser WebRTC offer to whichever transport currently serves
-    this camera's live view.
+    """Hand a browser WebRTC offer to the camera's edge box and return its answer.
 
-    Edge-box path (tried first): if the camera's agent has an open control
-    WebSocket, push the offer down that socket and relay back the answer.
-    Worker-VM-fallback path (existing, unchanged): proxy the offer to the
-    relay viewer endpoint. Returns an SDP answer when the camera is active
-    on the relay. Returns 404 when the camera is not currently streaming via
-    the relay (fall back to MJPEG on the client).
-
-    The edge-box path is best-effort: ANY failure (agent not connected,
-    explicit error from the agent, socket loss, timeout) falls THROUGH to the
-    relay proxy rather than erroring out. That matters because every agent
-    now opens a control socket unconditionally, while the edge box's own
-    RTSP republisher is not wired up yet — so without the fall-through an
-    upgraded agent would silently shadow, and break, live view that works
-    fine over the relay today.
+    The offer goes down the agent's control WebSocket; the box's embedded
+    WebRTC stack answers and media then flows browser <-> box (STUN, TURN
+    fallback). The backend never sees media. 503 when the box is offline or
+    cannot open the camera; the browser then falls back to snapshot polling.
     """
     q = _camera_query(user).where(Camera.id == camera_id)
     result = await db.execute(q)
@@ -325,42 +295,16 @@ async def camera_webrtc_offer(
                     "type": "signal_offer",
                     "camera_id": str(camera_id),
                     "view_token": view_token,
-                    # Raw SDP string — same representation the relay path
-                    # below uses, and what the browser sends.
+                    # Raw SDP string, as the browser sends it.
                     "offer": body.offer,
                 },
             )
         except (ConnectionError, SignalError, asyncio.TimeoutError) as exc:
-            logger.info(
-                "edge-box webrtc path failed for camera %s (%s); falling back to relay",
-                camera_id,
-                exc,
-            )
-        else:
-            return WebRTCAnswerResponse(answer=signal_result["answer"])
+            logger.info("edge-box webrtc failed for camera %s (%s)", camera_id, exc)
+            raise HTTPException(status_code=503, detail="Live view unavailable") from exc
+        return WebRTCAnswerResponse(answer=signal_result["answer"])
 
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                f"{settings.relay_webrtc_url}/view",
-                json={
-                    "camera_id": str(camera_id),
-                    "view_token": view_token,
-                    "offer": body.offer,
-                },
-            )
-    except httpx.RequestError:
-        raise HTTPException(status_code=503, detail="Relay unreachable")
-
-    if resp.status_code == 404:
-        raise HTTPException(status_code=404, detail="Camera not on relay")
-    if resp.status_code == 401:
-        raise HTTPException(status_code=500, detail="Relay token validation failed")
-    if resp.status_code != 200:
-        raise HTTPException(status_code=502, detail="Relay error")
-
-    data = resp.json()
-    return WebRTCAnswerResponse(answer=data["answer"])
+    raise HTTPException(status_code=503, detail="Camera's edge box is offline")
 
 
 async def _load_sequence_compiler_history(

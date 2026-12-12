@@ -12,7 +12,7 @@ import type { AgentSummary, PairCodeResponse, Site } from "@/types";
 
 type Step = "choice" | "direct" | "pair" | "wait" | "wizard" | "claim" | "done";
 
-const RELAY_URL = process.env.NEXT_PUBLIC_RELAY_URL ?? "https://relay.nightwatch.ai";
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
 /**
  * Connect a camera (V2).
@@ -364,8 +364,8 @@ function PairStep({
     const code = pairCode?.code ?? "<the code>";
     return `docker run -d --name nightwatch-agent \\
   --network host \\
-  -e PAIR_CODE=${code} \\
-  -e RELAY_URL=${RELAY_URL} \\
+  -e AGENT_PAIR_CODE=${code} \\
+  -e BACKEND_URL=${BACKEND_URL} \\
   nightwatchhq/agent:latest`;
   }, [pairCode]);
 

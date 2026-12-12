@@ -8,6 +8,7 @@
 - **Ring buffer (ring_buffer.py):** Circular deque holding 30s of timestamped frames, window extraction for clip cutting
 - **Motion detector (motion_detector.py):** Frame differencing (grayscale + blur + absdiff + threshold), 1% pixel change threshold, <1ms per frame
 - **Frame sampler (frame_sampler.py):** Adaptive state machine (IDLE 1fps / ACTIVE 5fps), 10s no-motion timeout, frame deduplication via correlation check (>98% similar = skip)
+- **Vision providers (vision_router.py):** `VISION_PROVIDERS` (default `gemini,openai`) orders Gemini and OpenAI; the next is tried only when the previous could not answer (error, timeout, open breaker), never on "no events". `openai_client.py`: on an edge box it posts frames to the backend's `/api/edge/vision/openai` (key stays on backend); without a device token it calls OpenAI directly with `OPENAI_API_KEY`. Both share `gemini_client.parse_events` and set `DetectedEvent.ai_model`.
 - **Gemini client (gemini_client.py):** google-genai SDK async calls, gemini-2.0-flash model, structured JSON response, circuit breaker (10 failures → 30s pause), semaphore concurrency limit, confidence filtering per sensitivity level
 - **Prompt builder (prompt_builder.py):** Camera-config-driven prompt generation with enabled events, detection zones, sensitivity, timestamp/timezone
 - **Event packager (event_packager.py):** OpenCV bounding box annotation (#1E90FF blue), WebP snapshot encoding (quality 85), 10s H.264 clip cutting via FFmpeg subprocess (CRF 28), GCS upload, POST to backend API
@@ -95,7 +96,7 @@
 - Never exceed `gemini_max_concurrent` simultaneous API calls (semaphore-controlled)
 - Max budget: 5 calls/second/camera (configurable)
 
-### Gemini Vision API
+### Gemini Vision API (OpenAI follows the same JSON contract, circuit breaker and confidence filtering)
 - Model: `gemini-2.0-flash` (fast, cheap, vision-native)
 - Auth: Vertex AI via Application Default Credentials (`gcloud auth application-default login`) is the primary path
 - Fallback: if Vertex client init fails OR a call returns an auth error (401/403/credential), and `GEMINI_API_KEY` is set, the client transparently switches to `genai.Client(api_key=...)` (AI Studio endpoint) and retries once. If no key is set, behavior is unchanged.
@@ -117,13 +118,6 @@
 - Upload snapshot + clip to GCS asynchronously
 - POST event to backend `/internal/events` endpoint
 - On backend unreachable: log locally, retry on next heartbeat cycle
-
-### Live MJPEG stream server
-- `MJPEGServer` (mjpeg_server.py) serves `GET /stream/{camera_id}?token=...` on `MJPEG_SERVER_PORT` (default 8090), streaming each camera's latest decoded frame as `multipart/x-mixed-replace` JPEG at `MJPEG_FPS`
-- This is the primary live-view path; the frontend falls back to snapshot polling (`/latest-frame`) if it errors
-- If `STREAM_TOKEN_SECRET` is set, every request must include a valid `?token=` issued by the backend's `GET /api/cameras/{id}/stream-url` (HMAC-SHA256, `{camera_id}:{expires_at}`, shared secret) — invalid/expired/mismatched tokens get 403. `STREAM_TOKEN_SECRET` must match the backend's setting
-- Empty `STREAM_TOKEN_SECRET` disables auth — local dev only, never in production
-- NEVER expose this server outside the LAN/worker network without the token check enabled
 
 ### Live snapshot upload
 - Each camera worker uploads its latest decoded frame as WebP q70 to GCS `latest/{camera_id}.webp` every 2s
@@ -163,7 +157,9 @@ worker/
 ├── ring_buffer.py       # Circular frame buffer
 ├── motion_detector.py   # Frame-diff motion gate
 ├── frame_sampler.py     # Adaptive rate control
-├── gemini_client.py     # Gemini API with circuit breaker
+├── gemini_client.py     # Gemini API with circuit breaker (+ shared parse_events)
+├── openai_client.py     # OpenAI vision, via backend on edge boxes
+├── vision_router.py     # Provider order + fallback
 ├── prompt_builder.py    # Camera-config-driven prompts
 ├── event_packager.py    # Annotate, clip, upload, post
 ├── gcs_uploader.py      # GCS upload
