@@ -88,7 +88,7 @@ async def _first_fired_live(db: AsyncSession, event_id: uuid.UUID, rule_id: uuid
             AlertHistory.event_id == event_id,
             AlertHistory.rule_id == rule_id,
             AlertHistory.escalation_rung.is_(None),
-            AlertHistory.status != "shadow",
+            AlertHistory.status.notin_(("shadow", "suppressed")),
         ).limit(1)
     )
     return row.first() is not None

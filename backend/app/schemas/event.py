@@ -37,6 +37,9 @@ class EventResponse(BaseModel):
     snapshot_url: str
     clip_url: str | None
     ai_model: str
+    # Gemini's check before a call/siren: confirmed, rejected, unverified
+    verification: str | None = None
+    verification_reason: str | None = None
 
     # Operational state — "did somebody deal with it?"
     status: str = "new"

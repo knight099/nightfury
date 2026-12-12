@@ -252,6 +252,12 @@ export default function EventDetailPageV2() {
             <p className="text-[11.5px] text-[oklch(55%_0.01_265)] mt-1">
               Raw confidence: {event.confidence.toFixed(4)}
             </p>
+            {event.verification && (
+              <p className="text-[11.5px] text-[oklch(72%_0.01_265)] mt-1">
+                Gemini check before call/siren: {event.verification}
+                {event.verification_reason ? ` (${event.verification_reason})` : ""}
+              </p>
+            )}
           </Section>
 
           <Section label="Detection feedback">

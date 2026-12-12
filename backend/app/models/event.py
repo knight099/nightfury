@@ -64,6 +64,11 @@ class Event(Base):
     )
     resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Gemini's second opinion before a call or siren (alert_verification.py):
+    # confirmed / rejected / unverified; null until a channel needed it.
+    verification: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    verification_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
     # ─── Detection quality (was this RIGHT?) ───────────────────────────────
     feedback: Mapped[str | None] = mapped_column(String(20), nullable=True)  # approved, rejected, reclassified
     feedback_label: Mapped[str | None] = mapped_column(String(50), nullable=True)

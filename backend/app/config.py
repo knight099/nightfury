@@ -179,6 +179,12 @@ class Settings(BaseSettings):
     # Charged against the org/site daily AI budget per camera when a setup
     # run is dispatched (10 frames + one structured Gemini call on the box).
     setup_run_cost_per_camera_usd: float = 0.005
+    # Channels that wait for Gemini to confirm a non-vision (YOLO) detection;
+    # a "no" suppresses them. Comma-separated; empty disables the check.
+    alert_verify_channels: str = "call,siren"
+    alert_verify_model: str = "gemini-2.5-flash"
+    alert_verify_timeout_seconds: float = 8.0
+    alert_verify_cost_usd: float = 0.001
     digest_max_events_per_window: int = 200
     digest_max_range_days: int = 7
 

@@ -77,6 +77,8 @@ export interface Event {
   snapshot_url: string;
   clip_url: string | null;
   ai_model: string;
+  verification?: "confirmed" | "rejected" | "unverified" | null;
+  verification_reason?: string | null;
   feedback: "approved" | "rejected" | "reclassified" | null;
   feedback_label: string | null;
   feedback_at: string | null;

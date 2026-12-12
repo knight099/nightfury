@@ -16,11 +16,13 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.database import async_session_factory
 from app.models.alert_history import AlertHistory
 from app.models.alert_rule import AlertRule
 from app.models.camera import Camera
 from app.models.event import Event
+from app.services.alert_verification import REJECTED, verify_event
 from app.services.notification_service import notification_service
 
 logger = logging.getLogger(__name__)
@@ -31,6 +33,10 @@ MAX_ATTEMPTS_BY_CHANNEL = {"siren": 2}
 BASE_BACKOFF_SECONDS = 5
 BATCH_SIZE = 20
 POLL_INTERVAL_SECONDS = 2.0
+
+
+def _verified_channels() -> set[str]:
+    return {c.strip() for c in settings.alert_verify_channels.split(",") if c.strip()}
 
 
 def backoff(attempts: int) -> timedelta:
@@ -96,6 +102,12 @@ async def drain_once(db: AsyncSession, now: datetime | None = None) -> int:
         if event is None:
             row.status = "failed"
             row.last_error = "event no longer exists"
+            continue
+        if row.channel in _verified_channels() and await verify_event(db, event) == REJECTED:
+            # Not delivered and not retried: Gemini looked and said no.
+            row.status = "suppressed"
+            row.last_error = f"Gemini did not confirm: {event.verification_reason or ''}"[:500]
+            row.next_attempt_at = None
             continue
         try:
             if row.channel == "siren":
