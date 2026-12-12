@@ -165,8 +165,9 @@ class ApiClient {
     });
   }
 
-  async updateCamera(id: string, data: Partial<Camera>) {
-    return this.request<Camera>(`/api/cameras/${id}`, {
+  async updateCamera(id: string, data: Partial<Camera>, expectedAgentId?: string) {
+    const scope = expectedAgentId ? `?expected_agent_id=${encodeURIComponent(expectedAgentId)}` : "";
+    return this.request<Camera>(`/api/cameras/${id}${scope}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
@@ -571,6 +572,7 @@ class ApiClient {
 
   // Chat
   async chatSend(body: {
+    agent_id?: string;
     message: string;
     conversation_id?: string;
     camera_id?: string | null;

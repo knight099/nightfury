@@ -22,6 +22,7 @@ from app.services.assistant.registry import ToolContext, TOOL_DECLARATIONS, disp
 from app.services.chat_service import ChatTurn
 
 MAX_ITERATIONS = 5
+MAX_TOOL_CALLS = 12
 
 
 class SpendCapReached(Exception):
@@ -146,6 +147,7 @@ async def run_turn(*, client, spend, ctx: ToolContext, history, user_message: st
     proposal_ids: list[uuid.UUID] = []
     navigate: str | None = None
     turns = 0
+    remaining_calls = MAX_TOOL_CALLS
 
     while turns < MAX_ITERATIONS:
         if not await spend.try_charge(ctx.org_id, APPROX_COST_PER_TURN_USD, site_id=None):
@@ -176,6 +178,9 @@ async def run_turn(*, client, spend, ctx: ToolContext, history, user_message: st
                 stopped_early=False,
             )
 
+        if len(calls) > remaining_calls:
+            break  # Reject the entire batch before executing any part of it.
+        remaining_calls -= len(calls)
         contents.append(_model_turn(response))
         for call in calls:
             result = await dispatch(call.name, dict(call.args or {}), ctx)

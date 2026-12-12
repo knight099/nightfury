@@ -366,11 +366,10 @@ class CameraWorker:
         active_fps) are NOT applied here; the supervisor must restart the
         worker if those changed.
         """
+        if (new_config.step_sequence != self.camera_config.step_sequence
+                or new_config.detection_zones != self.camera_config.detection_zones):
+            self.tracker.reset_sequences()
         self.camera_config = new_config
-        try:
-            self.motion_detector  # placeholder; sensitivity is read from config at gemini time
-        except Exception:
-            pass
         logger.info(
             f"[{new_config.name}] config updated "
             f"(sensitivity={new_config.sensitivity}, "

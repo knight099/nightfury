@@ -23,6 +23,7 @@ from app.schemas.event import (
     EventStatusRequest,
     FeedbackRequest,
 )
+from app.services.agent_scope import agent_events, visible_agent
 from app.services import action_dispatcher, event_actions
 from app.services.gcs import fetch_gcs_object, sign_gcs_url
 
@@ -68,6 +69,7 @@ def _event_query(user: User):
 async def list_events(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    agent_id: uuid.UUID | None = Query(None),
     camera_id: uuid.UUID | None = Query(None),
     site_id: uuid.UUID | None = Query(None),
     org_id: uuid.UUID | None = Query(None),
@@ -93,6 +95,10 @@ async def list_events(
         q = q.where(Event.org_id == org_id)
         count_q = count_q.where(Event.org_id == org_id)
 
+    if agent_id:
+        predicate = agent_events(await visible_agent(agent_id, user, db))
+        q = q.where(predicate)
+        count_q = count_q.where(predicate)
     if camera_id:
         q = q.where(Event.camera_id == camera_id)
         count_q = count_q.where(Event.camera_id == camera_id)

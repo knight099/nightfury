@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ChatRequest(BaseModel):
+    agent_id: uuid.UUID | None = None
     message: str = Field(..., min_length=1, max_length=2000)
     conversation_id: uuid.UUID | None = None
     camera_id: uuid.UUID | None = None

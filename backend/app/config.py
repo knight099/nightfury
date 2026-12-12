@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     secret_key: str = "change-me"
 
     database_url: str = _default_db_url()
+    require_tenant_rls: bool = False
     db_pool_size: int = 10
     db_max_overflow: int = 20
 
@@ -78,6 +79,20 @@ class Settings(BaseSettings):
     # (https://app.../connect?claim=<opaque>). Defaults to the local dev
     # frontend port.
     app_public_url: str = "http://localhost:3000"
+    # Comma-separated exact origins for additional preview and custom domains.
+    cors_extra_origins: str = ""
+
+    @property
+    def browser_origins(self) -> list[str]:
+        from urllib.parse import urlsplit
+
+        origins = set()
+        for raw in (self.app_public_url, self.dashboard_base_url, *self.cors_extra_origins.split(",")):
+            url = urlsplit(raw.strip())
+            if (url.scheme in {"https", "http"} and url.hostname and "*" not in url.netloc
+                    and url.username is None):
+                origins.add(f"{url.scheme}://{url.netloc}")
+        return sorted(origins)
 
     # Public GitHub Release (or CDN) prefix containing the cross-compiled
     # agent files. Account-bound installer scripts fetch the platform binary

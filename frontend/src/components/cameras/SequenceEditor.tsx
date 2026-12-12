@@ -14,7 +14,7 @@ const POSE_OPTIONS: { value: StepSequenceStep["pose"]; label: string }[] = [
   { value: "reaching", label: "reaching" },
 ];
 
-export function SequenceEditor({ camera, onClose }: { camera: Camera; onClose: () => void }) {
+export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: Camera; onClose: () => void; expectedAgentId?: string }) {
   const queryClient = useQueryClient();
   const zoneNames = camera.detection_zones.map((z) => z.name);
 
@@ -92,11 +92,11 @@ export function SequenceEditor({ camera, onClose }: { camera: Camera; onClose: (
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      await api.updateCamera(camera.id, { step_sequence: steps });
+      await api.updateCamera(camera.id, { step_sequence: steps }, expectedAgentId);
       if (draftAlertRule) {
         await api.createAlertRule({
           name: draftAlertRule.name,
-          cameras: draftAlertRule.cameras,
+          cameras: [camera.id],
           event_types: draftAlertRule.event_types,
           min_severity: draftAlertRule.min_severity,
           notify_channels: draftAlertRule.notify_channels,
@@ -133,7 +133,7 @@ export function SequenceEditor({ camera, onClose }: { camera: Camera; onClose: (
     setSteps(steps.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   };
 
-  const canSave = dirty && !validationError && !alertRuleError && !saveMutation.isPending;
+  const canSave = (dirty || !!draftAlertRule) && !turnMutation.isPending && !validationError && !alertRuleError && !saveMutation.isPending;
 
   const onBackdropClick = () => {
     if (dirty) {
@@ -208,7 +208,7 @@ export function SequenceEditor({ camera, onClose }: { camera: Camera; onClose: (
         </div>
 
         {/* Manual editor + review */}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
           <div className="flex items-center justify-between px-4 py-3 border-b border-[#2A2A2A]">
             <h2 className="text-sm font-medium">Step Sequence — {camera.name}</h2>
             <button onClick={onBackdropClick} className="text-[#A3A3A3] hover:text-[#F5F5F5] text-lg leading-none" aria-label="Close">
@@ -218,7 +218,7 @@ export function SequenceEditor({ camera, onClose }: { camera: Camera; onClose: (
 
           <div className="p-4 space-y-3 overflow-auto flex-1">
             {zoneNames.length === 0 && (
-              <div className="text-xs text-[#666666]">No zones defined yet — draw zones first via "Edit Zones", then steps can reference them.</div>
+              <div className="text-xs text-[#666666]">No zones defined yet — draw zones first via Edit zones, then steps can reference them.</div>
             )}
 
             {steps.map((step, i) => (

@@ -9,12 +9,13 @@ import { ActivityRow } from "@/components/v2/ActivityRow";
 const FILTERS = ["all", "low", "medium", "high", "critical"] as const;
 
 export default function ActivityPageV2() {
+  const [openOnly,setOpenOnly]=useState(false);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
 
   const { data: cameras } = useQuery({ queryKey: ["cameras"], queryFn: () => api.getCameras() });
   const { data: eventsData, isLoading, isError, error } = useQuery({
-    queryKey: ["events", "activity", filter],
-    queryFn: () => api.getEvents({ per_page: "50", ...(filter !== "all" && { severity: filter }) }),
+    queryKey: ["events", "activity", filter, openOnly],
+    queryFn: () => api.getEvents({ per_page: "50", status:openOnly?"open":undefined, ...(filter !== "all" && { severity: filter }) }),
     refetchInterval: 10000,
   });
 
@@ -23,7 +24,8 @@ export default function ActivityPageV2() {
   return (
     <div className="max-w-[1040px] mx-auto px-12 pt-12 pb-20">
       <div className="text-[28px] font-bold tracking-tight mb-6">Activity</div>
-      <div className="flex gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
+        <button aria-pressed={openOnly} className="nw-btn" onClick={()=>setOpenOnly(!openOnly)}>{openOnly?"✓ Open only":"Open only"}</button>
         {FILTERS.map((f) => (
           <button
             key={f}

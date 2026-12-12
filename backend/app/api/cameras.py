@@ -5,13 +5,14 @@ import secrets
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.agent_control import SignalError, registry as control_registry
 from app.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, require_role, scope_to_sites
+from app.models.agent import Agent
 from app.models.camera import Camera
 from app.models.chat_message import ChatMessage
 from app.models.organization import Organization
@@ -175,17 +176,20 @@ async def get_camera(
 async def update_camera(
     camera_id: uuid.UUID,
     body: UpdateCameraRequest,
+    expected_agent_id: uuid.UUID | None = Query(None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
 
     q = _camera_query(user).where(Camera.id == camera_id)
-    result = await db.execute(q)
+    result = await db.execute(q.with_for_update())
     camera = result.scalar_one_or_none()
     if not camera:
         raise HTTPException(status_code=404, detail="Camera not found")
 
+    if expected_agent_id and camera.agent_id != expected_agent_id:
+        raise HTTPException(status_code=409, detail="Camera reassigned. Refresh the agent before saving.")
     updates = body.model_dump(exclude_unset=True)
     effective_zones = updates.get("detection_zones", camera.detection_zones)
     effective_sequence = updates.get("step_sequence", camera.step_sequence)
@@ -193,6 +197,12 @@ async def update_camera(
 
     for field, value in updates.items():
         setattr(camera, field, value)
+    if updates and camera.agent_id:
+        # Invalidate If-None-Match so the next assignment poll applies edits.
+        await db.execute(
+            update(Agent).where(Agent.id == camera.agent_id)
+            .values(assignment_version=Agent.assignment_version + 1)
+        )
     await db.flush()
     return CameraResponse.model_validate(camera)
 

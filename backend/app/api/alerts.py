@@ -12,13 +12,16 @@ from app.core.dependencies import (
     require_role,
     scope_to_sites,
 )
-from app.core.egress import UnsafeURLError, check_url_syntax
+from app.services.alert_policy import (
+    create_authorized_rule,
+    validate_contacts,
+    validate_rule_targets,
+    validate_webhook_url,
+)
 from app.core.redis import get_redis
 from app.models.alert_history import AlertHistory
 from app.models.alert_rule import AlertRule
-from app.models.camera import Camera
 from app.models.event import Event
-from app.models.site import Site
 from app.models.user import User
 from app.schemas.alert import (
     AlertHistoryResponse,
@@ -46,47 +49,6 @@ def _rule_query(user: User, include_deleted: bool = False):
     # Org-wide rules (site_id NULL) can name cameras anywhere in the org,
     # so they stay invisible to them — same policy as org-wide digests.
     return scope_to_sites(q, AlertRule.site_id, user)
-
-
-def _validate_webhook_url(url: str | None) -> None:
-    if not url:
-        return
-    try:
-        check_url_syntax(url)
-    except UnsafeURLError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-async def _validate_rule_targets(
-    db: AsyncSession,
-    user: User,
-    org_id: uuid.UUID,
-    site_id: uuid.UUID | None,
-    cameras: list[uuid.UUID] | None,
-) -> None:
-    """Reject a rule that points at sites or cameras outside the caller's reach."""
-    site_ids = permitted_site_ids(user)
-    if site_ids is not None and site_id is None:
-        raise HTTPException(
-            status_code=403, detail="Site-restricted users must set site_id"
-        )
-    if site_id is not None:
-        q = select(Site.id).where(Site.id == site_id, Site.org_id == org_id)
-        q = scope_to_sites(q, Site.id, user)
-        if (await db.execute(q)).scalar_one_or_none() is None:
-            raise HTTPException(status_code=404, detail="Site not found")
-    if cameras:
-        q = select(Camera.id).where(
-            Camera.id.in_(cameras),
-            Camera.org_id == org_id,
-            Camera.deleted_at.is_(None),
-        )
-        if site_id is not None:
-            q = q.where(Camera.site_id == site_id)
-        q = scope_to_sites(q, Camera.site_id, user)
-        found = set((await db.execute(q)).scalars().all())
-        if found != set(cameras):
-            raise HTTPException(status_code=404, detail="Camera not found")
 
 
 @router.get("/rules", response_model=list[AlertRuleResponse])
@@ -134,29 +96,22 @@ async def create_rule(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    require_role(user, "admin")
-    await _validate_rule_targets(db, user, user.org_id, body.site_id, body.cameras)
-    _validate_webhook_url(body.webhook_url)
-
-    rule = AlertRule(
-        org_id=user.org_id,
-        name=body.name,
-        site_id=body.site_id,
-        cameras=body.cameras,
-        event_types=body.event_types,
-        min_severity=body.min_severity,
-        time_window=body.time_window,
-        zones=body.zones,
-        notify_channels=body.notify_channels,
-        notify_contacts=body.notify_contacts,
-        webhook_url=body.webhook_url,
-        cooldown_seconds=body.cooldown_seconds,
-        escalation=body.escalation,
-        mode=body.mode,
-    )
-    db.add(rule)
-    await db.flush()
+    rule = await create_authorized_rule(db, user, body)
     return AlertRuleResponse.model_validate(rule)
+
+
+@router.post("/rules/{rule_id}/webhook-secret")
+async def reveal_webhook_secret(
+    rule_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    """Explicit admin-only retrieval for configuring a webhook receiver."""
+    require_role(user, "admin")
+    rule = (await db.execute(_rule_query(user).where(AlertRule.id == rule_id))).scalar_one_or_none()
+    if rule is None or not rule.webhook_secret:
+        raise HTTPException(status_code=404, detail="Webhook secret not found")
+    return {"webhook_secret": rule.webhook_secret}
 
 
 @router.patch("/rules/{rule_id}", response_model=AlertRuleResponse)
@@ -175,9 +130,10 @@ async def update_rule(
         raise HTTPException(status_code=404, detail="Rule not found")
 
     changes = body.model_dump(exclude_unset=True)
-    _validate_webhook_url(changes.get("webhook_url"))
+    validate_webhook_url(changes.get("webhook_url"))
+    validate_contacts(changes.get("notify_contacts"))
     if "site_id" in changes or "cameras" in changes:
-        await _validate_rule_targets(
+        await validate_rule_targets(
             db,
             user,
             rule.org_id,

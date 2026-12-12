@@ -56,13 +56,14 @@ class ControlRegistry:
 
     def __init__(self):
         self._conns: dict[uuid.UUID, WebSocket] = {}
-        self._pending: dict[str, asyncio.Future] = {}
+        self._pending: dict[str, tuple[WebSocket, asyncio.Future]] = {}
 
     def register(self, agent_id: uuid.UUID, ws: WebSocket) -> None:
         self._conns[agent_id] = ws
 
-    def unregister(self, agent_id: uuid.UUID) -> None:
-        self._conns.pop(agent_id, None)
+    def unregister(self, agent_id: uuid.UUID, ws: WebSocket) -> None:
+        if self.get(agent_id) is ws:
+            self._conns.pop(agent_id, None)
 
     def get(self, agent_id: uuid.UUID) -> WebSocket | None:
         return self._conns.get(agent_id)
@@ -81,7 +82,7 @@ class ControlRegistry:
         request_id = str(uuid.uuid4())
         msg["request_id"] = request_id
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
-        self._pending[request_id] = fut
+        self._pending[request_id] = (ws, fut)
         try:
             try:
                 await ws.send_json(msg)
@@ -125,10 +126,13 @@ class ControlRegistry:
         except Exception as e:
             raise ConnectionError(f"agent socket send failed: {e}") from e
 
-    def resolve(self, request_id: str, payload: dict) -> None:
-        fut = self._pending.get(request_id)
-        if fut and not fut.done():
-            fut.set_result(payload)
+    def resolve(self, agent_id: uuid.UUID, ws: WebSocket, request_id: str, payload: dict) -> None:
+        pending = self._pending.get(request_id)
+        if pending is None or pending[0] is not ws or self.get(agent_id) is not ws:
+            return
+        future = pending[1]
+        if not future.done():
+            future.set_result(payload)
 
 
 registry = ControlRegistry()
@@ -194,9 +198,9 @@ async def agent_control_socket(websocket: WebSocket):
                 # Liveness ping only — real heartbeat reporting stays on
                 # POST /internal/heartbeat (Task 2).
                 continue
-            if data.get("type") == "signal_answer" and data.get("request_id"):
-                registry.resolve(data["request_id"], data)
+            if data.get("type") == "signal_answer" and isinstance(data.get("request_id"), str):
+                registry.resolve(agent_id, websocket, data["request_id"], data)
     except WebSocketDisconnect:
         pass
     finally:
-        registry.unregister(agent_id)
+        registry.unregister(agent_id, websocket)

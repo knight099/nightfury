@@ -2,7 +2,9 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
@@ -10,6 +12,7 @@ from app.config import settings
 from app.core.database import async_session_factory, engine
 from app.core.middleware import ImpersonationAuditMiddleware, RequestIDMiddleware, TimingMiddleware
 from app.core.rate_limit import RateLimitMiddleware
+from app.core.rls import inactive_policies
 from app.core.security import hash_password
 from app.models.organization import Organization
 from app.models.user import User
@@ -114,6 +117,13 @@ async def seed_super_admin():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
+    async with async_session_factory() as session:
+        inactive = await inactive_policies(session)
+        if inactive:
+            message = f"Tenant RLS inactive on {len(inactive)} tables. Check migrations and use a non-BYPASSRLS runtime role."
+            if settings.require_tenant_rls:
+                raise RuntimeError(message)
+            logger.warning(message)
     try:
         await seed_super_admin()
     except Exception:
@@ -196,6 +206,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError):
+    # Pydantic errors may include a submitted password, token or full request body.
+    return JSONResponse(status_code=422, content={
+        "detail": [
+            {"loc": list(error["loc"]), "type": error["type"], "msg": "Invalid request value"}
+            for error in exc.errors()
+        ]
+    })
+
+
 # Middleware — order matters: last added = outermost (first to handle request/response).
 # CORSMiddleware must be outermost so CORS headers are present on ALL responses,
 # including errors thrown by inner middleware (rate limiter, etc.).
@@ -205,7 +227,7 @@ app.add_middleware(ImpersonationAuditMiddleware)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.browser_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
