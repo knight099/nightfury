@@ -278,3 +278,16 @@ def test_from_assignment_defaults_optional_fields():
     assert cfg.site_name == ""
     assert cfg.sensitivity == "medium"
     assert cfg.enabled_events == ["person", "vehicle", "intrusion"]
+
+
+def test_workflow_change_resets_existing_progress_only_when_needed():
+    from unittest.mock import Mock
+    from camera_worker import CameraWorker
+
+    worker = CameraWorker.__new__(CameraWorker)
+    worker.camera_config = _cfg("a", step_sequence=[{"name": "one"}, {"name": "two"}])
+    worker.tracker = Mock()
+    worker.update_config(_cfg("a", step_sequence=[{"name": "one"}, {"name": "two"}]))
+    worker.tracker.reset_sequences.assert_not_called()
+    worker.update_config(_cfg("a", step_sequence=[{"name": "one"}]))
+    worker.tracker.reset_sequences.assert_called_once()

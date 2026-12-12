@@ -63,6 +63,13 @@ async def ingest_event(
     if not camera:
         raise HTTPException(status_code=404, detail="Camera not found")
 
+    # Device identity comes from authentication, never from the payload.
+    metadata = dict(body.metadata_extra)
+    metadata.pop("source_agent_id", None)
+    source = principal.get("agent_id") or camera.agent_id
+    if source:
+        metadata["source_agent_id"] = str(source)
+
     event = Event(
         org_id=camera.org_id,
         camera_id=camera.id,
@@ -77,7 +84,7 @@ async def ingest_event(
         clip_url=body.clip_url,
         ai_model=body.ai_model,
         ai_response_raw=body.ai_response_raw,
-        metadata_extra=body.metadata_extra,
+        metadata_extra=metadata,
     )
     db.add(event)
     await db.flush()

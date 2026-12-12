@@ -6,6 +6,7 @@ import { useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Aperture,
+  Cpu,
   Bell,
   Camera,
   Ellipsis,
@@ -28,6 +29,7 @@ const items = [
   ["/wall", "Live view", PanelsTopLeft],
   ["/activity", "Activity", SquareActivity],
   ["/cameras", "Cameras", Camera],
+  ["/agents", "Agents", Cpu],
   ["/alerts", "Alerts", Bell],
   ["/map", "Map", Map],
   ["/assistant", "Assistant", Sparkles],
@@ -87,9 +89,9 @@ export function SidebarV2() {
     <>
       <aside className="nw-side hidden lg:flex">
         {brand}
-        <nav aria-label="Workspace">{links.slice(0, 7)}</nav>
+        <nav aria-label="Workspace">{links.slice(0, 8)}</nav>
         <nav aria-label="Management" className="mt-auto border-t border-white/10 pt-4">
-          {links.slice(7)}
+          {links.slice(8)}
         </nav>
         {account}
       </aside>

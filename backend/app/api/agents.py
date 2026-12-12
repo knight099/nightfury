@@ -71,6 +71,7 @@ from app.services.onboarding_status_service import (
     _discovery_key,
     walk_test_key,
 )
+from app.services.agent_scope import visible_agent as _load_agent_for_user
 from app.services.pairing_service import PairingService
 from app.services.snapshot_urls import signed_latest_frame_url
 
@@ -179,21 +180,6 @@ async def list_agents(
     return AgentListResponse(
         agents=[AgentSummary.model_validate(r) for r in rows]
     )
-
-
-async def _load_agent_for_user(
-    agent_id: uuid.UUID, user: User, db: AsyncSession
-) -> Agent:
-    stmt = select(Agent).where(Agent.id == agent_id)
-    if user.role != "super_admin":
-        stmt = stmt.where(Agent.org_id == user.org_id)
-    # Agents carry a site_id, so an appliance in a building the caller has no
-    # access to is out of scope the same way its cameras are.
-    stmt = scope_to_sites(stmt, Agent.site_id, user)
-    agent = (await db.execute(stmt)).scalar_one_or_none()
-    if agent is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="agent not found")
-    return agent
 
 
 @router.get("/{agent_id}", response_model=AgentDetailResponse)

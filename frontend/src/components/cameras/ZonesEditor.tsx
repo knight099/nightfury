@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { Camera, DetectionZone, Event, PaginatedResponse } from "@/types";
 
-export function ZonesEditor({ camera, onClose }: { camera: Camera; onClose: () => void }) {
+export function ZonesEditor({ camera, onClose, expectedAgentId }: { camera: Camera; onClose: () => void; expectedAgentId?: string }) {
   const queryClient = useQueryClient();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -32,7 +32,7 @@ export function ZonesEditor({ camera, onClose }: { camera: Camera; onClose: () =
   const snapshotUrl = latestEvents?.events?.[0]?.snapshot_url || null;
 
   const saveMutation = useMutation({
-    mutationFn: () => api.updateCamera(camera.id, { detection_zones: zones }),
+    mutationFn: () => api.updateCamera(camera.id, { detection_zones: zones }, expectedAgentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["cameras"] });
       onClose();
@@ -100,6 +100,18 @@ export function ZonesEditor({ camera, onClose }: { camera: Camera; onClose: () =
     }
   }, [pendingName]);
 
+  const finishPolygon = () => {
+    if (!draft) return;
+    if (draft.length < 3) {
+      setErrorMsg("A zone needs at least 3 points.");
+      return;
+    }
+    setPendingPoints(draft);
+    setPendingName(`Zone ${zones.length + 1}`);
+    setDraft(null);
+    setErrorMsg(null);
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -141,18 +153,6 @@ export function ZonesEditor({ camera, onClose }: { camera: Camera; onClose: () =
 
   const handleCanvasDoubleClick = () => {
     finishPolygon();
-  };
-
-  const finishPolygon = () => {
-    if (!draft) return;
-    if (draft.length < 3) {
-      setErrorMsg("A zone needs at least 3 points.");
-      return;
-    }
-    setPendingPoints(draft);
-    setPendingName(`Zone ${zones.length + 1}`);
-    setDraft(null);
-    setErrorMsg(null);
   };
 
   const commitPendingName = () => {

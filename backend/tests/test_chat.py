@@ -321,3 +321,59 @@ async def test_delete_other_users_conversation_forbidden(
 
     resp = await auth_client.delete(f"/api/chat/conversations/{conv_id}")
     assert resp.status_code == 404
+
+
+async def test_agent_timeline_chat_and_reassignment(
+    auth_client, patched_deps, stub_chat_client, db_session, test_org, camera, event
+):
+    from tests.api.test_security_fixes import _agent
+
+    first, _ = await _agent(db_session, test_org)
+    second, _ = await _agent(db_session, test_org)
+    camera.agent_id = second.id
+    event.snapshot_url = ""
+    event.metadata_extra = {"source_agent_id": str(first.id)}
+    legacy = Event(
+        org_id=test_org.id, camera_id=camera.id, site_id=camera.site_id,
+        timestamp=event.timestamp, event_type="vehicle", confidence=.9,
+        severity="low", description="A van", snapshot_url="",
+    )
+    db_session.add(legacy)
+    await db_session.flush()
+    for agent, expected in [(first, event), (second, legacy)]:
+        result = await auth_client.get(f"/api/events?agent_id={agent.id}")
+        assert result.status_code == 200, result.text
+        assert result.json()["total"] == 1
+        assert result.json()["events"][0]["id"] == str(expected.id)
+    response = await auth_client.post("/api/chat", json={"message": "Summary", "agent_id": str(first.id)})
+    assert response.status_code == 200, response.text
+    context = stub_chat_client.calls[-1]["context_blocks"][0]
+    assert camera.name in context and event.description in context and "A van" not in context
+    wrong = await auth_client.post("/api/chat", json={
+        "message": "Continue", "agent_id": str(second.id),
+        "conversation_id": response.json()["conversation_id"],
+    })
+    assert wrong.status_code == 404
+
+
+async def test_agent_workflow_version_and_scope(
+    auth_client, patched_deps, db_session, test_org, test_user, camera, site
+):
+    from tests.api.test_security_fixes import _agent
+
+    agent, _ = await _agent(db_session, test_org)
+    agent.site_id = site.id
+    camera.agent_id = agent.id
+    await db_session.flush()
+    version = agent.assignment_version
+    url = f"/api/cameras/{camera.id}?expected_agent_id="
+    assert (await auth_client.patch(url + str(uuid.uuid4()), json={"sensitivity": "low"})).status_code == 409
+    assert (await auth_client.patch(url + str(agent.id), json={"sensitivity": "high"})).status_code == 200
+    await db_session.refresh(agent)
+    assert agent.assignment_version == version + 1
+    test_user.role = "viewer"
+    assert (await auth_client.patch(url + str(agent.id), json={"sensitivity": "low"})).status_code == 403
+    test_user.sites_access = [uuid.uuid4()]
+    assert (await auth_client.get(f"/api/events?agent_id={agent.id}")).status_code == 404
+    chat = await auth_client.post("/api/chat", json={"message": "Summary", "agent_id": str(agent.id)})
+    assert chat.status_code == 404
