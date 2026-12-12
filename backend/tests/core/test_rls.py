@@ -78,3 +78,12 @@ async def test_scope_survives_a_mid_request_commit(db_session, test_org):
     await db_session.commit()
     got = (await db_session.execute(text("SELECT current_setting('app.org_id', true)"))).scalar()
     assert got == str(test_org.id)
+
+
+async def test_runtime_policy_check(db_session):
+    from app.core.rls import inactive_policies
+
+    assert await inactive_policies(db_session)
+    await _enable(db_session)
+    await db_session.execute(text(f"SET LOCAL ROLE {ROLE}"))
+    assert await inactive_policies(db_session) == []

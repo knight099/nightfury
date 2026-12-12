@@ -115,3 +115,16 @@ async def apply_tenant_scope(db: AsyncSession, user) -> None:
     # The user lookup already opened this request's transaction.
     for name, value in scope.items():
         await db.execute(text("SELECT set_config(:n, :v, true)"), {"n": name, "v": value})
+
+
+async def inactive_policies(db: AsyncSession) -> list[str]:
+    """Check the runtime connection, including roles that bypass FORCE RLS."""
+    rows = await db.execute(text("""
+        SELECT name FROM unnest(CAST(:names AS text[])) AS t(name)
+        WHERE NOT COALESCE(row_security_active(to_regclass(name)), false)
+           OR NOT EXISTS (SELECT 1 FROM pg_policy
+                          WHERE polrelid = to_regclass(name)
+                            AND polname = 'tenant_isolation')
+        ORDER BY name
+    """), {"names": list(ORG_TABLES)})
+    return list(rows.scalars())

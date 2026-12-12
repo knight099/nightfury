@@ -1,6 +1,5 @@
 from datetime import datetime, time, timezone
 
-import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,24 +27,23 @@ class AlertService:
 
         redis_client = await get_redis()
 
-        # Incident grouping: a person walking past three cameras in one zone,
-        # or a detector firing every second, is one incident and one alert.
-        # Follow-up events are kept (they are evidence) but tagged with the
-        # incident's first event and never alert or escalate on their own.
-        first = await self._join_incident(redis_client, event)
-        if first is not None:
-            extra = dict(event.metadata_extra or {})
-            extra["incident_of"] = first
-            event.metadata_extra = extra
-            await db.flush()
-            return 0
-
+        # These fields belong to the server, never to the ingest payload.
+        extra = dict(event.metadata_extra or {})
+        extra.pop("incident_of", None)
+        extra.pop("grouped_rules", None)
+        grouped = {}
+        fired = False
         for rule in rules:
             if not self._matches(rule, event):
                 continue
 
-            if await self._is_in_cooldown(redis_client, rule, event):
+            # Only a matching rule can claim an incident. A higher severity
+            # opens a new actionable event even during the rule's cooldown.
+            parent = await self._claim(redis_client, rule, event)
+            if parent:
+                grouped[str(rule.id)] = parent
                 continue
+            fired = True
 
             # Shadow rules record what they would have sent and stop there:
             # the dispatcher only drains "queued", escalation skips them.
@@ -67,7 +65,11 @@ class AlertService:
                 if status == "queued":
                     triggered_count += 1
 
-            await self._set_cooldown(redis_client, rule, event)
+        if grouped:
+            extra["grouped_rules"] = list(grouped)
+            if not fired:
+                extra["incident_of"] = next(iter(grouped.values()))
+        event.metadata_extra = extra
 
         await db.flush()
         return triggered_count
@@ -122,29 +124,37 @@ class AlertService:
         where = f"zone:{zone}" if zone else f"camera:{event.camera_id}"
         return f"incident:{event.org_id}:{event.site_id}:{where}:{event.event_type}"
 
-    async def _join_incident(self, redis_client: aioredis.Redis, event: Event) -> str | None:
-        """Start a new incident (returns None) or return the open incident's first event id."""
-        window = settings.incident_window_seconds
-        if not window or window <= 0:
-            return None
-        key = self._incident_key(event)
-        started = await redis_client.set(key, str(event.id), ex=window, nx=True)
-        if started:
-            return None
-        first = await redis_client.get(key)
-        return first if first and first != str(event.id) else None
+    async def _claim(self, redis_client, rule: AlertRule, event: Event) -> str | None:
+        # Compare and update both windows atomically across ingest workers.
+        # Keep the rule mode separate so silent testing never blocks go-live.
+        scope = f"{rule.id}:{rule.mode}"
+        return await redis_client.eval(
+            _CLAIM, 2,
+            f"{self._incident_key(event)}:{scope}",
+            f"cooldown:{scope}:{event.camera_id}:{event.event_type}",
+            SEVERITY_ORDER.get(event.severity, 0), str(event.id),
+            settings.incident_window_seconds or 0, rule.cooldown_seconds or 0,
+        )
 
-    async def _is_in_cooldown(self, redis_client: aioredis.Redis, rule: AlertRule, event: Event) -> bool:
-        key = f"cooldown:{rule.id}:{event.camera_id}:{event.event_type}"
-        return await redis_client.exists(key)
 
-    async def _set_cooldown(self, redis_client: aioredis.Redis, rule: AlertRule, event: Event):
-        # 0 (or negative) means "no cooldown"; Redis rejects a 0 TTL outright,
-        # which used to abort evaluation for every rule after this one.
-        if not rule.cooldown_seconds or rule.cooldown_seconds <= 0:
-            return
-        key = f"cooldown:{rule.id}:{event.camera_id}:{event.event_type}"
-        await redis_client.setex(key, rule.cooldown_seconds, "1")
+_CLAIM = """
+local level = tonumber(ARGV[1])
+for i = 1, 2 do
+    if tonumber(ARGV[i+2]) > 0 then
+        local old = redis.call('GET', KEYS[i])
+        if old and tonumber(string.sub(old, 1, 1)) >= level then
+            return string.sub(old, 3)
+        end
+    end
+end
+for i = 1, 2 do
+    local ttl = tonumber(ARGV[i+2])
+    if ttl > 0 then
+        redis.call('SET', KEYS[i], ARGV[1] .. ':' .. ARGV[2], 'EX', ttl)
+    end
+end
+return nil
+"""
 
 
 alert_service = AlertService()

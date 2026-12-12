@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -93,6 +94,7 @@ export default function DashboardPage() {
     <div className="space-y-4 lg:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">Dashboard</h1>
+        <Link href="/app" className="rounded-lg border border-amber-300/40 text-amber-300 px-3 py-2 text-sm">Try the new workspace →</Link>
         <span className="text-xs text-[#666666]">
           Welcome, {user?.name}
           {user?.role === "super_admin" && (

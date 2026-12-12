@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     secret_key: str = "change-me"
 
     database_url: str = _default_db_url()
+    require_tenant_rls: bool = False
     db_pool_size: int = 10
     db_max_overflow: int = 20
 

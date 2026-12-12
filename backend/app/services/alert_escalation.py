@@ -131,6 +131,9 @@ async def sweep(db: AsyncSession, now: datetime | None = None) -> int:
             continue
         age = (now - _aware(event.timestamp)).total_seconds()
         for rule in rules_with_ladder:
+            # A second matching rule may have opened its own incident.
+            if str(rule.id) in (event.metadata_extra or {}).get("grouped_rules", []):
+                continue
             if rule.org_id != event.org_id:
                 continue
             # Same matching rules as the first fire — an escalation must not

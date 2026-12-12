@@ -10,6 +10,7 @@ from app.config import settings
 from app.core.database import async_session_factory, engine
 from app.core.middleware import ImpersonationAuditMiddleware, RequestIDMiddleware, TimingMiddleware
 from app.core.rate_limit import RateLimitMiddleware
+from app.core.rls import inactive_policies
 from app.core.security import hash_password
 from app.models.organization import Organization
 from app.models.user import User
@@ -114,6 +115,13 @@ async def seed_super_admin():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
+    async with async_session_factory() as session:
+        inactive = await inactive_policies(session)
+        if inactive:
+            message = f"Tenant RLS inactive on {len(inactive)} tables. Check migrations and use a non-BYPASSRLS runtime role."
+            if settings.require_tenant_rls:
+                raise RuntimeError(message)
+            logger.warning(message)
     try:
         await seed_super_admin()
     except Exception:
