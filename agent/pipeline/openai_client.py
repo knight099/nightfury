@@ -39,6 +39,7 @@ class OpenAIVisionClient:
         self.total_calls = 0
         self.total_errors = 0
         self.last_failed = False
+        self.usage = None  # set by VisionRouter
 
     @property
     def via_backend(self) -> bool:
@@ -55,6 +56,10 @@ class OpenAIVisionClient:
         return self.configured() and time.time() >= self.circuit_open_until
 
     async def _complete(self, prompt: str, images: list[bytes], json_mode: bool) -> str:
+        text, _ = await self._complete_with_usage(prompt, images, json_mode)
+        return text
+
+    async def _complete_with_usage(self, prompt: str, images: list[bytes], json_mode: bool) -> tuple[str, dict]:
         if self.via_backend:
             resp = await self.api_client.client.post(
                 "/api/edge/vision/openai",
@@ -67,7 +72,8 @@ class OpenAIVisionClient:
             )
             if resp.status_code != 200:
                 raise OpenAIUnavailable(f"backend returned {resp.status_code}")
-            return resp.json().get("text") or ""
+            body = resp.json()
+            return body.get("text") or "", body.get("usage") or {}
 
         if not config.openai_api_key:
             raise OpenAIUnavailable("OPENAI_API_KEY not set")
@@ -88,7 +94,8 @@ class OpenAIVisionClient:
             )
         if resp.status_code != 200:
             raise OpenAIUnavailable(f"OpenAI returned {resp.status_code}")
-        return resp.json()["choices"][0]["message"]["content"] or ""
+        data = resp.json()
+        return data["choices"][0]["message"]["content"] or "", data.get("usage") or {}
 
     async def analyze_frame(self, frame_jpeg: bytes, camera_config: CameraConfig) -> list[DetectedEvent]:
         self.last_failed = True
@@ -98,8 +105,8 @@ class OpenAIVisionClient:
         async with self.semaphore:
             self.total_calls += 1
             try:
-                text = await asyncio.wait_for(
-                    self._complete(prompt, [frame_jpeg], json_mode=True),
+                text, usage = await asyncio.wait_for(
+                    self._complete_with_usage(prompt, [frame_jpeg], json_mode=True),
                     timeout=config.openai_timeout_seconds + 10,
                 )
             except Exception as e:  # noqa: BLE001
@@ -108,6 +115,11 @@ class OpenAIVisionClient:
                 return []
         self.failure_count = 0
         self.last_failed = False
+        if self.usage is not None:
+            self.usage.record(
+                camera_config.camera_id, "openai", config.openai_vision_model,
+                usage.get("prompt_tokens"), usage.get("completion_tokens"),
+            )
         return parse_events(text, camera_config, config.openai_vision_model)
 
     async def generate_text_with_images(self, prompt: str, images: list[bytes]) -> str:

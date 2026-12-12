@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 
 class CreateCameraRequest(BaseModel):
@@ -50,6 +50,14 @@ class CameraResponse(BaseModel):
     active_fps: float
     created_at: datetime
     deleted_at: datetime | None = None
+    # Which edge box analyses this camera. None after placement has run means
+    # no box at the site can take it, so nothing is analysing it.
+    agent_id: uuid.UUID | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def analysed(self) -> bool:
+        return self.agent_id is not None
 
     class Config:
         from_attributes = True

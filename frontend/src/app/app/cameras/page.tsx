@@ -52,6 +52,9 @@ export default function CamerasPageV2() {
               <div className="h-[180px] bg-[oklch(11%_0.015_265)]" />
               <div className="px-4 py-3.5">
                 <div className="text-sm font-semibold mb-0.5">{cam.name}</div>
+                {cam.analysed === false && (
+                  <div className="text-[11.5px] text-[oklch(82%_0.12_80)] mb-0.5">Not analysed: no edge box at this site</div>
+                )}
                 <div className="text-[11px] text-[oklch(58%_0.01_265)] font-mono">{cam.status}</div>
               </div>
             </Link>

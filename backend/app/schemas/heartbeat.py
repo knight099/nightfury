@@ -46,6 +46,9 @@ class CameraHeartbeat(BaseModel):
     # decoded, not just that a stream object exists — see
     # agent/pipeline/camera_worker.py::heartbeat_payload.
     frames_processed: int = 0
+    # Provider-reported vision usage since the previous heartbeat, drained
+    # agent-side: [{provider, model, calls, input_tokens, output_tokens}].
+    ai_usage: list[dict] | None = None
 
     model_config = ConfigDict(extra="allow")  # free-form per-camera metrics
 

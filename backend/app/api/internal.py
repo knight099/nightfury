@@ -14,6 +14,7 @@ from app.core.dependencies import verify_worker_key
 from app.models.agent import Agent
 from app.models.camera import Camera
 from app.models.event import Event
+from app.models.edge_ai_usage import EdgeAIUsage
 from app.models.footfall_count import FootfallCount
 from app.models.organization import Organization
 from app.schemas.assignment import Assignment, AssignmentsResponse
@@ -281,6 +282,17 @@ async def worker_heartbeat(
                 )
             )
 
+    # Persist vision usage buckets (only cameras that made calls report any).
+    for c in body.cameras or []:
+        camera_id = _parse_uuid(c.camera_id)
+        camera = cameras_by_id.get(camera_id) if camera_id else None
+        if camera is None or not c.ai_usage:
+            continue
+        for u in c.ai_usage[:20]:
+            row = _usage_row(camera, u, now)
+            if row is not None:
+                db.add(row)
+
     agent_id = principal.get("agent_id")
     agent: Agent | None = None
     if agent_id is not None:
@@ -334,3 +346,39 @@ async def worker_heartbeat(
         logger.info("pipeline health from worker %s: %s", body.worker_id, body.pipeline)
 
     return {"status": "ok"}
+
+
+def _vision_cost(model: str, input_tokens: int, output_tokens: int) -> float:
+    prices = settings.vision_price_per_mtok or {}
+    match = max((p for p in prices if model.startswith(p)), key=len, default=None)
+    if match is None:
+        return 0.0
+    in_price, out_price = (list(prices[match]) + [0.0, 0.0])[:2]
+    return (input_tokens * in_price + output_tokens * out_price) / 1_000_000
+
+
+def _usage_row(camera: Camera, u: dict, now) -> EdgeAIUsage | None:
+    """One reported usage entry -> a row, or None if it is malformed or empty."""
+    if not isinstance(u, dict):
+        return None
+    try:
+        calls = max(0, int(u.get("calls") or 0))
+        tin = max(0, int(u.get("input_tokens") or 0))
+        tout = max(0, int(u.get("output_tokens") or 0))
+    except (TypeError, ValueError):
+        return None
+    if calls == 0 and tin == 0 and tout == 0:
+        return None
+    model = str(u.get("model") or "unknown")[:100]
+    return EdgeAIUsage(
+        org_id=camera.org_id,
+        site_id=camera.site_id,
+        camera_id=camera.id,
+        provider=str(u.get("provider") or "unknown")[:20],
+        model=model,
+        calls=calls,
+        input_tokens=tin,
+        output_tokens=tout,
+        cost_usd=_vision_cost(model, tin, tout),
+        bucket_at=now,
+    )

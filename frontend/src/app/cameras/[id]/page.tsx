@@ -139,6 +139,9 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
             <ArrowLeft size={14} /> Back
           </Link>
           <h1 className="text-xl font-bold truncate">{camera.name}</h1>
+          {camera.analysed === false && (
+            <span className="shrink-0 rounded bg-[#FBBF24]/15 px-2 py-0.5 text-xs text-[#FBBF24]" title="No edge box at this site can reach this camera">Not analysed</span>
+          )}
           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#1A1A1A] border border-[#2A2A2A] rounded text-[10px] text-[#A3A3A3] uppercase tracking-wider">
             <StatusDot status={camera.status} />
             {camera.status}

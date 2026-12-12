@@ -322,6 +322,9 @@ class CameraWorker:
             # heartbeat interval defines the bucket. A dropped heartbeat loses
             # that bucket rather than double-counting the next one.
             "footfall": self.footfall.drain() if self.footfall.lines else {},
+            # Provider-reported vision token usage since the last heartbeat.
+            "ai_usage": self.gemini.drain_usage(self.camera_config.camera_id)
+            if hasattr(self.gemini, "drain_usage") else [],
         }
 
     def _record_analysis(self, started: float) -> None:

@@ -1,6 +1,7 @@
 import type {
   AgentSummary,
   AlertRule,
+  NotifyContact,
   Camera,
   ChannelsResponse,
   ChatMessage,
@@ -703,6 +704,13 @@ class ApiClient {
   async approveSetupProposal(proposalId: string) {
     return this.request<unknown>(`/api/setup-proposals/${proposalId}/approve`, {
       method: "POST",
+    });
+  }
+
+  async applySuggestedAlert(proposalId: string, contacts: NotifyContact[]) {
+    return this.request<AlertRule>(`/api/setup-proposals/${proposalId}/apply-alert`, {
+      method: "POST",
+      body: JSON.stringify({ notify_contacts: contacts }),
     });
   }
 

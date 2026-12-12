@@ -139,3 +139,45 @@ def test_worker_vm_calls_openai_directly(monkeypatch):
     assert seen["auth"] == "Bearer sk-test"
     assert seen["url"].endswith("/chat/completions")
     assert len(events) == 1
+
+
+def test_usage_is_metered_per_camera_and_drained_once(monkeypatch):
+    monkeypatch.setattr(config, "device_token", "dev-token")
+
+    def handler(req):
+        return httpx.Response(200, json={"text": REPLY, "model": "m",
+                                         "usage": {"prompt_tokens": 800, "completion_tokens": 40}})
+
+    r = VisionRouter(FakeApi(handler), order="openai")
+    asyncio.run(r.analyze_frame(b"\xff\xd8", cam()))
+    asyncio.run(r.analyze_frame(b"\xff\xd8", cam()))
+    rows = r.drain_usage("c1")
+    assert rows == [{"provider": "openai", "model": config.openai_vision_model,
+                     "calls": 2, "input_tokens": 1600, "output_tokens": 80}]
+    assert r.drain_usage("c1") == []
+
+
+def test_failed_call_records_no_usage(monkeypatch):
+    monkeypatch.setattr(config, "device_token", "dev-token")
+    r = VisionRouter(FakeApi(lambda req: httpx.Response(503)), order="openai")
+    asyncio.run(r.analyze_frame(b"\xff\xd8", cam()))
+    assert r.drain_usage("c1") == []
+
+
+def test_gemini_usage_metadata_is_recorded():
+    from types import SimpleNamespace
+    from gemini_client import GeminiClient
+    from usage_meter import UsageMeter
+
+    class Models:
+        async def generate_content(self, **kw):
+            return SimpleNamespace(text=REPLY, usage_metadata=SimpleNamespace(
+                prompt_token_count=1290, candidates_token_count=55))
+
+    g = GeminiClient.__new__(GeminiClient)
+    g.client = SimpleNamespace(aio=SimpleNamespace(models=Models()))
+    g.model = "gemini-test"
+    g.usage = UsageMeter()
+    asyncio.run(g._call_gemini("p", b"\xff\xd8", "c1"))
+    assert g.usage.drain("c1") == [{"provider": "gemini", "model": "gemini-test",
+                                    "calls": 1, "input_tokens": 1290, "output_tokens": 55}]

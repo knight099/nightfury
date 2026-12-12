@@ -46,6 +46,8 @@ export interface Camera {
   active_fps: number;
   created_at: string;
   deleted_at?: string | null;
+  agent_id?: string | null;
+  analysed?: boolean;
 }
 
 export interface DetectionZone {

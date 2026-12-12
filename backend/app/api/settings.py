@@ -12,6 +12,8 @@ from app.core.dependencies import get_current_user, require_role
 from app.core.security import hash_password
 from app.core.sessions import session_manager
 from app.models.ai_usage import AIUsage
+from app.models.camera import Camera
+from app.models.edge_ai_usage import EdgeAIUsage
 from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.auth import UserResponse
@@ -272,6 +274,47 @@ async def org_ai_usage(
         },
         "by_user": per_user,
         "recent": recent,
+        "edge": await _edge_usage(db, user.org_id, since),
+    }
+
+
+async def _edge_usage(db: AsyncSession, org_id, since) -> dict:
+    """Vision usage measured on edge boxes (provider-reported tokens), per camera."""
+    rows = (
+        await db.execute(
+            select(
+                EdgeAIUsage.camera_id,
+                Camera.name,
+                EdgeAIUsage.provider,
+                func.coalesce(func.sum(EdgeAIUsage.calls), 0).label("calls"),
+                func.coalesce(func.sum(EdgeAIUsage.input_tokens), 0).label("input_tokens"),
+                func.coalesce(func.sum(EdgeAIUsage.output_tokens), 0).label("output_tokens"),
+                func.coalesce(func.sum(EdgeAIUsage.cost_usd), 0.0).label("cost_usd"),
+            )
+            .join(Camera, Camera.id == EdgeAIUsage.camera_id)
+            .where(EdgeAIUsage.org_id == org_id, EdgeAIUsage.bucket_at >= since)
+            .group_by(EdgeAIUsage.camera_id, Camera.name, EdgeAIUsage.provider)
+            .order_by(desc("cost_usd"))
+        )
+    ).all()
+    by_camera = [
+        {
+            "camera_id": str(r.camera_id),
+            "camera_name": r.name,
+            "provider": r.provider,
+            "calls": int(r.calls),
+            "input_tokens": int(r.input_tokens),
+            "output_tokens": int(r.output_tokens),
+            "cost_usd": round(float(r.cost_usd), 6),
+        }
+        for r in rows
+    ]
+    return {
+        "calls": sum(r["calls"] for r in by_camera),
+        "input_tokens": sum(r["input_tokens"] for r in by_camera),
+        "output_tokens": sum(r["output_tokens"] for r in by_camera),
+        "cost_usd": round(sum(r["cost_usd"] for r in by_camera), 6),
+        "by_camera": by_camera,
     }
 
 

@@ -66,6 +66,21 @@ interface OrgUsageResponse {
   };
   by_user: OrgUsageByUser[];
   recent: OrgUsageRecent[];
+  edge?: {
+    calls: number;
+    input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+    by_camera: {
+      camera_id: string;
+      camera_name: string;
+      provider: string;
+      calls: number;
+      input_tokens: number;
+      output_tokens: number;
+      cost_usd: number;
+    }[];
+  };
 }
 
 const BLUE = "oklch(70% 0.14 250)";
@@ -332,6 +347,45 @@ function OrgUsageView({
         <Stat label="Avg latency" value={`${agg.avg_latency_ms}ms`} color={V2.muted} />
         <Stat label="Total cost" value={`$${agg.cost_usd.toFixed(4)}`} color={V2.green} />
       </div>
+
+      {data.edge && (
+        <Card padded={false} className="overflow-hidden">
+          <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+            <h2 className="text-[13px] font-semibold">Camera AI on edge boxes</h2>
+            <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">
+              {data.edge.calls.toLocaleString()} calls · {(data.edge.input_tokens + data.edge.output_tokens).toLocaleString()} tokens · ${data.edge.cost_usd.toFixed(4)}
+            </span>
+          </div>
+          {data.edge.by_camera.length === 0 ? (
+            <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">
+              No vision-model calls in this period. YOLO handled everything on the box.
+            </div>
+          ) : (
+            <table className="w-full text-[12.5px]">
+              <thead className="text-[oklch(55%_0.01_265)] text-left">
+                <tr>
+                  <th className="px-3.5 py-2 font-medium">Camera</th>
+                  <th className="px-3.5 py-2 font-medium">Model</th>
+                  <th className="px-3.5 py-2 font-medium text-right">Calls</th>
+                  <th className="px-3.5 py-2 font-medium text-right">Tokens</th>
+                  <th className="px-3.5 py-2 font-medium text-right">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.edge.by_camera.map((c) => (
+                  <tr key={`${c.camera_id}-${c.provider}`} className="border-t border-[oklch(22%_0.015_265)]">
+                    <td className="px-3.5 py-2">{c.camera_name}</td>
+                    <td className="px-3.5 py-2 text-[oklch(62%_0.01_265)]">{c.provider}</td>
+                    <td className="px-3.5 py-2 text-right">{c.calls.toLocaleString()}</td>
+                    <td className="px-3.5 py-2 text-right">{(c.input_tokens + c.output_tokens).toLocaleString()}</td>
+                    <td className="px-3.5 py-2 text-right">${c.cost_usd.toFixed(4)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
 
       <Card padded={false} className="overflow-hidden">
         <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">

@@ -256,13 +256,17 @@ Everything below is genuinely not built. Completed work is in the status
 section above and is not repeated here.
 
 ### Known gaps in shipped features
-- **Setup runs are not metered against the per-site AI budget.** The agentic-setup spec promised they would be; no task implemented it. Exposure is bounded by the 50-camera batch cap (one Gemini call per camera, once). Metering must happen at dispatch in `start_setup_run`, because the edge box makes the call, not the backend
-- **Alert rules are proposed but never applied.** `suggested_alert` is stored and displayed; approval never writes an alert rule. The per-camera confirm-and-write flow is unbuilt
-- **Scheduled digests are still org-wide.** On-demand digests are site-scoped, so a site-restricted account sees those but never the morning/evening runs. Needs per-site scheduled generation
-- **No end-to-end test against a real camera** (CP Plus RTSP → pipeline → backend → frontend). This is Task 9 of the guided-onboarding-wizard plan — single Docker image packaging the agent + pipeline sidecar, then a timed walk-through on real CP Plus/Hikvision/Dahua hardware. Still the highest-value pre-pilot check, and the one piece of that plan not done
-- **Gemini image-token usage is never recorded.** `gemini_client._call_gemini` discards `response.usage_metadata`, so per-camera AI spend is inferred from call counts rather than measured. Any argument about vision cost is currently unfalsifiable. (The OpenAI endpoint returns `usage` but nothing stores it yet either)
-- **Cameras without an edge box are not analysed.** The cloud worker is gone; a "direct RTSP" camera needs an agent on its network
+- **No end-to-end test against a real camera** (CP Plus RTSP → pipeline → backend → frontend). This is Task 9 of the guided-onboarding-wizard plan — single Docker image packaging the agent + pipeline sidecar, then a timed walk-through on real CP Plus/Hikvision/Dahua hardware. Still the highest-value pre-pilot check
 - **Template severities are tied to the YOLO path's fixed severities** (person/vehicle/animal = low, intrusion = medium). Changing those in `yolo_detector.py` silently changes which alert templates fire
+- **Vision prices are a static table** (`VISION_PRICE_PER_MTOK`, prefix-matched). Token counts in `edge_ai_usage` are provider-reported; `cost_usd` is only as right as that table
+- **Setup-run metering is a flat estimate** (`SETUP_RUN_COST_PER_CAMERA_USD` charged at dispatch), not the measured cost of the box's call
+
+### Closed 2026-12 (for context)
+- Setup runs charge the org/site daily AI budget at dispatch (`start_setup_run`, 429 when spent)
+- Suggested alerts can be created per approved camera: `POST /api/setup-proposals/{id}/apply-alert` (conditions re-validated from the proposal, recipients from the operator; approval still never writes a rule)
+- Scheduled digests also run per site for orgs with 2+ sites (dashboard-only; the org-wide run still messages WhatsApp)
+- Edge vision usage is measured: the pipeline drains provider-reported tokens per camera into each heartbeat (`ai_usage`), stored in `edge_ai_usage`, shown on `/app/usage` ("Camera AI on edge boxes")
+- Cameras no edge box can reach are flagged: `CameraResponse.analysed` / `agent_id`, "Not analysed" in the camera UI
 
 ### Not built
 - **Fall / person-down detection.** Pose labels exist (`standing`, `bending`, `crouching`, `sitting`, `reaching`) but there is no validated fallen state. Do not promise this to customers

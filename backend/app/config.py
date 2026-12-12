@@ -136,6 +136,18 @@ class Settings(BaseSettings):
     # (GEMINI_DAILY_CAP_PER_CAMERA) applies first; this is the server-side
     # backstop against a misbehaving or stolen box.
     openai_edge_daily_cap_per_agent: int = 5000
+    # USD per 1M tokens, [input, output], matched by model-name prefix
+    # (longest prefix wins) when storing edge vision usage. Override with a
+    # JSON env var VISION_PRICE_PER_MTOK when prices change. A model with no
+    # match is stored with cost 0 and its token counts intact.
+    vision_price_per_mtok: dict[str, list[float]] = {
+        "gemini-2.5-flash-lite": [0.10, 0.40],
+        "gemini-2.5-flash": [0.30, 2.50],
+        "gemini-2.0-flash": [0.10, 0.40],
+        "gpt-4.1-mini": [0.40, 1.60],
+        "gpt-4.1-nano": [0.10, 0.40],
+        "gpt-4o-mini": [0.15, 0.60],
+    }
     ollama_api_key: str = ""
     ollama_base_url: str = "https://ollama.com"
     # qwen3.5 is vision-capable but requires a paid Ollama Cloud plan; gemma4
@@ -149,6 +161,9 @@ class Settings(BaseSettings):
     # exhausting the whole org's budget and degrading every other floor.
     digest_site_daily_spend_cap_usd: float = 0.0
     digest_on_demand_per_user_hourly_limit: int = 10
+    # Charged against the org/site daily AI budget per camera when a setup
+    # run is dispatched (10 frames + one structured Gemini call on the box).
+    setup_run_cost_per_camera_usd: float = 0.005
     digest_max_events_per_window: int = 200
     digest_max_range_days: int = 7
 

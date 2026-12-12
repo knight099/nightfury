@@ -14,6 +14,7 @@ from config import config
 from gemini_client import GeminiClient
 from models import CameraConfig, DetectedEvent
 from openai_client import OpenAIVisionClient
+from usage_meter import UsageMeter
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,9 @@ class VisionRouter:
             self.providers.append((n, factory(api_client)))
         if not self.providers:
             self.providers.append(("gemini", GeminiClient(api_client)))
+        self.usage = UsageMeter()
+        for _, p in self.providers:
+            p.usage = self.usage
         self.last_provider: str | None = None
         self.fallbacks = 0
 
@@ -61,6 +65,9 @@ class VisionRouter:
                 logger.warning("scene analysis via %s failed: %s", name, e)
                 last_exc = e
         raise last_exc or RuntimeError("no vision provider configured")
+
+    def drain_usage(self, camera_id: str) -> list[dict]:
+        return self.usage.drain(camera_id)
 
     @property
     def stats(self) -> dict:

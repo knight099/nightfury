@@ -55,6 +55,8 @@ class GeminiClient:
         # (as opposed to answering "no events"); VisionRouter uses it to fall
         # back to the next provider.
         self.last_failed = False
+        # Set by VisionRouter; records provider-reported token counts per camera.
+        self.usage = None
 
     def available(self) -> bool:
         return time.time() >= self.circuit_open_until
@@ -149,7 +151,7 @@ class GeminiClient:
             try:
                 self.total_calls += 1
                 response = await asyncio.wait_for(
-                    self._call_gemini(prompt, frame_jpeg),
+                    self._call_gemini(prompt, frame_jpeg, camera_config.camera_id),
                     timeout=config.gemini_timeout_seconds,
                 )
                 self.failure_count = 0
@@ -168,7 +170,7 @@ class GeminiClient:
                     )
                     try:
                         response = await asyncio.wait_for(
-                            self._call_gemini(prompt, frame_jpeg),
+                            self._call_gemini(prompt, frame_jpeg, camera_config.camera_id),
                             timeout=config.gemini_timeout_seconds,
                         )
                         self.failure_count = 0
@@ -231,7 +233,7 @@ class GeminiClient:
             logger.error(f"Failed to init Gemini API key fallback client: {e}")
             return False
 
-    async def _call_gemini(self, prompt: str, frame_jpeg: bytes) -> str:
+    async def _call_gemini(self, prompt: str, frame_jpeg: bytes, camera_id: str | None = None) -> str:
         response = await self.client.aio.models.generate_content(
             model=self.model,
             contents=[
@@ -243,6 +245,13 @@ class GeminiClient:
                 temperature=0.1,
             ),
         )
+        if camera_id and self.usage is not None:
+            meta = getattr(response, "usage_metadata", None)
+            self.usage.record(
+                camera_id, "gemini", self.model,
+                getattr(meta, "prompt_token_count", 0) if meta else 0,
+                getattr(meta, "candidates_token_count", 0) if meta else 0,
+            )
         return response.text
 
     def _parse_response(self, text: str, camera_config: CameraConfig) -> list[DetectedEvent]:

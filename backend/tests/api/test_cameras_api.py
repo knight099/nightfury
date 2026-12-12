@@ -204,3 +204,19 @@ async def test_cameras_unauthenticated(client):
     # Required Authorization header missing → 422 Unprocessable Entity
     resp = await client.get("/api/cameras")
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_camera_without_edge_box_is_flagged_not_analysed(auth_client, db_session, test_org):
+    from app.models.site import Site
+    site = Site(org_id=test_org.id, name="No box here")
+    db_session.add(site)
+    await db_session.flush()
+    resp = await auth_client.post("/api/cameras", json={
+        "name": "Gate", "site_id": str(site.id), "ingest_mode": "rtsp_pull",
+        "rtsp_url": "rtsp://10.0.0.9/stream",
+    })
+    assert resp.status_code in (200, 201), resp.text
+    cam = resp.json().get("camera", resp.json())
+    assert cam["agent_id"] is None
+    assert cam["analysed"] is False

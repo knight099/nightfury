@@ -78,6 +78,9 @@ export default function CameraDetailPageV2({ params }: { params: Promise<{ id: s
         ← Cameras
       </Link>
       <div className="text-[28px] font-bold tracking-tight mb-6">{camera.name}</div>
+      {camera.analysed === false && (
+        <div className="mb-4 rounded-[12px] border border-[oklch(45%_0.12_70)] bg-[oklch(20%_0.04_70)] px-3.5 py-2.5 text-[13px] text-[oklch(82%_0.12_80)]">Not being analysed: no edge box at this site can reach this camera. Install a Nightwatch box on the same network to get alerts.</div>
+      )}
 
       <div className="rounded-[18px] overflow-hidden mb-6 bg-[oklch(11%_0.015_265)] h-[400px] relative">
         {!webrtcFailed ? (

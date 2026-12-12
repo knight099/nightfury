@@ -64,6 +64,9 @@ export function CameraTile({ camera, lastEventAt }: CameraTileProps) {
           <div className="flex items-center gap-2 min-w-0">
             <span className={`inline-block w-2 h-2 rounded-full ${dotColor}`} />
             <span className="text-xs font-medium text-[#F5F5F5] truncate">{camera.name}</span>
+            {camera.analysed === false && (
+              <span className="shrink-0 rounded bg-[#FBBF24]/15 px-1.5 py-0.5 text-[10px] text-[#FBBF24]">Not analysed</span>
+            )}
           </div>
           <span className="text-[10px] text-[#A3A3A3] shrink-0 ml-2">
             {lastEventAt ? `last event ${relativeTime(lastEventAt)}` : "no events"}

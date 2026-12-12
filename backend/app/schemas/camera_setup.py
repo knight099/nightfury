@@ -83,3 +83,10 @@ class StartRunRequest(BaseModel):
 
 class ApproveGroupRequest(BaseModel):
     scene_type: str
+
+
+class ApplyAlertRequest(BaseModel):
+    """Who to notify when the suggested alert fires. The rule's conditions
+    come from the proposal; only the recipients come from the operator."""
+    notify_contacts: list[dict]
+    name: str | None = None
