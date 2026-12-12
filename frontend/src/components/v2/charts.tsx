@@ -156,6 +156,17 @@ export function LineChart({
   const path = (vals: (number | null)[]) =>
     vals.reduce((d, v, i) => (v === null ? d : `${d}${d && vals[i - 1] !== null ? "L" : "M"}${x(i)},${y(v)}`), "");
   const tickEvery = Math.max(1, Math.ceil(xs.length / 6));
+  // End labels: at each line's last point, pushed apart so two close lines
+  // never print on top of each other.
+  const ends = series
+    .map((s, k) => {
+      const lastI = s.values.map((v, i) => (v === null ? -1 : i)).filter((i) => i >= 0).pop();
+      return lastI === undefined ? null : { k, x: x(lastI), y: y(s.values[lastI] as number) + 4 };
+    })
+    .filter((e): e is { k: number; x: number; y: number } => e !== null)
+    .sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 12);
+  const endY = new Map(ends.map((e) => [e.k, e]));
   return (
     <div className="relative" onMouseLeave={() => setHover(null)}>
       <svg
@@ -186,8 +197,8 @@ export function LineChart({
           ) : null
         )}
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={8} y2={8 + plotH} stroke={AXIS} strokeOpacity={0.5} />}
-        {series.map((s) => {
-          const lastI = s.values.map((v, i) => (v === null ? -1 : i)).filter((i) => i >= 0).pop();
+        {series.map((s, k) => {
+          const end = endY.get(k);
           return (
             <g key={s.name}>
               <path d={path(s.values)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" />
@@ -196,8 +207,8 @@ export function LineChart({
                   <circle key={i} cx={x(i)} cy={y(v)} r={4} fill={s.color} stroke={SURFACE} strokeWidth={2} />
                 ) : null
               )}
-              {series.length > 1 && lastI !== undefined && (
-                <text x={x(lastI) + 6} y={y(s.values[lastI] as number) + 4} fontSize="11" fill="#c9d1d9">
+              {series.length > 1 && end && (
+                <text x={end.x + 6} y={end.y} fontSize="11" fill="#c9d1d9">
                   {s.name}
                 </text>
               )}

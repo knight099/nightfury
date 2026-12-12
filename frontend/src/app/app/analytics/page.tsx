@@ -238,7 +238,10 @@ export default function AnalyticsPage() {
         <h1 className="text-[28px] font-bold tracking-tight">Analytics</h1>
         <div className="flex gap-2" role="group" aria-label="Date range">
           {RANGES.map((r) => (
-            <button key={r} className="nw-btn" aria-pressed={range === r} onClick={() => setRange(r)}>
+            <button
+              key={r}
+              className={`nw-btn ${range === r ? "!border-[#e0a63a] !text-[#f2c46d]" : ""}`}
+              aria-pressed={range === r} onClick={() => setRange(r)}>
               {r} days
             </button>
           ))}

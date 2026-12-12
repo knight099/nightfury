@@ -7,6 +7,10 @@ Each manifest line is one recorded frame:
     {"image": "clips/gate_0231.jpg", "lighting": "night",
      "truth": ["person"], "rois": [[412, 220, 470, 380]]}
 
+or the JSON saved from GET /api/events/regression-set (operator-labelled
+events; ``?hard_only=true`` for false alarms and reclassifications), whose
+``image`` is a signed link.
+
 ``truth`` is the operator's verdict (event types really present; [] for a
 false alarm) and ``rois`` the YOLO/motion boxes that made the pipeline
 escalate. Every frame is sent to Gemini once per arm per pixel budget:
@@ -113,11 +117,33 @@ def gemini_ask(model: str):
     return ask
 
 
+def load_image(ref: str, base: Path):
+    """A local path (relative to the manifest), an https link (the backend's
+    /api/events/regression-set export) or a data: URI."""
+    import base64
+    import urllib.request
+
+    import numpy as np
+
+    if ref.startswith("data:"):
+        data = base64.b64decode(ref.split(",", 1)[1])
+    elif ref.startswith(("https://", "http://")):
+        with urllib.request.urlopen(ref, timeout=30) as r:  # noqa: S310 — operator-supplied manifest
+            data = r.read()
+    else:
+        return cv2.imread(str(base / ref))
+    return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+
+
 def evaluate(manifest: list[dict], ask, densities=DENSITIES, out_dir: Path | None = None, base: Path = Path(".")):
     """Run every frame through every arm. Returns (rows, summary, decision)."""
     rows = []
     for i, item in enumerate(manifest):
-        frame = cv2.imread(str(base / item["image"]))
+        try:
+            frame = load_image(item.get("image") or "", base)
+        except Exception as exc:  # noqa: BLE001 — skip the frame, keep the run
+            print(f"skip {item.get('image', '')[:80]}: {exc}", file=sys.stderr)
+            continue
         if frame is None:
             print(f"skip {item['image']}: unreadable", file=sys.stderr)
             continue
@@ -195,7 +221,7 @@ def decide(summary) -> dict:
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("manifest")
+    p.add_argument("manifest", help="JSONL, or the JSON body of GET /api/events/regression-set")
     p.add_argument("--out", default="foveation_eval_out")
     p.add_argument("--model", default="gemini-2.5-flash")
     p.add_argument("--dry-run", action="store_true")
@@ -203,7 +229,11 @@ def main(argv=None):
     args = p.parse_args(argv)
 
     manifest_path = Path(args.manifest)
-    manifest = [json.loads(line) for line in manifest_path.read_text().splitlines() if line.strip()]
+    text = manifest_path.read_text()
+    if text.lstrip().startswith("{") and '"items"' in text[:200]:
+        manifest = json.loads(text)["items"]
+    else:
+        manifest = [json.loads(line) for line in text.splitlines() if line.strip()]
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     ask = None if args.dry_run else gemini_ask(args.model)

@@ -277,6 +277,82 @@ async def event_stats(
     )
 
 
+@router.get("/regression-set")
+async def regression_set(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    days: int = Query(90, ge=1, le=365),
+    hard_only: bool = Query(False),
+    limit: int = Query(500, ge=1, le=2000),
+):
+    """Operator-labelled events as a replay set, one manifest line each.
+
+    ``truth`` is what the operator said was really there: the detected type
+    when approved, the corrected label when reclassified, nothing when marked
+    a false alarm. ``hard`` marks the cases worth replaying first: false
+    alarms, reclassifications, and events where Gemini's check before a call
+    disagreed with the operator. ``lighting`` is day 06:00-18:00 site time,
+    else night (the foveation spec's split). Lines load directly into
+    agent/pipeline/tools/foveation_eval.py. Media links are short-lived.
+
+    Export only: nothing here keeps media past the org's retention window.
+    """
+    from zoneinfo import ZoneInfo
+
+    from app.models.site import Site
+
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    q = _event_query(user).where(Event.feedback.is_not(None), Event.timestamp >= since)
+    if hard_only:
+        q = q.where(
+            (Event.feedback.in_(("rejected", "reclassified")))
+            | ((Event.feedback == "approved") & (Event.verification == "rejected"))
+        )
+    events = (await db.execute(q.order_by(Event.timestamp.desc()).limit(limit))).scalars().all()
+    tz = {
+        s.id: s.timezone
+        for s in (await db.execute(select(Site).where(Site.id.in_({e.site_id for e in events})))).scalars()
+    }
+
+    async def line(e: Event) -> dict:
+        try:
+            hour = e.timestamp.astimezone(ZoneInfo(tz.get(e.site_id) or "UTC")).hour
+        except Exception:  # noqa: BLE001 — bad tz string: fall back to UTC
+            hour = e.timestamp.hour
+        if e.feedback == "approved":
+            truth = [e.event_type]
+        elif e.feedback == "reclassified":
+            truth = [e.feedback_label] if e.feedback_label else []
+        else:
+            truth = []
+        snapshot, clip = await asyncio.gather(_signed_or_data_uri(e.snapshot_url), _signed_or_data_uri(e.clip_url))
+        rois = [
+            [b.get("x1"), b.get("y1"), b.get("x2"), b.get("y2")]
+            for b in (e.bounding_boxes or [])
+            if isinstance(b, dict) and all(isinstance(b.get(k), (int, float)) for k in ("x1", "y1", "x2", "y2"))
+        ]
+        return {
+            "event_id": str(e.id),
+            "camera_id": str(e.camera_id),
+            "timestamp": e.timestamp.isoformat(),
+            "image": snapshot or "",
+            "clip": clip,
+            "lighting": "day" if 6 <= hour < 18 else "night",
+            "detected": e.event_type,
+            "ai_model": e.ai_model,
+            "truth": truth,
+            "feedback": e.feedback,
+            "verification": e.verification,
+            "hard": e.feedback in ("rejected", "reclassified") or (
+                e.feedback == "approved" and e.verification == "rejected"
+            ),
+            "rois": rois,
+        }
+
+    lines = await asyncio.gather(*[line(e) for e in events])
+    return {"count": len(lines), "items": lines}
+
+
 @router.get("/{event_id}", response_model=EventResponse)
 async def get_event(
     event_id: uuid.UUID,

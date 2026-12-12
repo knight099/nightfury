@@ -171,7 +171,7 @@ The backend has one dependency list, `pyproject.toml` + `uv.lock`; the Dockerfil
 
 ## Current Project Status (What's Done)
 
-### Backend (97 API paths, 19 models, 19 migrations)
+### Backend (117 API paths, 22 tables, 31 migrations)
 - FastAPI + SQLAlchemy 2.0 async + PostgreSQL + Redis
 - Auth: username/password, Argon2id hashing, AES-256-GCM encrypted Redis sessions, brute-force lockout, session binding (IP+UA), idle/absolute expiry
 - Multi-tenant isolation on every query: `org_id` filter **plus** `scope_to_sites(...)` for per-site restriction (`users.sites_access`). Both halves are required — see Cross-Service Rules
@@ -265,9 +265,8 @@ section above and is not repeated here.
 
 ### Known gaps in shipped features
 - **No end-to-end test against a real camera** (CP Plus RTSP → pipeline → backend → frontend). This is Task 9 of the guided-onboarding-wizard plan — single Docker image packaging the agent + pipeline sidecar, then a timed walk-through on real CP Plus/Hikvision/Dahua hardware. Still the highest-value pre-pilot check
-- **Template severities are tied to the YOLO path's fixed severities** (person/vehicle/animal = low, intrusion = medium). Changing those in `yolo_detector.py` silently changes which alert templates fire
-- **Vision prices are a static table** (`VISION_PRICE_PER_MTOK`, prefix-matched). Token counts in `edge_ai_usage` are provider-reported; `cost_usd` is only as right as that table
-- **Setup-run metering is a flat estimate** (`SETUP_RUN_COST_PER_CAMERA_USD` charged at dispatch), not the measured cost of the box's call
+- **Production must connect as an ordinary Postgres role** for RLS to do anything (see Closed below). Vercel/Cloud Run `POSTGRES_URL` still has to be switched to such a role by someone with owner access
+- **Person-down and crowd alerts are unvalidated heuristics** (see Closed below). Do not sell them as certified fall detection or a people counter
 
 ### Closed 2026-12 (for context)
 - Setup runs charge the org/site daily AI budget at dispatch (`start_setup_run`, 429 when spent)
@@ -280,19 +279,31 @@ section above and is not repeated here.
 - **Operations numbers** (`GET /api/metrics/ops`, top of `/app/usage`): event→alert p50/p95 (box detection time → `alert_history.delivered_at`, first notification only, live rows), false-alarm rate per rule (events marked `rejected` / events reviewed, over events the rule matched including shadow), and box CPU/RAM per camera (the pipeline sends whole-box `system` load from `/proc` in each heartbeat; latest value only, no history). Org- and site-scoped
 - **Open WebSockets re-check every 60s**: the dashboard feed (`/ws/events`) re-validates its session without counting as activity (`validate_session(touch=False)`) and closes 4001 on logout/expiry (the client stops reconnecting) or 4003 when site access changed (the client reconnects with the new scope). The box's control socket re-checks its device token and closes 4401 when it is revoked
 - **Gemini confirms before a call or siren** (`app/services/alert_verification.py`): before the dispatcher delivers a channel in `ALERT_VERIFY_CHANNELS` (default `call,siren`), an event YOLO produced (not a Gemini/OpenAI one) gets one Gemini check on its snapshot cropped to its boxes, charged to the org/site AI budget (`ALERT_VERIFY_COST_USD`). "No" marks those rows `suppressed` (no retry, no escalation trigger); SMS/WhatsApp/email still go. No key, no snapshot, budget spent, timeout or bad answer = `unverified` and the alert goes out. Verdict stored once per event in `events.verification` / `verification_reason`, shown on the event page
+- **Template severities by type**: typed alert templates use `min_severity: low` and key off the event type, so changing YOLO's fixed severities no longer silently changes which templates fire
+- **Vision prices re-priced at read time**: `app/services/vision_pricing.py`; `/api/settings/usage` groups edge usage by model, prices tokens with today's table and returns `unpriced_models` (warned on `/app/usage`) instead of trusting the stored `cost_usd`
+- **Setup runs and the call/siren check are metered from real tokens**: both still charge a flat estimate up front (the budget gate), then `ai_spend.record_measured` writes an `edge_ai_usage` row (`gemini-setup` / `gemini-verify`) and trues the Redis budget up or down (`SpendTracker.adjust`). An unpriced model keeps the estimate
+- **RLS coverage widened** (migration `d8e0f2a4b6c8`): `users`, `agents`, `ai_usage`, `chat_messages`, `occupancy_counts` by org; `audit_log` is admin-only (tenant-scoped sessions can neither read nor write it; both writers run unscoped). `agent_pair_codes` and `device_provisions` stay uncovered on purpose: claiming moves a row across orgs. Invite catches the unique violation, since RLS hides other orgs' usernames from the pre-check
+- **Full-text event search**: `events.search_vector` (generated tsvector over type, description, resolution note; GIN `ix_events_search_vector`), queried with `websearch_to_tsquery` (stemming, quotes, `OR`, `-word`). Debounced box on `/app/activity`
+- **Analytics** (`GET /api/analytics?days=&site_id=`, `/app/analytics`): events per day by type, time of day in the org timezone, severities, busiest cameras, false-alarm rate, footfall and occupancy (both labelled estimates). Org- and site-scoped
+- **Loading skeletons and error boundaries** on every legacy route segment (`loading.tsx` + `error.tsx`) and `/app`, plus inline `QueryError` on the data pages
+- **Person down (unvalidated)**: `agent/pipeline/person_down.py`. A pose-tracked person whose box is wider than tall with a tilted torso for `PERSON_DOWN_SECONDS` (10s, ≥3 samples) raises one `person_down` (high) per spell. A heuristic, not a fall detector: someone lying on a bench fires it, a fall behind a counter doesn't
+- **Crowd / occupancy (estimates)**: `agent/pipeline/occupancy.py` counts YOLO people per zone and per frame; peak/mean per heartbeat go to `occupancy_counts` (`GET /api/fleet/sites/{id}/occupancy`, `estimate: true`). A zone's `max_people` (Zones editor) raises `crowd_spike` after 2 samples over, 5-min cooldown. Edge-only types never reach the vision prompt or block the YOLO fast path
+- **Fractional zones fixed**: the Zones editor saves 0–1 points but the pipeline compared them with pixel boxes (and `PolygonZone` raised on every frame with a person). `models.scale_zones` converts per frame size in `camera_worker`
+- **Unplaced cameras after a migration**: `python -m scripts.place_unplaced` re-runs placement for every org with `agent_id IS NULL` cameras and prints what is still unplaced; `deploy.yml`'s migrate job runs it after `alembic upgrade head`
+- **Tunable knobs**: `JOURNEY_WINDOW_MINUTES` (10), `JOURNEY_MAX_CHAIN` (5), `SETUP_FRAME_COUNT` (10), `SETUP_OBSERVE_SECONDS` (180). Defaults are still guesses until tuned on real sites
+- **Replay regression set**: `GET /api/events/regression-set?days=&hard_only=` exports operator-labelled events as manifest lines (`image`, `clip`, `lighting` day/night by site time, `truth` from feedback, `rois`, `hard` = false alarm, reclassified, or Gemini check disagreed). Export only; retention unchanged
+- **Foveation Phase 0**: `agent/pipeline/foveate.py` (warp with exact inverse, uniform, crop, fixation choice) and `agent/pipeline/tools/foveation_eval.py` (four arms at matched pixel budget, night-footage decision gate; reads the regression-set export directly). Not wired into the pipeline
 
 ### Not built
-- **Fall / person-down detection.** Pose labels exist (`standing`, `bending`, `crouching`, `sitting`, `reaching`) but there is no validated fallen state. Do not promise this to customers
-- **Crowd density / occupancy counting.** Distinct from footfall line-crossing, and not implemented
 - **Cross-camera person re-identification.** Deliberately out of scope — see `docs/superpowers/specs/2026-08-01-remind-reid-integration-design.md` for why (GPU-dependent, more privacy-sensitive, and journeys deliberately avoid identity claims)
-- **Foveated (variable-resolution) sampling on the Gemini escalation path.** Designed, not built, and deliberately gated: `docs/superpowers/specs/2026-08-20-foveated-sampling-design.md`. The CVPR-2025 result it rests on was measured on daylight web imagery and its gain is attributed to texture — which IR and H.264 destroy first — so the spec opens with a four-arm offline evaluation (full / uniform / crop / foveated at matched pixel budget) whose decision gate can cancel the whole thing. Do not start implementation at Phase 1 before that gate clears. Note the plain crop arm may simply win, in which case the design is deleted rather than built
-- Analytics / charts page; full-text search across events
-- Loading skeletons and error boundaries on the older pages
+- **Foveated sampling wired into the Gemini escalation path.** Phase 0 tooling exists (see Closed) but the gate in `docs/superpowers/specs/2026-08-20-foveated-sampling-design.md` has not been run: it needs labelled night footage and a Gemini key. Do not wire `foveate.py` into `camera_worker.py` before the gate says `proceed`; if crop wins, delete the warp instead
 
 ### Operational follow-ups
-- After migrating a production database, confirm no camera is left with `agent_id IS NULL` — assignments are agent-scoped, so an unplaced camera is analysed by nobody
-- Tune the journey correlation window (10 min) and max chain length (5) against real site data; both are starting guesses
-- Tune the setup observation window (10 frames over 3 minutes) against real footage
+- After migrating a production database, read the `place_unplaced` output in the migrate job: any camera still unplaced has no online box at its site and is analysed by nobody
+- Tune `JOURNEY_WINDOW_MINUTES` / `JOURNEY_MAX_CHAIN` against real site data; both are starting guesses
+- Tune `SETUP_FRAME_COUNT` / `SETUP_OBSERVE_SECONDS` against real footage
+- Validate person-down and crowd alerts on real footage (use shadow-mode rules and the regression-set export) before customers rely on them
+- Run the foveation Phase 0 gate once labelled night footage exists
 
 ## Monorepo Structure
 ```

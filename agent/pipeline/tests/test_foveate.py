@@ -101,3 +101,13 @@ def test_dry_run_cli(tmp_path):
     (tmp_path / "m.jsonl").write_text(json.dumps({"image": "a.jpg"}) + "\n")
     assert ev.main([str(tmp_path / "m.jsonl"), "--out", str(tmp_path / "o"), "--dry-run"]) == 0
     assert len(list((tmp_path / "o").glob("*.jpg"))) == 9
+
+
+def test_harness_reads_the_backend_export_with_data_uris(tmp_path):
+    import base64
+    ok, buf = cv2.imencode(".jpg", np.zeros((720, 1280, 3), np.uint8))
+    uri = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode()
+    (tmp_path / "export.json").write_text(json.dumps({"count": 1, "items": [
+        {"image": uri, "lighting": "night", "truth": [], "rois": []}]}))
+    assert ev.main([str(tmp_path / "export.json"), "--out", str(tmp_path / "o"), "--dry-run"]) == 0
+    assert len(list((tmp_path / "o").glob("*.jpg"))) == 9

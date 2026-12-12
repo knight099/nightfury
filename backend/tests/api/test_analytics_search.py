@@ -129,3 +129,37 @@ async def test_invite_reports_name_taken_in_another_org(auth_client, db_session)
         r = await auth_client.post("/api/auth/invite", json={
             "username": "sameName", "password": "Password123!", "name": "n", "role": "viewer"})
     assert r.status_code == 400 and "taken" in r.json()["detail"]
+
+
+async def test_regression_set(auth_client, db_session, test_org):
+    site = await _site(db_session, test_org)
+    site.timezone = "UTC"
+    cam = await _camera(db_session, test_org, site)
+    other = await _org(db_session, "other-regress")
+    other_cam = await _camera(db_session, other, await _site(db_session, other))
+    day = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    night = day.replace(hour=2)
+    ok = _event(test_org, cam, "ok", ts=day, feedback="approved")
+    ok.bounding_boxes = [{"x1": 1, "y1": 2, "x2": 30, "y2": 40, "label": "person"}, {"bad": 1}]
+    gemini_wrong = _event(test_org, cam, "gw", ts=day, feedback="approved")
+    gemini_wrong.verification = "rejected"
+    fa = _event(test_org, cam, "fa", ts=night, feedback="rejected")
+    rc = _event(test_org, cam, "rc", ts=night, feedback="reclassified", etype="person")
+    rc.feedback_label = "animal"
+    db_session.add_all([ok, gemini_wrong, fa, rc,
+                        _event(test_org, cam, "unlabelled", ts=day),
+                        _event(other, other_cam, "theirs", ts=day, feedback="rejected")])
+    await db_session.flush()
+
+    r = await auth_client.get("/api/events/regression-set")
+    assert r.status_code == 200, r.text
+    items = {i["event_id"]: i for i in r.json()["items"]}
+    assert r.json()["count"] == 4 and set(items) == {str(e.id) for e in (ok, gemini_wrong, fa, rc)}
+    assert items[str(ok.id)]["truth"] == ["person"] and not items[str(ok.id)]["hard"]
+    assert items[str(ok.id)]["rois"] == [[1, 2, 30, 40]]
+    assert items[str(ok.id)]["lighting"] == "day" and items[str(fa.id)]["lighting"] == "night"
+    assert items[str(fa.id)]["truth"] == [] and items[str(rc.id)]["truth"] == ["animal"]
+    assert items[str(gemini_wrong.id)]["hard"]
+
+    hard = await auth_client.get("/api/events/regression-set", params={"hard_only": "true"})
+    assert {i["event_id"] for i in hard.json()["items"]} == {str(e.id) for e in (gemini_wrong, fa, rc)}
