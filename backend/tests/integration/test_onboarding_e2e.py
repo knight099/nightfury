@@ -33,20 +33,9 @@ async def test_onboarding_full_flow(auth_client, client):
     pair = pair_resp.json()
     device_token = pair["device_token"]
     assert device_token
-    assert pair["relay_url"]
+    assert "relay_url" in pair  # kept for older agents; empty now
     assert pair["org_id"]
     assert pair["agent_id"]
-
-    # 3. Worker verifies the device token
-    verify_resp = await client.post(
-        "/internal/agents/verify-token",
-        json={"token": device_token},
-        headers={"X-Worker-Key": settings.worker_api_key},
-    )
-    assert verify_resp.status_code == 200, verify_resp.text
-    body = verify_resp.json()
-    assert body["org_id"] == pair["org_id"]
-    assert body["agent_id"] == pair["agent_id"]
 
     # 4. Listing as the authed user shows the new agent
     list_resp = await auth_client.get("/api/agents")

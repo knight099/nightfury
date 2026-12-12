@@ -89,6 +89,7 @@ def build_detected_event(seq_event: SequenceEvent, bbox: BoundingBox) -> Detecte
     bboxes = [bbox]
     if seq_event.kind == "step_skipped":
         return DetectedEvent(
+            ai_model="yolo26n-pose",
             event_type="step_skipped",
             confidence=1.0,
             severity="medium",
@@ -98,6 +99,7 @@ def build_detected_event(seq_event: SequenceEvent, bbox: BoundingBox) -> Detecte
         )
     if seq_event.kind == "step_timeout":
         return DetectedEvent(
+            ai_model="yolo26n-pose",
             event_type="step_timeout",
             confidence=1.0,
             severity="medium",
@@ -106,6 +108,7 @@ def build_detected_event(seq_event: SequenceEvent, bbox: BoundingBox) -> Detecte
         )
     # sequence_completed
     return DetectedEvent(
+            ai_model="yolo26n-pose",
         event_type="sequence_completed",
         confidence=1.0,
         severity="low",

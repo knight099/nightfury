@@ -1,14 +1,13 @@
 from datetime import datetime, time, timezone
 
-import redis.asyncio as aioredis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.redis import get_redis
 from app.models.alert_history import AlertHistory
 from app.models.alert_rule import AlertRule
 from app.models.event import Event
-from app.services.notification_service import notification_service
 
 
 SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -28,34 +27,49 @@ class AlertService:
 
         redis_client = await get_redis()
 
+        # These fields belong to the server, never to the ingest payload.
+        extra = dict(event.metadata_extra or {})
+        extra.pop("incident_of", None)
+        extra.pop("grouped_rules", None)
+        grouped = {}
+        fired = False
         for rule in rules:
             if not self._matches(rule, event):
                 continue
 
-            if await self._is_in_cooldown(redis_client, rule, event):
+            # Only a matching rule can claim an incident. A higher severity
+            # opens a new actionable event even during the rule's cooldown.
+            parent = await self._claim(redis_client, rule, event)
+            if parent:
+                grouped[str(rule.id)] = parent
                 continue
+            fired = True
 
+            # Shadow rules record what they would have sent and stop there:
+            # the dispatcher only drains "queued", escalation skips them.
+            status = "shadow" if rule.mode == "shadow" else "queued"
+            # Enqueue only. Delivery (with retry) happens in
+            # services/action_dispatcher, outside this request, so a slow or
+            # failing provider can neither delay ingestion nor lose the alert.
             for contact in rule.notify_contacts:
-                success = await notification_service.send(
-                    channel=contact["type"],
-                    recipient=contact["value"],
-                    event=event,
-                    rule=rule,
-                    webhook_url=rule.webhook_url,
+                db.add(
+                    AlertHistory(
+                        org_id=event.org_id,
+                        rule_id=rule.id,
+                        event_id=event.id,
+                        channel=contact["type"],
+                        recipient=contact["value"],
+                        status=status,
+                    )
                 )
+                if status == "queued":
+                    triggered_count += 1
 
-                history = AlertHistory(
-                    org_id=event.org_id,
-                    rule_id=rule.id,
-                    event_id=event.id,
-                    channel=contact["type"],
-                    recipient=contact["value"],
-                    status="sent" if success else "failed",
-                )
-                db.add(history)
-                triggered_count += 1
-
-            await self._set_cooldown(redis_client, rule, event)
+        if grouped:
+            extra["grouped_rules"] = list(grouped)
+            if not fired:
+                extra["incident_of"] = next(iter(grouped.values()))
+        event.metadata_extra = extra
 
         await db.flush()
         return triggered_count
@@ -104,13 +118,43 @@ class AlertService:
         else:  # overnight window (e.g., 22:00 - 06:00)
             return event_t >= start or event_t <= end
 
-    async def _is_in_cooldown(self, redis_client: aioredis.Redis, rule: AlertRule, event: Event) -> bool:
-        key = f"cooldown:{rule.id}:{event.camera_id}:{event.event_type}"
-        return await redis_client.exists(key)
+    @staticmethod
+    def _incident_key(event: Event) -> str:
+        zone = (event.metadata_extra or {}).get("zone") if event.metadata_extra else None
+        where = f"zone:{zone}" if zone else f"camera:{event.camera_id}"
+        return f"incident:{event.org_id}:{event.site_id}:{where}:{event.event_type}"
 
-    async def _set_cooldown(self, redis_client: aioredis.Redis, rule: AlertRule, event: Event):
-        key = f"cooldown:{rule.id}:{event.camera_id}:{event.event_type}"
-        await redis_client.setex(key, rule.cooldown_seconds, "1")
+    async def _claim(self, redis_client, rule: AlertRule, event: Event) -> str | None:
+        # Compare and update both windows atomically across ingest workers.
+        # Keep the rule mode separate so silent testing never blocks go-live.
+        scope = f"{rule.id}:{rule.mode}"
+        return await redis_client.eval(
+            _CLAIM, 2,
+            f"{self._incident_key(event)}:{scope}",
+            f"cooldown:{scope}:{event.camera_id}:{event.event_type}",
+            SEVERITY_ORDER.get(event.severity, 0), str(event.id),
+            settings.incident_window_seconds or 0, rule.cooldown_seconds or 0,
+        )
+
+
+_CLAIM = """
+local level = tonumber(ARGV[1])
+for i = 1, 2 do
+    if tonumber(ARGV[i+2]) > 0 then
+        local old = redis.call('GET', KEYS[i])
+        if old and tonumber(string.sub(old, 1, 1)) >= level then
+            return string.sub(old, 3)
+        end
+    end
+end
+for i = 1, 2 do
+    local ttl = tonumber(ARGV[i+2])
+    if ttl > 0 then
+        redis.call('SET', KEYS[i], ARGV[1] .. ':' .. ARGV[2], 'EX', ttl)
+    end
+end
+return nil
+"""
 
 
 alert_service = AlertService()

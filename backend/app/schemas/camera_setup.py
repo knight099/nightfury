@@ -28,6 +28,9 @@ class SetupResultRequest(BaseModel):
     error: str | None = None
     frame_width: int = 1280
     frame_height: int = 720
+    # Provider-reported usage of the setup call(s):
+    # {"model": str, "input_tokens": int, "output_tokens": int, "calls": int}
+    usage: dict | None = None
 
 
 class ProposalResponse(BaseModel):
@@ -83,3 +86,10 @@ class StartRunRequest(BaseModel):
 
 class ApproveGroupRequest(BaseModel):
     scene_type: str
+
+
+class ApplyAlertRequest(BaseModel):
+    """Who to notify when the suggested alert fires. The rule's conditions
+    come from the proposal; only the recipients come from the operator."""
+    notify_contacts: list[dict]
+    name: str | None = None

@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.5"
+  required_version = ">= 1.7" # removed blocks
   required_providers {
     google = {
       source  = "hashicorp/google"
@@ -105,27 +105,6 @@ resource "google_service_account_iam_member" "backend_token_creator" {
   member             = "serviceAccount:${google_service_account.backend.email}"
 }
 
-# ── Service Account: Worker ────────────────────────────────────────────────────
-
-resource "google_service_account" "worker" {
-  account_id   = "nightwatch-worker"
-  display_name = "Nightwatch Worker (GCE)"
-}
-
-resource "google_storage_bucket_iam_member" "worker_gcs_admin" {
-  bucket = google_storage_bucket.events.name
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.worker.email}"
-}
-
-# Pull images from Artifact Registry
-resource "google_artifact_registry_repository_iam_member" "worker_reader" {
-  location   = google_artifact_registry_repository.nightwatch.location
-  repository = google_artifact_registry_repository.nightwatch.name
-  role       = "roles/artifactregistry.reader"
-  member     = "serviceAccount:${google_service_account.worker.email}"
-}
-
 # ── Cloud Run: Backend ─────────────────────────────────────────────────────────
 
 resource "google_cloud_run_v2_service" "backend" {
@@ -159,11 +138,26 @@ resource "google_cloud_run_v2_service" "backend" {
       }
 
       # Application config
-      env { name = "DEBUG";              value = "false" }
-      env { name = "GCS_BUCKET";         value = var.gcs_bucket }
-      env { name = "GCS_PROJECT";        value = var.project_id }
-      env { name = "GEMINI_MODEL";       value = "gemini-2.0-flash" }
-      env { name = "RATE_LIMIT_ENABLED"; value = "true" }
+      env {
+        name  = "DEBUG"
+        value = "false"
+      }
+      env {
+        name  = "GCS_BUCKET"
+        value = var.gcs_bucket
+      }
+      env {
+        name  = "GCS_PROJECT"
+        value = var.project_id
+      }
+      env {
+        name  = "GEMINI_MODEL"
+        value = "gemini-2.0-flash"
+      }
+      env {
+        name  = "RATE_LIMIT_ENABLED"
+        value = "true"
+      }
 
       # Secrets injected from Secret Manager
       env {
@@ -302,99 +296,16 @@ resource "google_project_iam_member" "backend_secret_accessor" {
   member  = "serviceAccount:${google_service_account.backend.email}"
 }
 
-# ── GCE Worker Instance ────────────────────────────────────────────────────────
-
-resource "google_compute_instance" "worker" {
-  name         = "nightwatch-worker"
-  machine_type = var.worker_machine_type
-  zone         = var.worker_zone
-
-  depends_on = [google_project_service.compute]
-
-  tags = ["nightwatch-worker"]
-
-  boot_disk {
-    initialize_params {
-      image = "projects/cos-cloud/global/images/family/cos-stable"
-      size  = var.worker_disk_size_gb
-      type  = "pd-ssd"
-    }
-  }
-
-  # Persistent disk for SQLite offline queue and GCS credentials
-  attached_disk {
-    source      = google_compute_disk.worker_data.self_link
-    device_name = "data"
-    mode        = "READ_WRITE"
-  }
-
-  network_interface {
-    network = "default"
-    access_config {
-      # Ephemeral public IP — attach a static IP in production
-    }
-  }
-
-  service_account {
-    email  = google_service_account.worker.email
-    scopes = ["cloud-platform"]
-  }
-
-  metadata = {
-    user-data = templatefile("${path.module}/worker-cloud-init.yaml", {
-      worker_image        = var.worker_image
-      backend_url         = google_cloud_run_v2_service.backend.uri
-      worker_api_key      = var.worker_api_key
-      stream_token_secret = var.stream_token_secret
-      gcs_bucket          = var.gcs_bucket
-      gcs_project         = var.project_id
-      gemini_api_key      = var.gemini_api_key
-    })
-  }
-
-  metadata_startup_script = null
-  allow_stopping_for_update = true
-}
-
-resource "google_compute_disk" "worker_data" {
-  name  = "nightwatch-worker-data"
-  type  = "pd-ssd"
-  zone  = var.worker_zone
-  size  = 20
-
+# ── Former GCE worker ──────────────────────────────────────────────────────────
+# The cloud worker VM, its firewall rules and service account were removed:
+# detection runs on the customer's edge box. Applying this plan destroys the
+# VM. Its data disk had prevent_destroy, so it is only dropped from state here;
+# delete "nightwatch-worker-data" by hand once you no longer need it.
+removed {
+  from = google_compute_disk.worker_data
   lifecycle {
-    prevent_destroy = true
+    destroy = false
   }
-}
-
-# Firewall: allow RTMP ingest from NVR cameras
-resource "google_compute_firewall" "worker_rtmp" {
-  name    = "nightwatch-worker-rtmp"
-  network = "default"
-
-  allow {
-    protocol = "tcp"
-    ports    = ["1935"]
-  }
-
-  target_tags   = ["nightwatch-worker"]
-  source_ranges = ["0.0.0.0/0"]
-  description   = "RTMP push from NVR cameras to worker"
-}
-
-# Firewall: allow MJPEG stream from worker (accessed by frontend via signed URL)
-resource "google_compute_firewall" "worker_mjpeg" {
-  name    = "nightwatch-worker-mjpeg"
-  network = "default"
-
-  allow {
-    protocol = "tcp"
-    ports    = ["8090"]
-  }
-
-  target_tags   = ["nightwatch-worker"]
-  source_ranges = ["0.0.0.0/0"]
-  description   = "MJPEG live stream (signed token required)"
 }
 
 # ── Secret Manager ─────────────────────────────────────────────────────────────
@@ -417,7 +328,9 @@ locals {
 resource "google_secret_manager_secret" "database_url" {
   secret_id  = "nightwatch-database-url"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "database_url" {
   secret      = google_secret_manager_secret.database_url.id
@@ -427,7 +340,9 @@ resource "google_secret_manager_secret_version" "database_url" {
 resource "google_secret_manager_secret" "redis_url" {
   secret_id  = "nightwatch-redis-url"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "redis_url" {
   secret      = google_secret_manager_secret.redis_url.id
@@ -437,7 +352,9 @@ resource "google_secret_manager_secret_version" "redis_url" {
 resource "google_secret_manager_secret" "secret_key" {
   secret_id  = "nightwatch-secret-key"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "secret_key" {
   secret      = google_secret_manager_secret.secret_key.id
@@ -447,7 +364,9 @@ resource "google_secret_manager_secret_version" "secret_key" {
 resource "google_secret_manager_secret" "worker_api_key" {
   secret_id  = "nightwatch-worker-api-key"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "worker_api_key" {
   secret      = google_secret_manager_secret.worker_api_key.id
@@ -457,7 +376,9 @@ resource "google_secret_manager_secret_version" "worker_api_key" {
 resource "google_secret_manager_secret" "stream_token_secret" {
   secret_id  = "nightwatch-stream-token-secret"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "stream_token_secret" {
   secret      = google_secret_manager_secret.stream_token_secret.id
@@ -467,7 +388,9 @@ resource "google_secret_manager_secret_version" "stream_token_secret" {
 resource "google_secret_manager_secret" "super_admin_username" {
   secret_id  = "nightwatch-super-admin-username"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "super_admin_username" {
   secret      = google_secret_manager_secret.super_admin_username.id
@@ -477,7 +400,9 @@ resource "google_secret_manager_secret_version" "super_admin_username" {
 resource "google_secret_manager_secret" "super_admin_password" {
   secret_id  = "nightwatch-super-admin-password"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "super_admin_password" {
   secret      = google_secret_manager_secret.super_admin_password.id
@@ -487,7 +412,9 @@ resource "google_secret_manager_secret_version" "super_admin_password" {
 resource "google_secret_manager_secret" "gemini_api_key" {
   secret_id  = "nightwatch-gemini-api-key"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "gemini_api_key" {
   secret      = google_secret_manager_secret.gemini_api_key.id
@@ -497,7 +424,9 @@ resource "google_secret_manager_secret_version" "gemini_api_key" {
 resource "google_secret_manager_secret" "sendgrid_api_key" {
   secret_id  = "nightwatch-sendgrid-api-key"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "sendgrid_api_key" {
   secret      = google_secret_manager_secret.sendgrid_api_key.id
@@ -507,7 +436,9 @@ resource "google_secret_manager_secret_version" "sendgrid_api_key" {
 resource "google_secret_manager_secret" "gupshup_api_key" {
   secret_id  = "nightwatch-gupshup-api-key"
   depends_on = [google_project_service.secret_manager]
-  replication { auto {} }
+  replication {
+    auto {}
+  }
 }
 resource "google_secret_manager_secret_version" "gupshup_api_key" {
   secret      = google_secret_manager_secret.gupshup_api_key.id

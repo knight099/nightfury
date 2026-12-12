@@ -74,6 +74,14 @@ export default function AssistantHome() {
     },
     onError: (error: unknown) => {
       if (error instanceof ApiError && error.status === 429) {
+        if (error.message === "rate limit exceeded") {
+          setMessages((prev) => [...prev, {
+            id: `limit-${prev.length}`,
+            role: "assistant",
+            text: "Too many requests. Wait a minute and try again.",
+          }]);
+          return;
+        }
         setFallbackReason("budget");
       } else if (error instanceof ApiError && error.status === 503) {
         setFallbackReason("unavailable");

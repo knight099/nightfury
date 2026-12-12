@@ -10,11 +10,7 @@ Server-side session management in Redis.
 import time
 import json
 import logging
-from datetime import datetime, timezone
 
-import redis.asyncio as aioredis
-
-from app.config import settings
 from app.core.redis import get_redis
 from app.core.security import (
     encrypt_token,
@@ -77,11 +73,14 @@ class SessionManager:
         return token
 
     async def validate_session(
-        self, token: str, ip: str, user_agent: str
+        self, token: str, ip: str, user_agent: str, touch: bool = True
     ) -> dict | None:
         """
         Validate a session token. Returns session data or None.
         Checks: decryption, existence, fingerprint, expiry.
+
+        touch=False checks without counting as activity, for re-checking an
+        open WebSocket: an idle tab must not keep its session alive.
         """
         # Decrypt token to get session_id
         payload = decrypt_token(token)
@@ -118,6 +117,9 @@ class SessionManager:
         if now - session["created_at"] > SESSION_MAX_TTL:
             await self.revoke_session(token)
             return None
+
+        if not touch:
+            return session
 
         # Update last_active (sliding window)
         session["last_active"] = now

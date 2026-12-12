@@ -18,15 +18,34 @@ class Config(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     gemini_max_concurrent: int = 5
     gemini_timeout_seconds: int = 10
+    # Cost guard: at most one Gemini call per camera per this many seconds,
+    # and at most this many per camera per day. YOLO decides everything else.
+    gemini_min_interval_seconds: float = 30.0
+    gemini_daily_cap_per_camera: int = 200
     gemini_vertex_project: str = "gebra-ai"
     gemini_vertex_location: str = "us-central1"
     gemini_api_key: str = ""
+
+    # Vision provider order for escalated frames: comma-separated, tried in
+    # order, the next one only when the previous could not answer (error,
+    # timeout, circuit open — never merely "no events"). Values: gemini, openai.
+    vision_providers: str = "gemini,openai"
+    # OpenAI (ChatGPT) vision. On an edge box (device token present) calls go
+    # through the backend's /api/edge/vision/openai and these are ignored:
+    # no static OpenAI key on customer hardware. Worker-VM mode only.
+    openai_api_key: str = ""
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_vision_model: str = "gpt-4.1-mini"
+    openai_timeout_seconds: int = 20
 
     # Stream
     ffmpeg_path: str = "ffmpeg"
     frame_width: int = 1280
     frame_height: int = 720
     max_decode_fps: int = 10
+    # Decode the NVR's low-res sub-stream for detection when its URL can be
+    # derived from the main-stream URL (falls back to main automatically).
+    use_substream: bool = True
     ring_buffer_seconds: int = 30
 
     # Motion detection
@@ -52,6 +71,9 @@ class Config(BaseSettings):
     pose_keypoint_confidence: float = 0.3
     track_iou_threshold: float = 0.3
     track_ttl_seconds: float = 5.0
+    # Possible person down (person_down.py, unvalidated heuristic)
+    person_down_seconds: float = 10.0
+    person_down_min_samples: int = 3
 
     # Worker
     worker_id: str = "worker-local"
@@ -63,21 +85,23 @@ class Config(BaseSettings):
     latest_frame_interval_seconds: float = 2.0
     latest_frame_quality: int = 70
 
-    # Live MJPEG stream server (multipart/x-mixed-replace)
-    mjpeg_server_enabled: bool = True
-    mjpeg_server_host: str = "0.0.0.0"
-    mjpeg_server_port: int = 8090
-    mjpeg_fps: float = 10.0
-    mjpeg_quality: int = 80
+    # Persist-first event outbox: every event is written here before any
+    # upload or POST and stays until the backend has it. Lives under the
+    # agent's state dir (NIGHTWATCH_STATE_DIR, passed by the Go agent), not
+    # /tmp, so a reboot does not lose an outage's worth of events.
+    nightwatch_state_dir: str = "./state"
+    outbox_path: str = ""  # default: <nightwatch_state_dir>/outbox
+    outbox_max_rows: int = 10000
+    outbox_max_bytes: int = 2 * 1024**3
+    outbox_drain_interval_seconds: float = 10.0
+    # The pre-outbox payload-only queue; its rows are imported once on start.
+    legacy_offline_queue_path: str = "/tmp/nightwatch_worker_queue.sqlite3"
 
-    # Shared HMAC secret used to verify stream tokens issued by the backend's
-    # /api/cameras/{id}/stream-url endpoint. Must match backend's
-    # STREAM_TOKEN_SECRET. Empty string disables auth (local dev only).
-    stream_token_secret: str = ""
+    @property
+    def outbox_dir(self) -> str:
+        import os
 
-    # Offline queue (events buffered when backend unreachable)
-    offline_queue_path: str = "/tmp/nightwatch_worker_queue.sqlite3"
-    offline_queue_max_rows: int = 10000
+        return self.outbox_path or os.path.join(self.nightwatch_state_dir, "outbox")
 
 
 

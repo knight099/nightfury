@@ -40,7 +40,7 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
@@ -178,6 +178,22 @@ def plan_placement(cameras: list[CameraSlot], agents: list[AgentSlot]) -> Placem
 
     plan.per_agent_count = dict(load)
     return plan
+
+
+async def bump_assignment_version(db: AsyncSession, agent_id: uuid.UUID | None) -> None:
+    """Make the agent's next assignments poll return a fresh payload.
+
+    The version is the ETag edge boxes send as If-None-Match. Any change to a
+    camera the box should act on (new camera, resolved RTSP URL, edited
+    config) must bump it, or the box keeps getting 304 and never sees it.
+    """
+    if agent_id is None:
+        return
+    await db.execute(
+        update(Agent)
+        .where(Agent.id == agent_id)
+        .values(assignment_version=Agent.assignment_version + 1)
+    )
 
 
 async def reconcile_site(

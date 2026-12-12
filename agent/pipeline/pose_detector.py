@@ -1,5 +1,6 @@
 import cv2
 import logging
+import threading
 import math
 import numpy as np
 from dataclasses import dataclass, field
@@ -247,3 +248,17 @@ class PoseDetector:
             label = classify_pose(keypoints, config.pose_keypoint_confidence)
             poses.append(PersonPose(bbox=bbox, keypoints=keypoints, label=label))
         return poses
+
+
+_shared_lock = threading.Lock()
+_shared: "PoseDetector | None" = None
+
+
+def shared_pose() -> "PoseDetector":
+    """One pose model per box, shared by every camera (see shared_yolo)."""
+    global _shared
+    with _shared_lock:
+        if _shared is None:
+            _shared = PoseDetector()
+        return _shared
+

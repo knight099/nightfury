@@ -20,6 +20,7 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"github.com/nightwatch/agent/internal/discovery"
+	"github.com/nightwatch/agent/internal/protocol"
 	"github.com/nightwatch/agent/webrtcsignal"
 )
 
@@ -31,6 +32,7 @@ type Client struct {
 	deviceToken string
 	viewer      *webrtcsignal.ViewerServer
 	scan        scanState
+	outputs     *outputs
 }
 
 // NewClient builds a control Client. backendURL is the plain http(s)
@@ -38,7 +40,7 @@ type Client struct {
 // ws(s):// internally. deviceToken authenticates the agent to the backend.
 // viewer answers WebRTC offers for cameras published on this agent.
 func NewClient(backendURL, deviceToken string, viewer *webrtcsignal.ViewerServer) *Client {
-	return &Client{backendURL: backendURL, deviceToken: deviceToken, viewer: viewer}
+	return &Client{backendURL: backendURL, deviceToken: deviceToken, viewer: viewer, outputs: loadOutputs()}
 }
 
 // Run connects to the control channel and processes messages until ctx is
@@ -91,6 +93,7 @@ func (c *Client) runOnce(ctx context.Context) error {
 	// agent, and gorilla/websocket lets us set arbitrary handshake headers.
 	header := http.Header{}
 	header.Set("Authorization", "Bearer "+c.deviceToken)
+	header.Set(protocol.Header, protocol.Version)
 
 	conn, _, err := websocket.DefaultDialer.DialContext(ctx, u.String(), header)
 	if err != nil {
@@ -122,6 +125,10 @@ func (c *Client) runOnce(ctx context.Context) error {
 			// burst of scan_now messages never overlaps into concurrent
 			// ONVIF probes.
 			go c.scan.handleScanNow(ctx, c.backendURL, c.deviceToken)
+		case "edge_output":
+			// Fire-and-forget: switch a configured local siren/relay on for
+			// a bounded time. Unknown names are logged and ignored.
+			go c.outputs.handle(ctx, msg)
 		case "resolve_channels":
 			// Fire-and-forget, same as scan_now: results land via
 			// POST /api/agents/me/discovered, not a reply on this socket.
@@ -149,6 +156,8 @@ func (c *Client) runOnce(ctx context.Context) error {
 func (c *Client) handleOffer(conn *websocket.Conn, writeMu *sync.Mutex, msg map[string]any) {
 	cameraID, _ := msg["camera_id"].(string)
 	viewToken, _ := msg["view_token"].(string)
+	// "sub" for grids and phones, "main" (or absent) for full screen.
+	quality, _ := msg["quality"].(string)
 	requestID, _ := msg["request_id"].(string)
 
 	reply := func(payload map[string]any) {
@@ -169,7 +178,7 @@ func (c *Client) handleOffer(conn *websocket.Conn, writeMu *sync.Mutex, msg map[
 	}
 	offer := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offerSDP}
 
-	answer, err := c.viewer.HandleOffer(cameraID, viewToken, offer)
+	answer, err := c.viewer.HandleOffer(cameraID, viewToken, quality, offer)
 	if err != nil {
 		log.Printf("HandleOffer failed for camera %s: %v", cameraID, err)
 		reply(map[string]any{"error": err.Error()})

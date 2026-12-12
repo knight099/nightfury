@@ -1,11 +1,17 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, String, Text, func, text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import Computed, DateTime, Float, ForeignKey, Index, String, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
+
+
+SEARCH_VECTOR_SQL = (
+    "to_tsvector('english', replace(coalesce(event_type, ''), '_', ' ') || ' ' || "
+    "coalesce(description, '') || ' ' || coalesce(resolution_note, ''))"
+)
 
 
 class Event(Base):
@@ -15,6 +21,13 @@ class Event(Base):
         # The shift-handover query — "what is still open here" — is the one a
         # control room runs constantly, and it filters on status before time.
         Index("ix_events_org_status_timestamp", "org_id", "status", text("timestamp DESC")),
+        # A box retrying an event it already delivered (response lost, crash
+        # before it could mark it sent) must not create a second event.
+        Index(
+            "uq_events_org_client_event_id", "org_id", "client_event_id",
+            unique=True, postgresql_where=text("client_event_id IS NOT NULL"),
+        ),
+        Index("ix_events_search_vector", "search_vector", postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -58,6 +71,20 @@ class Event(Base):
     )
     resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Gemini's second opinion before a call or siren (alert_verification.py):
+    # confirmed / rejected / unverified; null until a channel needed it.
+    verification: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    verification_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    # Full-text search over type + description + operator note, kept by
+    # Postgres itself so no write path can forget it.
+    search_vector = mapped_column(
+        TSVECTOR,
+        Computed(SEARCH_VECTOR_SQL, persisted=True),
+        nullable=True,
+        deferred=True,
+    )
+
     # ─── Detection quality (was this RIGHT?) ───────────────────────────────
     feedback: Mapped[str | None] = mapped_column(String(20), nullable=True)  # approved, rejected, reclassified
     feedback_label: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -65,6 +92,9 @@ class Event(Base):
     feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     metadata_extra: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # Stable ID the edge box assigns before it first tries to deliver; NULL
+    # for events from boxes older than the persist-first outbox.
+    client_event_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     camera = relationship("Camera")

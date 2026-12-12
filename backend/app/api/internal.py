@@ -3,23 +3,29 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
-from pydantic import BaseModel
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.database import get_db
+from app.core import edge_protocol
 from app.core.dependencies import verify_worker_key
 from app.models.agent import Agent
 from app.models.camera import Camera
 from app.models.event import Event
+from app.models.edge_ai_usage import EdgeAIUsage
 from app.models.footfall_count import FootfallCount
+from app.models.occupancy_count import OccupancyCount
+from app.services.vision_pricing import vision_cost
 from app.models.organization import Organization
 from app.schemas.assignment import Assignment, AssignmentsResponse
 from app.schemas.event import CreateEventRequest, EventResponse
 from app.schemas.heartbeat import HeartbeatRequest
+from app.services import reid
+from app.services import action_dispatcher
 from app.services.alert_service import alert_service
-from app.services.agent_auth import resolve_agent_by_token
 from app.services.camera_placement import reconcile_site
 from app.services.gcs import sign_gcs_url
 from app.ws.events import broadcast_to_org
@@ -29,14 +35,82 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/internal", tags=["internal"], dependencies=[Depends(verify_worker_key)])
 
 
+async def _existing_event(db: AsyncSession, org_id, client_event_id: str):
+    return (
+        await db.execute(
+            select(Event.id).where(
+                Event.org_id == org_id, Event.client_event_id == client_event_id
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def _broadcast_event(org_id: str, message: dict) -> None:
+    try:
+        await broadcast_to_org(org_id, message)
+        await broadcast_to_org("all", message)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("ws broadcast failed: %s", exc)
+
+
+def _principal_camera_filter(principal: dict) -> list:
+    """Camera filters implied by the authenticated internal principal.
+
+    The static worker key (cloud-VM fallback) is fleet-wide by design. A
+    device token is bound to one org, so it may only ever touch that org's
+    cameras — a camera UUID from another tenant must look like it does not
+    exist.
+    """
+    if principal.get("kind") == "agent":
+        return [Camera.org_id == principal["org_id"]]
+    return []
+
+
 @router.post("/events", response_model=dict, status_code=201)
-async def ingest_event(body: CreateEventRequest, db: AsyncSession = Depends(get_db)):
+async def ingest_event(
+    request: Request,
+    body: CreateEventRequest,
+    background: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+    if not edge_protocol.supported(
+        body.schema_version,
+        edge_protocol.OLDEST_EVENT_SCHEMA_VERSION,
+        edge_protocol.EVENT_SCHEMA_VERSION,
+    ):
+        # 426, not 422: the outbox keeps the event until one side upgrades.
+        raise HTTPException(
+            status_code=426,
+            detail=(
+                f"unsupported event schema_version; this backend accepts "
+                f"{edge_protocol.OLDEST_EVENT_SCHEMA_VERSION}-{edge_protocol.EVENT_SCHEMA_VERSION}"
+            ),
+        )
+    principal = getattr(request.state, "internal_principal", None) or {}
     result = await db.execute(
-        select(Camera).where(Camera.id == body.camera_id, Camera.deleted_at.is_(None))
+        select(Camera).where(
+            Camera.id == body.camera_id,
+            Camera.deleted_at.is_(None),
+            *_principal_camera_filter(principal),
+        )
     )
     camera = result.scalar_one_or_none()
     if not camera:
         raise HTTPException(status_code=404, detail="Camera not found")
+
+    if body.client_event_id:
+        existing = await _existing_event(db, camera.org_id, body.client_event_id)
+        if existing is not None:
+            # A retry of an event already stored: same answer, no second
+            # event, no second round of alerts.
+            return {"event_id": str(existing), "alerts_triggered": 0, "duplicate": True}
+
+    # Device identity comes from authentication, never from the payload.
+    metadata = dict(body.metadata_extra)
+    metadata.pop("source_agent_id", None)
+    source = principal.get("agent_id") or camera.agent_id
+    if source:
+        metadata["source_agent_id"] = str(source)
 
     event = Event(
         org_id=camera.org_id,
@@ -52,12 +126,33 @@ async def ingest_event(body: CreateEventRequest, db: AsyncSession = Depends(get_
         clip_url=body.clip_url,
         ai_model=body.ai_model,
         ai_response_raw=body.ai_response_raw,
-        metadata_extra=body.metadata_extra,
+        metadata_extra=metadata,
+        client_event_id=body.client_event_id,
     )
-    db.add(event)
-    await db.flush()
+    try:
+        async with db.begin_nested():
+            db.add(event)
+            await db.flush()
+    except IntegrityError:
+        # Two deliveries of the same event raced; the other one won.
+        existing = await _existing_event(db, camera.org_id, body.client_event_id or "")
+        if existing is None:
+            raise
+        return {"event_id": str(existing), "alerts_triggered": 0, "duplicate": True}
+
+    if body.appearance:
+        org = await db.get(Organization, camera.org_id)
+        if reid.reid_enabled(org):
+            sightings = reid.sightings_from_payload(event, body.appearance)
+            if sightings:
+                db.add_all(sightings)
+                await db.flush()
 
     alerts_triggered = await alert_service.evaluate_event(event, db)
+    if alerts_triggered and settings.action_worker_enabled:
+        # Deliver right after the response instead of waiting for the next
+        # poll; the background loop still covers retries and anything missed.
+        background.add_task(action_dispatcher.drain_now)
 
     try:
         payload = EventResponse.model_validate(event).model_dump(mode="json")
@@ -65,8 +160,10 @@ async def ingest_event(body: CreateEventRequest, db: AsyncSession = Depends(get_
         if event.clip_url:
             payload["clip_url"] = sign_gcs_url(event.clip_url)
         message = {"type": "event.created", "event": payload}
-        await broadcast_to_org(str(event.org_id), message)
-        await broadcast_to_org("all", message)
+        # After the response, i.e. after the request's commit: a dashboard
+        # must never be told about an event it cannot yet load, or one that
+        # was rolled back.
+        background.add_task(_broadcast_event, str(event.org_id), message)
     except Exception as exc:  # noqa: BLE001
         logger.warning("ws broadcast failed for event %s: %s", event.id, exc)
 
@@ -99,7 +196,7 @@ async def list_assignments(
     principal = getattr(request.state, "internal_principal", None) or {}
 
     stmt = (
-        select(Camera, Organization.timezone)
+        select(Camera, Organization.timezone, Organization.settings)
         .join(Organization, Camera.org_id == Organization.id)
         .where(
             Camera.ingest_mode.in_(["rtsp_pull", "rtmp_push"]),
@@ -150,8 +247,9 @@ async def list_assignments(
             idle_fps=camera.idle_fps,
             active_fps=camera.active_fps,
             timezone=tz or "UTC",
+            reid=bool((org_settings or {}).get(reid.SETTINGS_KEY)),
         )
-        for camera, tz in rows
+        for camera, tz, org_settings in rows
     ]
     return AssignmentsResponse(
         assignments=assignments, assignment_version=assignment_version
@@ -199,8 +297,15 @@ async def worker_heartbeat(
     camera_ids = [cid for cid in (_parse_uuid(c) for c, _ in reports) if cid is not None]
     cameras_by_id: dict[uuid.UUID, Camera] = {}
     if camera_ids:
+        filters = _principal_camera_filter(principal)
+        if principal.get("kind") == "agent":
+            # A box may only report on cameras placed on it: another box in
+            # the same org must not be able to flip this box's cameras.
+            filters.append(Camera.agent_id == principal["agent_id"])
         rows = await db.execute(
-            select(Camera).where(Camera.id.in_(camera_ids), Camera.deleted_at.is_(None))
+            select(Camera).where(
+                Camera.id.in_(camera_ids), Camera.deleted_at.is_(None), *filters
+            )
         )
         cameras_by_id = {c.id: c for c in rows.scalars().all()}
 
@@ -246,6 +351,43 @@ async def worker_heartbeat(
                 )
             )
 
+    # Persist occupancy buckets; a zone nobody stood in costs no row.
+    for c in body.cameras or []:
+        camera_id = _parse_uuid(c.camera_id)
+        camera = cameras_by_id.get(camera_id) if camera_id else None
+        if camera is None or not c.occupancy:
+            continue
+        for zone_name, o in list(c.occupancy.items())[:50]:
+            try:
+                peak, mean, samples = int(o.get("peak", 0)), float(o.get("mean", 0)), int(o.get("samples", 0))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if peak <= 0 or samples <= 0:
+                continue
+            db.add(
+                OccupancyCount(
+                    org_id=camera.org_id,
+                    site_id=camera.site_id,
+                    camera_id=camera.id,
+                    zone_name=str(zone_name)[:100],
+                    bucket_at=now,
+                    peak=min(peak, 10_000),
+                    mean=max(0.0, min(mean, 10_000.0)),
+                    samples=samples,
+                )
+            )
+
+    # Persist vision usage buckets (only cameras that made calls report any).
+    for c in body.cameras or []:
+        camera_id = _parse_uuid(c.camera_id)
+        camera = cameras_by_id.get(camera_id) if camera_id else None
+        if camera is None or not c.ai_usage:
+            continue
+        for u in c.ai_usage[:20]:
+            row = _usage_row(camera, u, now)
+            if row is not None:
+                db.add(row)
+
     agent_id = principal.get("agent_id")
     agent: Agent | None = None
     if agent_id is not None:
@@ -269,6 +411,13 @@ async def worker_heartbeat(
         if body.load_state is not None:
             agent.load_state = body.load_state
         agent.load_reason = body.load_reason
+        if body.event_backlog is not None:
+            agent.event_backlog = max(0, body.event_backlog.pending)
+            agent.event_backlog_oldest_seconds = body.event_backlog.oldest_seconds
+        if body.system is not None:
+            agent.cpu_percent = body.system.cpu_percent
+            agent.memory_used_mb = body.system.memory_used_mb
+            agent.memory_total_mb = body.system.memory_total_mb
         # An agent that has never had a site (paired before this column
         # existed, or paired before any camera was registered) adopts the site
         # of the cameras it is actually serving.
@@ -295,27 +444,36 @@ async def worker_heartbeat(
             # a failure here must never cost us the health update.
             logger.warning("placement reconcile failed for agent %s: %s", agent.id, exc)
 
-    if body.pipeline:
-        logger.info("pipeline health from worker %s: %s", body.worker_id, body.pipeline)
-
     return {"status": "ok"}
 
 
-class VerifyTokenReq(BaseModel):
-    token: str
+def _vision_cost(model: str, input_tokens: int, output_tokens: int) -> float:
+    """Write-time snapshot only; reports re-price from tokens (vision_pricing)."""
+    return vision_cost(model, input_tokens, output_tokens) or 0.0
 
 
-class VerifyTokenResp(BaseModel):
-    org_id: str
-    agent_id: str
-
-
-@router.post("/agents/verify-token", response_model=VerifyTokenResp)
-async def verify_agent_token(
-    body: VerifyTokenReq, db: AsyncSession = Depends(get_db)
-) -> VerifyTokenResp:
-    """Verify an agent's device token (called by relay)."""
-    agent = await resolve_agent_by_token(db, body.token)
-    if agent is None:
-        raise HTTPException(status_code=401, detail="invalid device token")
-    return VerifyTokenResp(org_id=str(agent.org_id), agent_id=str(agent.id))
+def _usage_row(camera: Camera, u: dict, now) -> EdgeAIUsage | None:
+    """One reported usage entry -> a row, or None if it is malformed or empty."""
+    if not isinstance(u, dict):
+        return None
+    try:
+        calls = max(0, int(u.get("calls") or 0))
+        tin = max(0, int(u.get("input_tokens") or 0))
+        tout = max(0, int(u.get("output_tokens") or 0))
+    except (TypeError, ValueError):
+        return None
+    if calls == 0 and tin == 0 and tout == 0:
+        return None
+    model = str(u.get("model") or "unknown")[:100]
+    return EdgeAIUsage(
+        org_id=camera.org_id,
+        site_id=camera.site_id,
+        camera_id=camera.id,
+        provider=str(u.get("provider") or "unknown")[:20],
+        model=model,
+        calls=calls,
+        input_tokens=tin,
+        output_tokens=tout,
+        cost_usd=_vision_cost(model, tin, tout),
+        bucket_at=now,
+    )

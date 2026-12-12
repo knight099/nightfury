@@ -11,13 +11,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.agents import enqueue_setup_job
+from app.services.alert_policy import validate_webhook_url
+from app.config import settings
 from app.core.database import get_db
+from app.core.redis import get_redis
 from app.core.dependencies import get_current_user, require_role, scope_to_sites
+from app.models.alert_rule import AlertRule
 from app.models.camera import Camera
 from app.models.camera_setup import CameraSetupProposal, SetupRun
 from app.models.site import Site
 from app.models.user import User
+from app.schemas.alert import AlertRuleResponse
 from app.schemas.camera_setup import (
+    ApplyAlertRequest,
     ApproveGroupRequest,
     ProposalResponse,
     ReviewGroupResponse,
@@ -27,6 +33,8 @@ from app.schemas.camera_setup import (
     StartRunRequest,
 )
 from app.services.camera_setup.grouping import group_proposals
+from app.services.digest.spend_tracker import SpendTracker
+from app.services.camera_placement import bump_assignment_version
 
 router = APIRouter(prefix="/api", tags=["camera-setup"])
 
@@ -105,6 +113,21 @@ async def start_setup_run(
             detail=f"These cameras are not assigned to an appliance yet: {', '.join(unplaced)}",
         )
 
+    # Each camera costs one structured Gemini call on the box. Charge the
+    # org/site daily AI budget here, at dispatch: the box makes the call, so
+    # the backend never sees it happen.
+    spend = SpendTracker(
+        redis_client=await get_redis(),
+        daily_cap_usd=settings.digest_daily_spend_cap_usd,
+        site_daily_cap_usd=settings.digest_site_daily_spend_cap_usd or None,
+    )
+    cost = settings.setup_run_cost_per_camera_usd * len(cameras)
+    if cost > 0 and not await spend.try_charge(site.org_id, cost, site_id=site.id):
+        raise HTTPException(
+            status_code=429,
+            detail="Today's AI budget for this site is used up. Try again tomorrow or select fewer cameras.",
+        )
+
     run = SetupRun(
         org_id=site.org_id,
         site_id=site.id,
@@ -131,6 +154,8 @@ async def start_setup_run(
                 camera_id=camera.id,
                 camera_name=camera.name,
                 rtsp_url=camera.rtsp_url,
+                frame_count=settings.setup_frame_count,
+                observe_seconds=settings.setup_observe_seconds,
             ),
         )
     await db.flush()
@@ -316,6 +341,7 @@ async def approve_proposal(
         raise HTTPException(status_code=404, detail="Camera not found")
 
     _apply(camera, row.proposal)
+    await bump_assignment_version(db, camera.agent_id)
     row.status = "approved"
     row.approved_by = user.id
     row.approved_at = datetime.now(timezone.utc)
@@ -381,6 +407,7 @@ async def approve_group(
         if camera is None:
             continue
         _apply(camera, row.proposal)
+        await bump_assignment_version(db, camera.agent_id)
         row.status = "approved"
         row.approved_by = user.id
         row.approved_at = now
@@ -388,3 +415,101 @@ async def approve_group(
     await _maybe_complete_run(run.id, db)
     await db.flush()
     return await _run_response(run, db)
+
+
+VALID_ALERT_SEVERITIES = {"low", "medium", "high", "critical"}
+ALERT_CONTACT_TYPES = {"whatsapp", "email", "sms", "call", "siren", "webhook"}
+
+
+@router.post(
+    "/setup-proposals/{proposal_id}/apply-alert",
+    response_model=AlertRuleResponse,
+    status_code=201,
+)
+async def apply_suggested_alert(
+    proposal_id: uuid.UUID,
+    body: ApplyAlertRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Create the alert rule a setup proposal suggested, for this one camera.
+
+    Separate from approval on purpose: approving detection config never
+    writes an alert rule. Only an approved proposal can be applied, the
+    conditions come from the proposal (re-validated here, it is model
+    output) and only the recipients come from the operator.
+    """
+    require_role(user, "admin")
+
+    q = select(CameraSetupProposal).where(CameraSetupProposal.id == proposal_id)
+    if user.role != "super_admin":
+        q = q.where(CameraSetupProposal.org_id == user.org_id)
+    q = scope_to_sites(q, CameraSetupProposal.site_id, user)
+    row = (await db.execute(q)).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    if row.status != "approved":
+        raise HTTPException(status_code=400, detail="Approve the camera's setup first")
+    if (row.proposal or {}).get("alert_rule_id"):
+        raise HTTPException(status_code=409, detail="This suggested alert was already created")
+
+    suggestion = (row.proposal or {}).get("suggested_alert")
+    if not isinstance(suggestion, dict):
+        raise HTTPException(status_code=400, detail="This camera has no suggested alert")
+
+    camera = (
+        await db.execute(
+            select(Camera).where(
+                Camera.id == row.camera_id,
+                Camera.org_id == row.org_id,
+                Camera.site_id == row.site_id,
+                Camera.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if camera is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+
+    enabled = set(camera.enabled_events or [])
+    event_types = [
+        t for t in (suggestion.get("event_types") or [])
+        if isinstance(t, str) and (not enabled or t in enabled)
+    ]
+    if not event_types:
+        raise HTTPException(
+            status_code=400,
+            detail="The suggested alert names no event this camera detects",
+        )
+    severity = suggestion.get("min_severity")
+    if severity not in VALID_ALERT_SEVERITIES:
+        severity = "medium"
+
+    contacts = []
+    for c in body.notify_contacts:
+        ctype, value = (c or {}).get("type"), str((c or {}).get("value") or "").strip()
+        if ctype not in ALERT_CONTACT_TYPES or not value:
+            raise HTTPException(status_code=400, detail="Each contact needs a known type and a value")
+        contacts.append({"type": ctype, "value": value})
+    if not contacts:
+        raise HTTPException(status_code=400, detail="Add at least one person or siren to notify")
+    for c in contacts:
+        if c["type"] == "webhook":
+            validate_webhook_url(c["value"])
+
+    rule = AlertRule(
+        org_id=row.org_id,
+        site_id=row.site_id,
+        name=(body.name or f"{camera.name}: {', '.join(event_types)}")[:200],
+        cameras=[camera.id],
+        event_types=event_types,
+        min_severity=severity,
+        notify_channels=sorted({c["type"] for c in contacts}),
+        notify_contacts=contacts,
+        cooldown_seconds=300,
+        enabled=True,
+    )
+    db.add(rule)
+    await db.flush()
+    row.proposal = {**(row.proposal or {}), "alert_rule_id": str(rule.id)}
+    await db.flush()
+    return AlertRuleResponse.model_validate(rule)

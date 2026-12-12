@@ -71,8 +71,10 @@ from app.services.onboarding_status_service import (
     _discovery_key,
     walk_test_key,
 )
+from app.services.agent_scope import visible_agent as _load_agent_for_user
 from app.services.pairing_service import PairingService
 from app.services.snapshot_urls import signed_latest_frame_url
+from app.services.camera_placement import bump_assignment_version
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
@@ -179,21 +181,6 @@ async def list_agents(
     return AgentListResponse(
         agents=[AgentSummary.model_validate(r) for r in rows]
     )
-
-
-async def _load_agent_for_user(
-    agent_id: uuid.UUID, user: User, db: AsyncSession
-) -> Agent:
-    stmt = select(Agent).where(Agent.id == agent_id)
-    if user.role != "super_admin":
-        stmt = stmt.where(Agent.org_id == user.org_id)
-    # Agents carry a site_id, so an appliance in a building the caller has no
-    # access to is out of scope the same way its cameras are.
-    stmt = scope_to_sites(stmt, Agent.site_id, user)
-    agent = (await db.execute(stmt)).scalar_one_or_none()
-    if agent is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="agent not found")
-    return agent
 
 
 @router.get("/{agent_id}", response_model=AgentDetailResponse)
@@ -580,6 +567,7 @@ async def register_camera(
     )
     db.add(camera)
     await db.flush()
+    await bump_assignment_version(db, agent.id)
 
     if payload.onvif_xaddr:
         await _enqueue_resolve_job(
@@ -634,6 +622,7 @@ async def post_resolve_result(
     if payload.rtsp_url:
         camera.rtsp_url = payload.rtsp_url
         camera.status = "offline"
+        await bump_assignment_version(db, agent.id)
     else:
         camera.status = "error"
     await db.flush()
@@ -664,6 +653,25 @@ async def get_setup_jobs(
     return SetupJobsResponse(jobs=jobs)
 
 
+async def _record_setup_usage(db: AsyncSession, camera_id: uuid.UUID, usage: dict | None) -> None:
+    """Replace the flat per-camera charge made at dispatch with the measured cost."""
+    if not isinstance(usage, dict):
+        return
+    try:
+        tin = max(0, int(usage.get("input_tokens") or 0))
+        tout = max(0, int(usage.get("output_tokens") or 0))
+        calls = max(1, int(usage.get("calls") or 1))
+    except (TypeError, ValueError):
+        return
+    camera = await db.get(Camera, camera_id)
+    if camera is None or not (tin or tout):
+        return
+    from app.services.ai_spend import record_measured
+
+    await record_measured(db, camera, "gemini-setup", str(usage.get("model") or "unknown"), tin, tout,
+                          settings.setup_run_cost_per_camera_usd, calls=calls)
+
+
 @router.post("/me/setup-jobs/{camera_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def post_setup_result(
     camera_id: uuid.UUID,
@@ -690,6 +698,8 @@ async def post_setup_result(
     row = (await db.execute(stmt)).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no pending proposal")
+
+    await _record_setup_usage(db, camera_id, payload.usage)
 
     if payload.error or not payload.proposal:
         row.status = "failed"

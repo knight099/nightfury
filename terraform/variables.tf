@@ -20,11 +20,6 @@ variable "backend_image" {
   type        = string
 }
 
-variable "worker_image" {
-  description = "Docker image URI for the worker (Artifact Registry)"
-  type        = string
-}
-
 variable "database_url" {
   description = "PostgreSQL connection URL (Neon or Cloud SQL)"
   type        = string
@@ -98,24 +93,6 @@ variable "super_admin_password" {
   description = "Bootstrap super admin password"
   type        = string
   sensitive   = true
-}
-
-variable "worker_zone" {
-  description = "GCP zone for the worker GCE instance"
-  type        = string
-  default     = "asia-south1-a"
-}
-
-variable "worker_machine_type" {
-  description = "GCE machine type for worker (2 vCPU minimum for FFmpeg)"
-  type        = string
-  default     = "e2-standard-2"
-}
-
-variable "worker_disk_size_gb" {
-  description = "Boot disk size in GB for worker instance"
-  type        = number
-  default     = 50
 }
 
 variable "backend_min_instances" {

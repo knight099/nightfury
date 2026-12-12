@@ -12,8 +12,11 @@ from app.core.dependencies import get_current_user, require_role
 from app.core.security import hash_password
 from app.core.sessions import session_manager
 from app.models.ai_usage import AIUsage
+from app.models.camera import Camera
+from app.models.edge_ai_usage import EdgeAIUsage
 from app.models.organization import Organization
 from app.models.user import User
+from app.services.vision_pricing import vision_cost
 from app.schemas.auth import UserResponse
 from app.schemas.organization import OrgResponse, UpdateOrgRequest
 from app.schemas.whatsapp_alerts import (
@@ -272,6 +275,59 @@ async def org_ai_usage(
         },
         "by_user": per_user,
         "recent": recent,
+        "edge": await _edge_usage(db, user.org_id, since),
+    }
+
+
+async def _edge_usage(db: AsyncSession, org_id, since) -> dict:
+    """Vision usage measured on edge boxes (provider-reported tokens), per camera.
+
+    Priced from the tokens at read time with the current price table, so a
+    corrected price re-prices history; models without a price are listed in
+    ``unpriced_models`` and left out of ``cost_usd`` rather than counted as $0.
+    """
+    rows = (
+        await db.execute(
+            select(
+                EdgeAIUsage.camera_id,
+                Camera.name,
+                EdgeAIUsage.provider,
+                EdgeAIUsage.model,
+                func.coalesce(func.sum(EdgeAIUsage.calls), 0).label("calls"),
+                func.coalesce(func.sum(EdgeAIUsage.input_tokens), 0).label("input_tokens"),
+                func.coalesce(func.sum(EdgeAIUsage.output_tokens), 0).label("output_tokens"),
+            )
+            .join(Camera, Camera.id == EdgeAIUsage.camera_id)
+            .where(EdgeAIUsage.org_id == org_id, EdgeAIUsage.bucket_at >= since)
+            .group_by(EdgeAIUsage.camera_id, Camera.name, EdgeAIUsage.provider, EdgeAIUsage.model)
+        )
+    ).all()
+    unpriced: set[str] = set()
+    cams: dict[tuple, dict] = {}
+    for r in rows:
+        key = (r.camera_id, r.provider)
+        c = cams.setdefault(key, {
+            "camera_id": str(r.camera_id), "camera_name": r.name, "provider": r.provider,
+            "calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0,
+        })
+        c["calls"] += int(r.calls)
+        c["input_tokens"] += int(r.input_tokens)
+        c["output_tokens"] += int(r.output_tokens)
+        cost = vision_cost(r.model, int(r.input_tokens), int(r.output_tokens))
+        if cost is None:
+            unpriced.add(r.model)
+        else:
+            c["cost_usd"] += cost
+    by_camera = sorted(cams.values(), key=lambda c: c["cost_usd"], reverse=True)
+    for c in by_camera:
+        c["cost_usd"] = round(c["cost_usd"], 6)
+    return {
+        "calls": sum(r["calls"] for r in by_camera),
+        "input_tokens": sum(r["input_tokens"] for r in by_camera),
+        "output_tokens": sum(r["output_tokens"] for r in by_camera),
+        "cost_usd": round(sum(r["cost_usd"] for r in by_camera), 6),
+        "unpriced_models": sorted(unpriced),
+        "by_camera": by_camera,
     }
 
 
@@ -405,3 +461,54 @@ async def set_retention(
     await db.flush()
 
     return {"retention_days": retention_days_for(org)}
+
+
+class ReidRequest(BaseModel):
+    enabled: bool
+
+
+@router.get("/org/reid")
+async def get_reid(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from app.services import reid
+
+    org = await _get_org_or_404(db, user)
+    return {"enabled": reid.reid_enabled(org), "caveat": reid.CAVEAT}
+
+
+@router.put("/org/reid")
+async def set_reid(
+    body: ReidRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Turn cross-camera re-identification on or off for the org.
+
+    On: every edge box of the org starts describing people in event frames
+    (its next assignments poll). Off: boxes stop, and every stored appearance
+    vector of the org is deleted at once rather than left to age out.
+    """
+    from sqlalchemy import delete, update
+
+    from app.models.agent import Agent
+    from app.models.person_sighting import PersonSighting
+    from app.services import reid
+
+    require_role(user, "owner")
+    org = await _get_org_or_404(db, user)
+    updated = dict(org.settings or {})
+    if body.enabled:
+        updated[reid.SETTINGS_KEY] = True
+    else:
+        updated.pop(reid.SETTINGS_KEY, None)
+        await db.execute(delete(PersonSighting).where(PersonSighting.org_id == org.id))
+    org.settings = updated
+    # Boxes learn the change from their assignments, which are cached by ETag.
+    await db.execute(
+        update(Agent).where(Agent.org_id == org.id)
+        .values(assignment_version=Agent.assignment_version + 1)
+    )
+    await db.flush()
+    return {"enabled": reid.reid_enabled(org), "caveat": reid.CAVEAT}

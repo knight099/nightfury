@@ -1,67 +1,78 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { Skeleton } from "@/components/ui/Skeleton";
-import { Btn, EmptyState } from "@/components/v2/ui";
+import { useAuthStore } from "@/lib/store";
+import { HomeCameraTile, unassigned } from "@/components/v2/HomeCameraTile";
 
-export default function CamerasPageV2() {
-  const { data: cameras, isLoading, isError, error } = useQuery({
+export default function Cameras() {
+  const { user } = useAuthStore();
+  const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState("");
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["cameras"],
     queryFn: () => api.getCameras(),
+    refetchInterval: 30000,
   });
-
-  if (isLoading) {
-    return (
-      <div className="max-w-[1040px] mx-auto px-12 py-12">
-        <Skeleton className="h-8 w-48 mb-6" />
-        <div className="grid grid-cols-2 gap-5">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-40 w-full" />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
+  const visible = (data ?? []).filter(
+    (c) =>
+      c.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+      (filter === "All" ||
+        (unassigned(c) ? "Unassigned" : c.status === "online" ? "Online" : "Offline or error") ===
+          filter),
+  );
   return (
-    <div className="max-w-[1040px] mx-auto px-12 pt-12 pb-20">
-      <div className="flex items-baseline justify-between gap-4 mb-1.5">
-        <div className="text-[28px] font-bold tracking-tight">Cameras</div>
-        <Link href="/app/cameras/connect">
-          <Btn variant="primary" className="shrink-0">+ Connect a camera</Btn>
-        </Link>
-      </div>
-      <div className="text-[15px] text-[oklch(65%_0.01_265)] mb-7">
-        Every camera below is on watch. Click one to see what it&apos;s up to.
-      </div>
-
-      {isError ? (
-        <div className="text-sm text-[oklch(70.4%_0.191_22.216)]">
-          {error instanceof Error ? error.message : "Something went wrong loading cameras."}
+    <div className="nw-page">
+      <header className="nw-head">
+        <div>
+          <div className="nw-kicker">Devices</div>
+          <h1>Cameras</h1>
         </div>
-      ) : cameras && cameras.length > 0 ? (
-        <div className="grid grid-cols-2 gap-5">
-          {cameras.map((cam) => (
-            <Link
-              key={cam.id}
-              href={`/app/cameras/${cam.id}`}
-              className="block bg-[oklch(14%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-2xl overflow-hidden hover:bg-[oklch(16%_0.015_265)] transition-colors"
-            >
-              <div className="h-[180px] bg-[oklch(11%_0.015_265)]" />
-              <div className="px-4 py-3.5">
-                <div className="text-sm font-semibold mb-0.5">{cam.name}</div>
-                <div className="text-[11px] text-[oklch(58%_0.01_265)] font-mono">{cam.status}</div>
-              </div>
-            </Link>
+        {user && ["admin", "owner", "super_admin"].includes(user.role) && (
+          <Link className="nw-btn primary" href="/app/cameras/connect">
+            <Plus size={16} />
+            Connect camera
+          </Link>
+        )}
+      </header>
+      <div className="flex gap-3 flex-wrap justify-between mb-6">
+        <div className="nw-chips">
+          {["All", "Online", "Unassigned", "Offline or error"].map((f) => (
+            <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+              {f}
+            </button>
           ))}
         </div>
-      ) : (
-        <EmptyState
-          title="No cameras yet"
-          hint="Connect an NVR, a Nightwatch device, or a direct RTSP stream to start watching."
+        <input
+          className="nw-input"
+          type="search"
+          aria-label="Search cameras"
+          placeholder="Search cameras…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
         />
+      </div>
+      {isLoading ? (
+        "Loading cameras…"
+      ) : isError ? (
+        <button className="nw-btn" onClick={() => refetch()}>
+          Retry loading cameras
+        </button>
+      ) : !data?.length ? (
+        <Link className="nw-btn" href="/app/guide">
+          No cameras yet · Open setup guide →
+        </Link>
+      ) : !visible.length ? (
+        "No matching cameras."
+      ) : (
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
+          {visible.map((c) => (
+            <HomeCameraTile key={c.id} camera={c} />
+          ))}
+        </div>
       )}
     </div>
   );

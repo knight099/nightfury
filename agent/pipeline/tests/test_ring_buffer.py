@@ -37,12 +37,3 @@ def test_get_window():
     frames = buf.get_window(seconds_before=0.5)
     assert len(frames) > 0
     assert len(frames) <= 30
-
-
-def test_get_recent():
-    buf = RingBuffer(max_seconds=10, fps=10)
-    for _ in range(10):
-        buf.add(_frame())
-
-    recent = buf.get_recent(seconds=1.0)
-    assert len(recent) == 10  # all frames are within last second

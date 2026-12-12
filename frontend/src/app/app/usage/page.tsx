@@ -66,6 +66,22 @@ interface OrgUsageResponse {
   };
   by_user: OrgUsageByUser[];
   recent: OrgUsageRecent[];
+  edge?: {
+    calls: number;
+    input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+    unpriced_models?: string[];
+    by_camera: {
+      camera_id: string;
+      camera_name: string;
+      provider: string;
+      calls: number;
+      input_tokens: number;
+      output_tokens: number;
+      cost_usd: number;
+    }[];
+  };
 }
 
 const BLUE = "oklch(70% 0.14 250)";
@@ -112,8 +128,8 @@ export default function UsagePageV2() {
   return (
     <Page wide>
       <PageHeader
-        title="AI usage"
-        subtitle="Token consumption, latency, and estimated cost."
+        title="Usage"
+        subtitle="Alert speed, false alarms, edge box load, and AI cost."
         action={
           <div className="flex gap-2 shrink-0">
             {tab === "org" && (
@@ -150,6 +166,8 @@ export default function UsagePageV2() {
           </div>
         }
       />
+
+      <OpsMetricsView />
 
       {isOwner && (
         <div className="flex gap-2 border-b border-[oklch(22%_0.015_265)] mb-5">
@@ -274,6 +292,109 @@ export default function UsagePageV2() {
   );
 }
 
+function fmtSeconds(v: number | null): string {
+  if (v == null) return "—";
+  return v < 60 ? `${v.toFixed(1)}s` : `${(v / 60).toFixed(1)}m`;
+}
+
+function OpsMetricsView() {
+  const [days, setDays] = useState(7);
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["ops-metrics", days],
+    queryFn: () => api.getOpsMetrics(days),
+  });
+
+  if (isLoading) return <Skeleton className="h-40 rounded-[14px] mb-5" />;
+  if (isError || !data)
+    return <p className="mb-5 text-[12.5px] text-[oklch(70.4%_0.191_22.216)]">Operations numbers unavailable.</p>;
+
+  const lat = data.event_to_alert;
+  return (
+    <div className="space-y-4 mb-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-[13px] font-semibold">Operations</h2>
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} className={`${inputClass} !w-auto`}>
+          <option value={1}>Last 24h</option>
+          <option value={7}>Last 7 days</option>
+          <option value={30}>Last 30 days</option>
+          <option value={90}>Last 90 days</option>
+        </select>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <Stat label="Event → alert (median)" value={fmtSeconds(lat.p50_seconds)} />
+        <Stat label="Event → alert (p95)" value={fmtSeconds(lat.p95_seconds)} color={V2.amber} />
+        <Stat label="Alerts measured" value={lat.samples.toLocaleString()} color={V2.muted} />
+      </div>
+
+      <Card padded={false} className="overflow-hidden">
+        <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+          <h2 className="text-[13px] font-semibold">False alarms by rule</h2>
+          <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">Share of reviewed events marked false</span>
+        </div>
+        {data.rules.length === 0 ? (
+          <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">No alert rules.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[12.5px]">
+              <TableHead cols={["Rule", "Matched", "Reviewed", "False", "Rate"]} rightFrom={1} />
+              <tbody>
+                {data.rules.map((r) => (
+                  <tr key={r.rule_id} className="border-t border-[oklch(22%_0.015_265)]">
+                    <td className="p-3">
+                      {r.name}
+                      {r.mode === "shadow" && <span className="ml-2 text-[11px] text-[oklch(55%_0.01_265)]">shadow</span>}
+                    </td>
+                    <td className="p-3 text-right tabular-nums">{r.events_matched}</td>
+                    <td className="p-3 text-right tabular-nums">{r.events_reviewed}</td>
+                    <td className="p-3 text-right tabular-nums">{r.false_alarms}</td>
+                    <td className="p-3 text-right tabular-nums">
+                      {r.false_alarm_rate == null ? "—" : `${Math.round(r.false_alarm_rate * 100)}%`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Card padded={false} className="overflow-hidden">
+        <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+          <h2 className="text-[13px] font-semibold">Edge box load</h2>
+          <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">From the latest heartbeat</span>
+        </div>
+        {data.boxes.length === 0 ? (
+          <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">No edge boxes.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[12.5px]">
+              <TableHead cols={["Box", "Cameras", "CPU", "CPU / camera", "RAM", "RAM / camera"]} rightFrom={1} />
+              <tbody>
+                {data.boxes.map((b) => (
+                  <tr key={b.agent_id} className="border-t border-[oklch(22%_0.015_265)]">
+                    <td className="p-3 font-mono text-[11.5px]">{b.machine_id}</td>
+                    <td className="p-3 text-right tabular-nums">{b.cameras}</td>
+                    <td className="p-3 text-right tabular-nums">{b.cpu_percent == null ? "—" : `${b.cpu_percent}%`}</td>
+                    <td className="p-3 text-right tabular-nums">
+                      {b.cpu_percent_per_camera == null ? "—" : `${b.cpu_percent_per_camera}%`}
+                    </td>
+                    <td className="p-3 text-right tabular-nums">
+                      {b.memory_used_mb == null ? "—" : `${b.memory_used_mb} / ${b.memory_total_mb} MB`}
+                    </td>
+                    <td className="p-3 text-right tabular-nums">
+                      {b.memory_mb_per_camera == null ? "—" : `${b.memory_mb_per_camera} MB`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 function TableHead({ cols, rightFrom }: { cols: string[]; rightFrom: number }) {
   return (
     <thead className="bg-[oklch(9%_0.015_265)] text-[oklch(55%_0.01_265)] uppercase text-[10px]">
@@ -332,6 +453,51 @@ function OrgUsageView({
         <Stat label="Avg latency" value={`${agg.avg_latency_ms}ms`} color={V2.muted} />
         <Stat label="Total cost" value={`$${agg.cost_usd.toFixed(4)}`} color={V2.green} />
       </div>
+
+      {data.edge && (
+        <Card padded={false} className="overflow-hidden">
+          <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+            <h2 className="text-[13px] font-semibold">Camera AI on edge boxes</h2>
+            <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">
+              {data.edge.calls.toLocaleString()} calls · {(data.edge.input_tokens + data.edge.output_tokens).toLocaleString()} tokens · ${data.edge.cost_usd.toFixed(4)}
+            </span>
+          </div>
+          {!!data.edge.unpriced_models?.length && (
+            <div role="status" className="px-3.5 py-2 text-[12px] text-[oklch(85%_0.16_84)] border-b border-[oklch(22%_0.015_265)]">
+              No price set for {data.edge.unpriced_models.join(", ")}: its tokens are counted but left out of the cost.
+              Add it to VISION_PRICE_PER_MTOK.
+            </div>
+          )}
+          {data.edge.by_camera.length === 0 ? (
+            <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">
+              No vision-model calls in this period. YOLO handled everything on the box.
+            </div>
+          ) : (
+            <table className="w-full text-[12.5px]">
+              <thead className="text-[oklch(55%_0.01_265)] text-left">
+                <tr>
+                  <th className="px-3.5 py-2 font-medium">Camera</th>
+                  <th className="px-3.5 py-2 font-medium">Model</th>
+                  <th className="px-3.5 py-2 font-medium text-right">Calls</th>
+                  <th className="px-3.5 py-2 font-medium text-right">Tokens</th>
+                  <th className="px-3.5 py-2 font-medium text-right">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.edge.by_camera.map((c) => (
+                  <tr key={`${c.camera_id}-${c.provider}`} className="border-t border-[oklch(22%_0.015_265)]">
+                    <td className="px-3.5 py-2">{c.camera_name}</td>
+                    <td className="px-3.5 py-2 text-[oklch(62%_0.01_265)]">{c.provider}</td>
+                    <td className="px-3.5 py-2 text-right">{c.calls.toLocaleString()}</td>
+                    <td className="px-3.5 py-2 text-right">{(c.input_tokens + c.output_tokens).toLocaleString()}</td>
+                    <td className="px-3.5 py-2 text-right">${c.cost_usd.toFixed(4)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
 
       <Card padded={false} className="overflow-hidden">
         <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">

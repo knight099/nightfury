@@ -7,6 +7,7 @@ import { Plus, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuthStore } from "@/lib/store";
 import type { AlertRule } from "@/types";
+import { QueryError } from "@/components/shared/query-error";
 
 export default function AlertsPage() {
   const queryClient = useQueryClient();
@@ -16,7 +17,7 @@ export default function AlertsPage() {
   const isSuperAdmin = user?.role === "super_admin";
   const canManage = isSuperAdmin || user?.role === "owner" || user?.role === "admin";
 
-  const { data: rules, isLoading } = useQuery({
+  const { data: rules, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["alert-rules", showDeleted],
     queryFn: () => api.getAlertRules({ include_deleted: showDeleted }),
   });
@@ -67,10 +68,11 @@ export default function AlertsPage() {
       {showAdd && canManage && <AddRuleForm onClose={() => setShowAdd(false)} />}
 
       <div className="space-y-3">
+        {isError && <QueryError error={error} onRetry={refetch} what="alert rules" />}
         {isLoading && Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-24 rounded-lg" />
         ))}
-        {!isLoading && (!rules || rules.length === 0) && (
+        {!isLoading && !isError && (!rules || rules.length === 0) && (
           <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-10 text-center space-y-3">
             <div className="text-base font-medium text-[#F5F5F5]">Get notified when it matters</div>
             <div className="text-sm text-[#A3A3A3] max-w-sm mx-auto">
@@ -168,7 +170,7 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     rule: {
       name: "Person at night",
       event_types: ["person"],
-      min_severity: "medium",
+      min_severity: "low",
       cooldown_seconds: 300,
       time_window: { start: "22:00", end: "06:00", days: [] },
     },
@@ -181,7 +183,7 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     rule: {
       name: "Vehicle arrives",
       event_types: ["vehicle"],
-      min_severity: "medium",
+      min_severity: "low",
       cooldown_seconds: 300,
       time_window: null,
     },
@@ -194,7 +196,7 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     rule: {
       name: "Intrusion alert",
       event_types: ["intrusion"],
-      min_severity: "high",
+      min_severity: "low",
       cooldown_seconds: 60,
       time_window: null,
     },

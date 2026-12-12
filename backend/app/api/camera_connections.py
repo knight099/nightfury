@@ -24,6 +24,7 @@ from app.schemas.journey import (
     JourneyStepResponse,
     UpdateConnectionRequest,
 )
+from app.config import settings
 from app.services.journeys import build_journey, connections_for_site, normalise_pair
 
 router = APIRouter(prefix="/api", tags=["journeys"])
@@ -173,7 +174,7 @@ async def delete_connection(
 @router.get("/events/{event_id}/journey", response_model=JourneyResponse)
 async def event_journey(
     event_id: uuid.UUID,
-    window_minutes: int = Query(10, ge=1, le=60),
+    window_minutes: int | None = Query(None, ge=1, le=60),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -193,7 +194,12 @@ async def event_journey(
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
 
-    journey = await build_journey(db, event, window=timedelta(minutes=window_minutes))
+    journey = await build_journey(
+        db,
+        event,
+        window=timedelta(minutes=window_minutes or settings.journey_window_minutes),
+        max_chain=settings.journey_max_chain,
+    )
     return JourneyResponse(
         seed_event_id=journey.seed_event_id,
         has_journey=journey.has_journey,

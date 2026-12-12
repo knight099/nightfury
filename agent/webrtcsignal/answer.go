@@ -48,7 +48,7 @@ var (
 // ServeHTTP used to run inline; ServeHTTP is now a thin HTTP wrapper around
 // this function so it can also be called directly (e.g. from an outbound
 // WebSocket signaling path with no HTTP round trip involved).
-func (s *ViewerServer) HandleOffer(cameraID, viewToken string, offer webrtc.SessionDescription) (webrtc.SessionDescription, error) {
+func (s *ViewerServer) HandleOffer(cameraID, viewToken, quality string, offer webrtc.SessionDescription) (webrtc.SessionDescription, error) {
 	// FAIL CLOSED. An unset secret means view tokens cannot be verified at
 	// all, so every offer must be rejected — the previous
 	// `s.secret != "" && !verify` form silently accepted ANY token when
@@ -62,21 +62,32 @@ func (s *ViewerServer) HandleOffer(cameraID, viewToken string, offer webrtc.Sess
 		return webrtc.SessionDescription{}, ErrInvalidToken
 	}
 
-	pub, ok := s.registry.Get(cameraID)
-	if !ok {
+	if !s.source.Known(cameraID) {
 		return webrtc.SessionDescription{}, ErrCameraNotFound
 	}
 
-	// Reserve a slot before building anything expensive. Acquired after auth
-	// so an unauthenticated caller cannot exhaust the cap.
+	// Reserve a slot before building anything expensive (including opening
+	// an RTSP pull). Acquired after auth so an unauthenticated caller cannot
+	// exhaust the cap.
 	if !s.acquireSession() {
 		return webrtc.SessionDescription{}, ErrTooManySessions
 	}
+
+	pub, releaseStream, err := s.source.Acquire(cameraID, quality)
+	if err != nil {
+		s.releaseSession()
+		return webrtc.SessionDescription{}, ErrCameraNotFound
+	}
+	releaseAll := func() {
+		releaseStream()
+		s.releaseSession()
+	}
+
 	released := false
 	releaseOnce := func() {
 		if !released {
 			released = true
-			s.releaseSession()
+			releaseAll()
 		}
 	}
 	// Any failure between here and handing the slot to viewerPump must give
@@ -142,7 +153,7 @@ func (s *ViewerServer) HandleOffer(cameraID, viewToken string, offer webrtc.Sess
 	// Ownership of the slot transfers to the pump; mark it handed off so the
 	// deferred cleanup above does not release it while the stream is live.
 	released = true
-	go viewerPump(pc, videoTrack, pub, s.releaseSession)
+	go viewerPump(pc, videoTrack, pub, releaseAll)
 
 	return *pc.LocalDescription(), nil
 }

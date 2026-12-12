@@ -61,7 +61,7 @@ async def dispatch(name: str, args: dict[str, Any], ctx: ToolContext) -> dict:
         return {"error": f"unknown tool: {name}"}
     try:
         return await fn(ctx, **args)
-    except TypeError as exc:
-        return {"error": f"bad arguments for {name}: {exc}"}
-    except Exception as exc:  # noqa: BLE001 - surfaced to the model as data
-        return {"error": f"{name} failed: {exc}"}
+    except (TypeError, ValueError):
+        return {"error": "Invalid tool arguments"}
+    except Exception:  # Never forward internal exception text to a provider.
+        return {"error": "Tool unavailable"}

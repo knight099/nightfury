@@ -11,6 +11,7 @@ import { useEventsSocket } from "@/lib/useEventsSocket";
 import { CameraTile } from "@/components/cameras/CameraTile";
 import { ZonesEditor } from "@/components/cameras/ZonesEditor";
 import type { Camera, Event, PaginatedResponse, Site } from "@/types";
+import { QueryError } from "@/components/shared/query-error";
 
 export default function CamerasPage() {
   const queryClient = useQueryClient();
@@ -22,7 +23,7 @@ export default function CamerasPage() {
   const isSuperAdmin = user?.role === "super_admin";
   const canManage = isSuperAdmin || user?.role === "owner" || user?.role === "admin";
 
-  const { data: cameras, isLoading } = useQuery({
+  const { data: cameras, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["cameras", showDeleted],
     queryFn: () => api.getCameras({ include_deleted: showDeleted }),
   });
@@ -111,7 +112,9 @@ export default function CamerasPage() {
 
       {showAdd && <AddCameraForm sites={sites || []} onClose={() => setShowAdd(false)} />}
 
-      {isLoading ? (
+      {isError ? (
+        <QueryError error={error} onRetry={refetch} what="cameras" />
+      ) : isLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="w-full" style={{ aspectRatio: "16 / 9" }}>
@@ -242,7 +245,7 @@ function AddCameraForm({ sites, onClose }: { sites: Site[]; onClose: () => void 
     },
   });
 
-  const eventOptions = ["person", "vehicle", "intrusion", "loitering", "crowd_spike", "fire_smoke", "ppe_violation", "object_left"];
+  const eventOptions = ["person", "vehicle", "intrusion", "loitering", "crowd_spike", "occupancy_count", "person_down", "fire_smoke", "ppe_violation", "object_left"];
 
   if (result) {
     return (

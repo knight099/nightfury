@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, Copy, Link2, Loader2, Router, Tv2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { Page, Card, Btn, Field, ErrorBox, BackLink, inputClass } from "@/components/v2/ui";
@@ -12,7 +12,7 @@ import type { AgentSummary, PairCodeResponse, Site } from "@/types";
 
 type Step = "choice" | "direct" | "pair" | "wait" | "wizard" | "claim" | "done";
 
-const RELAY_URL = process.env.NEXT_PUBLIC_RELAY_URL ?? "https://relay.nightwatch.ai";
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || "https://nightfury-backend.vercel.app";
 
 /**
  * Connect a camera (V2).
@@ -25,6 +25,7 @@ const RELAY_URL = process.env.NEXT_PUBLIC_RELAY_URL ?? "https://relay.nightwatch
  */
 export default function ConnectCameraPageV2() {
   const router = useRouter();
+  const cache = useQueryClient();
   const [step, setStep] = useState<Step>("choice");
   const [pairCode, setPairCode] = useState<PairCodeResponse | null>(null);
   const [pairStartedAt, setPairStartedAt] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export default function ConnectCameraPageV2() {
       <BackLink href="/app/cameras" label="Back to cameras" />
       <div className="text-[28px] font-bold tracking-tight mb-6">Connect a camera</div>
 
+      {step !== "choice" && step !== "done" && <button className="nw-btn mb-5" onClick={()=>setStep("choice")}>← Change connection method</button>}
       {step === "choice" && (
         <ChoiceStep
           onDirectPath={() => setStep("direct")}
@@ -47,6 +49,7 @@ export default function ConnectCameraPageV2() {
       {step === "direct" && (
         <DirectRtspStep
           onDone={(cameraId) => {
+            cache.invalidateQueries({queryKey:["cameras"]});
             setCreatedCameraId(cameraId);
             setStep("done");
           }}
@@ -56,9 +59,11 @@ export default function ConnectCameraPageV2() {
       {step === "pair" && (
         <PairStep
           pairCode={pairCode}
-          setPairCode={setPairCode}
-          onContinue={() => {
+          setPairCode={(value) => {
+            setPairCode(value);
             setPairStartedAt(new Date().toISOString());
+          }}
+          onContinue={() => {
             setStep("wait");
           }}
         />
@@ -68,6 +73,7 @@ export default function ConnectCameraPageV2() {
         <WaitStep
           pairStartedAt={pairStartedAt}
           onFound={(id) => {
+            cache.invalidateQueries({queryKey:["agents"]});
             setAgentId(id);
             setStep("wizard");
           }}
@@ -80,6 +86,7 @@ export default function ConnectCameraPageV2() {
       {step === "claim" && (
         <ClaimStep
           onDone={(id) => {
+            cache.invalidateQueries({queryKey:["agents"]});
             setAgentId(id);
             setStep("wizard");
           }}
@@ -150,7 +157,7 @@ function ChoiceStep({
       onClick: onDirectPath,
       icon: Link2,
       title: "Direct RTSP",
-      body: "Your NVR has a public RTSP URL we can pull from. Best when you already have port-forwarding or a static IP.",
+      body: "Already paired an edge box? Add a camera using the local RTSP address it can reach.",
       cta: "Add directly",
       recommended: false,
     },
@@ -158,7 +165,7 @@ function ChoiceStep({
       onClick: onDevicePath,
       icon: Tv2,
       title: "Nightwatch Device",
-      body: "Your device shows a code like NW-4829 on screen. Enter it here to link it instantly — no configuration needed.",
+      body: "Your device shows a code like NW-482901 on screen. Enter it here to link it instantly — no configuration needed.",
       cta: "Enter code",
       recommended: true,
     },
@@ -175,7 +182,7 @@ function ChoiceStep({
   return (
     <div>
       <p className="text-[13px] text-[oklch(72%_0.01_265)] mb-4">
-        Pick how your camera reaches Nightwatch.
+        Choose a connection method. Already paired? <Link href="/app/agents" className="nw-text">Resume device setup →</Link>
       </p>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {options.map((o) => {
@@ -235,13 +242,10 @@ function SiteSelect({
 function DirectRtspStep({ onDone }: { onDone: (cameraId: string) => void }) {
   const { sites, isLoading, hasSites } = useSiteGuard();
   const [name, setName] = useState("");
-  const [siteId, setSiteId] = useState("");
+  const [selectedSiteId, setSiteId] = useState("");
+  const siteId = selectedSiteId || sites[0]?.id || "";
   const [rtspUrl, setRtspUrl] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!siteId && sites.length > 0) setSiteId(sites[0].id);
-  }, [sites, siteId]);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -267,7 +271,7 @@ function DirectRtspStep({ onDone }: { onDone: (cameraId: string) => void }) {
         <ProgressIndicator current={1} />
       </div>
       <p className="text-[13px] text-[oklch(72%_0.01_265)]">
-        Use this when your NVR or camera is reachable from the cloud by a public RTSP URL.
+        Use an RTSP address reachable from the edge box at this site. No public address is needed.
       </p>
 
       <div className="space-y-3">
@@ -304,7 +308,7 @@ function DirectRtspStep({ onDone }: { onDone: (cameraId: string) => void }) {
           >
             {mutation.isPending ? "Adding…" : "Add camera"}
           </Btn>
-          <Btn onClick={() => window.history.back()}>Back</Btn>
+
         </div>
       </div>
     </Card>
@@ -364,13 +368,18 @@ function PairStep({
     const code = pairCode?.code ?? "<the code>";
     return `docker run -d --name nightwatch-agent \\
   --network host \\
-  -e PAIR_CODE=${code} \\
-  -e RELAY_URL=${RELAY_URL} \\
+  -e AGENT_PAIR_CODE=${code} \\
+  -e BACKEND_URL=${BACKEND_URL} \\
   nightwatchhq/agent:latest`;
   }, [pairCode]);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(dockerCommand);
+    try {
+      await navigator.clipboard.writeText(dockerCommand);
+    } catch {
+      setErrorMsg("Copy unavailable. Select the command and copy it manually.");
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -444,21 +453,18 @@ function WaitStep({
     refetchInterval: 5000,
   });
 
-  useEffect(() => {
-    if (!data || !pairStartedAt) return;
+  const matches = useMemo(() => {
+    if (!data || !pairStartedAt) return [];
     const startMs = new Date(pairStartedAt).getTime();
     // Only agents that checked in AFTER pairing started count — otherwise an
     // unrelated box that was already online would be adopted as "the one you
     // just paired".
-    const matches = data.agents.filter((a: AgentSummary) => {
+    return data.agents.filter((a: AgentSummary) => {
       if (a.status !== "online") return false;
-      const seenAt = a.last_seen_at ?? a.created_at;
+      const seenAt = a.created_at;
       return new Date(seenAt).getTime() >= startMs;
     });
-    if (matches.length === 0) return;
-    matches.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    onFound(matches[0].id);
-  }, [data, pairStartedAt, onFound]);
+  }, [data, pairStartedAt]);
 
   return (
     <Card className="space-y-4">
@@ -466,12 +472,13 @@ function WaitStep({
         <h2 className="text-[15px] font-semibold">Waiting for agent to come online</h2>
         <ProgressIndicator current={2} />
       </div>
-      <div className="flex items-center gap-3 py-3">
+      {matches.length ? matches.map(a=><button key={a.id} onClick={()=>onFound(a.id)} className="nw-btn">Continue with {a.machine_id} →</button>) : <div className="flex items-center gap-3 py-3">
         <Loader2 size={18} className="animate-spin text-[oklch(85%_0.16_84)]" />
         <div className="text-[13px] text-[oklch(72%_0.01_265)]">
           Listening for your agent… make sure the agent container is running.
         </div>
-      </div>
+      </div>}
+      <Link className="nw-text" href="/app/agents">Check paired devices →</Link>
       <Btn onClick={onLater}>I&apos;ll do this later</Btn>
     </Card>
   );
@@ -482,7 +489,7 @@ function ClaimStep({ onDone }: { onDone: (agentId: string) => void }) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: () => api.claimDevice(code),
+    mutationFn: () => api.claimDevice(formatted),
     onSuccess: (data) => onDone(data.agent_id),
     onError: (e: Error) => setErrorMsg(e.message || "Could not link device."),
   });
@@ -490,22 +497,22 @@ function ClaimStep({ onDone }: { onDone: (agentId: string) => void }) {
   const formatted = code
     .toUpperCase()
     .replace(/[^0-9NW-]/g, "")
-    .slice(0, 7);
+    .slice(0, 9);
 
   return (
     <Card className="space-y-4">
       <h2 className="text-[15px] font-semibold">Enter device code</h2>
       <p className="text-[13px] text-[oklch(72%_0.01_265)]">
         Your device displays a code like{" "}
-        <span className="font-mono text-[oklch(97%_0.005_265)]">NW-4829</span> on its screen or
+        <span className="font-mono text-[oklch(97%_0.005_265)]">NW-482901</span> on its screen or
         logs. Enter it below to link it to your account.
       </p>
       <div className="space-y-3">
         <input
           value={formatted}
           onChange={(e) => setCode(e.target.value.replace(/[^0-9nwNW-]/g, ""))}
-          placeholder="NW-0000"
-          maxLength={7}
+          placeholder="NW-000000"
+          maxLength={9} aria-label="Device code"
           className="w-full px-4 py-3 bg-[oklch(9%_0.015_265)] border border-[oklch(24%_0.02_265)] rounded-[10px] font-mono text-2xl tracking-[0.4em] text-center text-[oklch(97%_0.005_265)] focus:outline-none focus:border-[oklch(85%_0.16_84)] uppercase"
         />
         {errorMsg && <ErrorBox message={errorMsg} />}
@@ -513,7 +520,7 @@ function ClaimStep({ onDone }: { onDone: (agentId: string) => void }) {
           <Btn
             variant="primary"
             onClick={() => mutation.mutate()}
-            disabled={code.replace(/nw-/i, "").length < 4 || mutation.isPending}
+            disabled={!/^(NW-)?(\d{4}|\d{6})$/.test(formatted) || mutation.isPending}
             className="inline-flex items-center gap-2"
           >
             {mutation.isPending && <Loader2 size={14} className="animate-spin" />}
@@ -548,7 +555,7 @@ function DoneStep({ cameraId }: { cameraId: string | null }) {
           <Check size={24} className="text-[oklch(85%_0.16_84)]" />
         </div>
         <div className="text-[13px] text-[oklch(97%_0.005_265)]">
-          Camera connected. Taking you there…
+          Camera added. Opening its details…
         </div>
       </div>
     </Card>

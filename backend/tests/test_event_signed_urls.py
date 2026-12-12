@@ -111,8 +111,9 @@ async def test_sign_gcs_url_passthrough_for_non_gs_uris():
 async def test_list_events_route_works_when_signing_fails(
     auth_client, db_session, test_org, monkeypatch
 ):
-    """End-to-end: GCS client raises but the route still returns 200 with the
-    raw gs:// URI thanks to the fail-soft behavior in sign_gcs_url."""
+    """End-to-end: GCS client raises but the route still returns 200. A raw
+    gs:// URI is useless to a browser, so the route returns an empty URL
+    rather than leaking the bucket path."""
 
     monkeypatch.setattr(gcs_service, "_client", None)
 
@@ -126,5 +127,5 @@ async def test_list_events_route_works_when_signing_fails(
     resp = await auth_client.get(f"/api/events/{event.id}")
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body["snapshot_url"] == "gs://bucket/snap.jpg"
-    assert body["clip_url"] == "gs://bucket/clip.mp4"
+    assert body["snapshot_url"] == ""
+    assert not body["clip_url"]

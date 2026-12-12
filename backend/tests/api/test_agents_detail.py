@@ -87,7 +87,7 @@ async def test_discover_returns_empty_list(auth_client, db_session, test_org):
 
     resp = await auth_client.post(f"/api/agents/{agent.id}/discover")
     assert resp.status_code == 200
-    assert resp.json() == {"cameras": []}
+    assert resp.json() == {"devices": []}
 
 
 @pytest.mark.asyncio

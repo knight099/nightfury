@@ -9,9 +9,8 @@ appearance embeddings, no biometrics, no visual matching of any kind — only
 "these two cameras are joined by a hallway, and something happened on one and
 then the other within a few minutes". That is a *probabilistic correlation*,
 never an identity claim, and every string this module produces is written to
-say so. A separate design (`2026-08-01-remind-reid-integration-design.md`)
-scoped true re-identification as a harder, GPU-dependent, more
-privacy-sensitive problem and deliberately left it undone.
+say so. Appearance-based matching across cameras is a separate, opt-in
+feature (`services/reid.py`); journeys stay independent of it.
 
 Computed on demand — no background job, no materialised table. Revisit only
 if this becomes a measured performance problem, not a suspected one.

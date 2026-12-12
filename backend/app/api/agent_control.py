@@ -19,12 +19,18 @@ import uuid
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.core import edge_protocol
+from app.core.bus import Bus, inbox
+from app.core.bus import bus as default_bus
 from app.core.database import async_session_factory
 from app.services.agent_auth import resolve_agent_by_token
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# How often an open control socket re-checks its device token.
+RECHECK_SECONDS = 60
 
 
 class SignalError(Exception):
@@ -54,34 +60,62 @@ class ControlRegistry:
     RTCSessionDescription objects.
     """
 
-    def __init__(self):
+    def __init__(self, bus: Bus | None = None):
         self._conns: dict[uuid.UUID, WebSocket] = {}
-        self._pending: dict[str, asyncio.Future] = {}
+        self._pending: dict[str, tuple[WebSocket, asyncio.Future]] = {}
+        # Requests this instance forwarded to the instance holding the box.
+        self._remote: dict[str, asyncio.Future] = {}
+        self.bus = bus or default_bus
+        if bus is not None:
+            # Only a registry bound explicitly to a bus answers its inbox
+            # (the module-level one, or a test's second "instance").
+            bus.on("inbox", self._on_inbox)
 
     def register(self, agent_id: uuid.UUID, ws: WebSocket) -> None:
         self._conns[agent_id] = ws
 
-    def unregister(self, agent_id: uuid.UUID) -> None:
-        self._conns.pop(agent_id, None)
+    def unregister(self, agent_id: uuid.UUID, ws: WebSocket) -> None:
+        if self.get(agent_id) is ws:
+            self._conns.pop(agent_id, None)
 
     def get(self, agent_id: uuid.UUID) -> WebSocket | None:
+        """This instance's socket for the box, if it holds one."""
         return self._conns.get(agent_id)
+
+    async def is_connected(self, agent_id: uuid.UUID) -> bool:
+        """True if the box's control socket is open on any backend instance."""
+        if self.get(agent_id) is not None:
+            return True
+        return (await self._remote_owner(agent_id)) is not None
+
+    async def _remote_owner(self, agent_id: uuid.UUID) -> str | None:
+        if not self.bus.running:
+            return None
+        owner = await self.bus.owner(agent_id)
+        # Our own id with no local socket is a stale claim, not a live box.
+        return owner if owner and owner != self.bus.instance_id else None
 
     async def request_signal(self, agent_id: uuid.UUID, msg: dict, timeout: float = 10.0) -> dict:
         """Push a signaling message to an agent and await its signal_answer.
 
-        Raises ConnectionError if the agent is not connected or the socket
-        send fails, SignalError if the agent replied with an explicit
-        ``error`` field (fast failure, no timeout wait), and
-        asyncio.TimeoutError if no reply arrives within ``timeout``.
+        Works whichever backend instance holds the box's socket. Raises
+        ConnectionError if the agent is not connected anywhere or the send
+        fails, SignalError if the agent replied with an explicit ``error``
+        field (fast failure, no timeout wait), and asyncio.TimeoutError if no
+        reply arrives within ``timeout``.
         """
+        if self.get(agent_id) is None:
+            return await self._forward(agent_id, "signal", msg, timeout)
+        return await self._local_signal(agent_id, msg, timeout)
+
+    async def _local_signal(self, agent_id: uuid.UUID, msg: dict, timeout: float) -> dict:
         ws = self.get(agent_id)
         if ws is None:
             raise ConnectionError("agent not connected")
         request_id = str(uuid.uuid4())
         msg["request_id"] = request_id
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
-        self._pending[request_id] = fut
+        self._pending[request_id] = (ws, fut)
         try:
             try:
                 await ws.send_json(msg)
@@ -115,8 +149,15 @@ class ControlRegistry:
         insists on an `answer` in the reply. Commands like scan_now have no
         synchronous result — discovery lands later via
         POST /api/agents/me/discovered — so waiting for one would guarantee
-        a timeout on every call.
+        a timeout on every call. When the socket is on another instance, that
+        instance confirms the send (not the box's result).
         """
+        if self.get(agent_id) is None:
+            await self._forward(agent_id, "command", msg, 5.0)
+            return
+        await self._local_command(agent_id, msg)
+
+    async def _local_command(self, agent_id: uuid.UUID, msg: dict) -> None:
         ws = self.get(agent_id)
         if ws is None:
             raise ConnectionError("agent not connected")
@@ -125,13 +166,72 @@ class ControlRegistry:
         except Exception as e:
             raise ConnectionError(f"agent socket send failed: {e}") from e
 
-    def resolve(self, request_id: str, payload: dict) -> None:
-        fut = self._pending.get(request_id)
-        if fut and not fut.done():
-            fut.set_result(payload)
+    def resolve(self, agent_id: uuid.UUID, ws: WebSocket, request_id: str, payload: dict) -> None:
+        pending = self._pending.get(request_id)
+        if pending is None or pending[0] is not ws or self.get(agent_id) is not ws:
+            return
+        future = pending[1]
+        if not future.done():
+            future.set_result(payload)
+
+    # -- cross-instance routing ------------------------------------------
+
+    async def _forward(self, agent_id: uuid.UUID, op: str, msg: dict, timeout: float) -> dict:
+        owner = await self._remote_owner(agent_id)
+        if owner is None:
+            raise ConnectionError("agent not connected")
+        rid = uuid.uuid4().hex
+        fut: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._remote[rid] = fut
+        try:
+            sent = await self.bus.publish(inbox(owner), {
+                "op": op, "rid": rid, "reply_to": self.bus.instance_id,
+                "agent_id": str(agent_id), "msg": msg, "timeout": timeout,
+            })
+            if not sent:
+                raise ConnectionError("bus publish failed")
+            # A little longer than the remote side's own wait, so its
+            # timeout reply arrives before ours fires.
+            reply = await asyncio.wait_for(fut, timeout=timeout + 2.0)
+        finally:
+            self._remote.pop(rid, None)
+        if reply.get("ok"):
+            return reply.get("payload") or {}
+        kind, err = reply.get("error_kind"), str(reply.get("error") or "")
+        if kind == "signal":
+            raise SignalError(err)
+        if kind == "timeout":
+            raise asyncio.TimeoutError(err)
+        raise ConnectionError(err or "agent not connected")
+
+    async def _on_inbox(self, body: dict) -> None:
+        if body.get("op") == "reply":
+            fut = self._remote.get(str(body.get("rid")))
+            if fut is not None and not fut.done():
+                fut.set_result(body)
+            return
+        op, reply_to = body.get("op"), body.get("reply_to")
+        if op not in ("signal", "command") or not isinstance(reply_to, str) or not isinstance(body.get("msg"), dict):
+            return
+        reply: dict = {"op": "reply", "rid": body.get("rid")}
+        try:
+            agent_id = uuid.UUID(str(body.get("agent_id")))
+            if op == "signal":
+                timeout = min(float(body.get("timeout") or 10.0), 30.0)
+                reply["payload"] = await self._local_signal(agent_id, body["msg"], timeout)
+            else:
+                await self._local_command(agent_id, body["msg"])
+            reply["ok"] = True
+        except SignalError as e:
+            reply.update(ok=False, error_kind="signal", error=str(e))
+        except asyncio.TimeoutError:
+            reply.update(ok=False, error_kind="timeout", error="agent did not answer")
+        except (ConnectionError, ValueError) as e:
+            reply.update(ok=False, error_kind="connection", error=str(e))
+        await self.bus.publish(inbox(reply_to), reply)
 
 
-registry = ControlRegistry()
+registry = ControlRegistry(default_bus)
 
 
 async def _authenticate_ws(token: str) -> uuid.UUID | None:
@@ -173,6 +273,10 @@ def _bearer_token(websocket: WebSocket) -> str:
 
 @router.websocket("/api/agents/me/control")
 async def agent_control_socket(websocket: WebSocket):
+    if edge_protocol.parse_protocol(websocket.headers.get(edge_protocol.HEADER)) is None:
+        # 4426 mirrors HTTP 426: the box (or backend) needs an upgrade.
+        await websocket.close(code=4426)
+        return
     token = _bearer_token(websocket)
     agent_id = await _authenticate_ws(token) if token else None
     if agent_id is None:
@@ -181,6 +285,24 @@ async def agent_control_socket(websocket: WebSocket):
 
     await websocket.accept()
     registry.register(agent_id, websocket)
+    # Tell the other backend instances this box's socket lives here.
+    await registry.bus.claim(agent_id)
+
+    async def recheck() -> None:
+        # A revoked or re-paired device token must also end this socket, not
+        # only the next HTTP call: it carries live-view signaling.
+        while True:
+            await asyncio.sleep(RECHECK_SECONDS)
+            await registry.bus.claim(agent_id)  # refresh before the claim expires
+            try:
+                still = await _authenticate_ws(token)
+            except Exception:  # noqa: BLE001 — DB blip: keep the socket, retry next round
+                continue
+            if still != agent_id:
+                await websocket.close(code=4401)
+                return
+
+    checker = asyncio.create_task(recheck())
     try:
         while True:
             raw = await websocket.receive_text()
@@ -194,9 +316,12 @@ async def agent_control_socket(websocket: WebSocket):
                 # Liveness ping only — real heartbeat reporting stays on
                 # POST /internal/heartbeat (Task 2).
                 continue
-            if data.get("type") == "signal_answer" and data.get("request_id"):
-                registry.resolve(data["request_id"], data)
-    except WebSocketDisconnect:
-        pass
+            if data.get("type") == "signal_answer" and isinstance(data.get("request_id"), str):
+                registry.resolve(agent_id, websocket, data["request_id"], data)
+    except (WebSocketDisconnect, RuntimeError):
+        pass  # RuntimeError: receive after the checker closed the socket
     finally:
-        registry.unregister(agent_id)
+        checker.cancel()
+        registry.unregister(agent_id, websocket)
+        if registry.get(agent_id) is None:
+            await registry.bus.release(agent_id)

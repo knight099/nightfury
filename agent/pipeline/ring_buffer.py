@@ -19,16 +19,10 @@ class RingBuffer:
     def add(self, frame: np.ndarray):
         self.buffer.append(TimestampedFrame(frame=frame, timestamp=time.time()))
 
-    def get_window(self, seconds_before: float = 5.0, seconds_after: float = 5.0) -> list[np.ndarray]:
-        """Get frames from N seconds before now."""
-        now = time.time()
-        start = now - seconds_before
+    def get_window(self, seconds_before: float = 5.0) -> list[np.ndarray]:
+        """Frames from the last N seconds (the buffer holds nothing after now)."""
+        start = time.time() - seconds_before
         return [tf.frame for tf in self.buffer if tf.timestamp >= start]
-
-    def get_recent(self, seconds: float = 1.0) -> list[np.ndarray]:
-        """Get frames from the last N seconds."""
-        cutoff = time.time() - seconds
-        return [tf.frame for tf in self.buffer if tf.timestamp >= cutoff]
 
     @property
     def duration_seconds(self) -> float:

@@ -8,8 +8,6 @@ import (
 )
 
 type Config struct {
-	RelayAddr      string
-	RelayInsecure  bool
 	StaticAgentKey string
 	DeviceToken    string
 	PairCode       string
@@ -48,8 +46,6 @@ type Config struct {
 func Load() Config {
 	loadDotenv(".env")
 	return Config{
-		RelayAddr:      envOr("AGENT_RELAY_ADDR", "relay.nightwatch.ai:9443"),
-		RelayInsecure:  os.Getenv("AGENT_RELAY_INSECURE") == "1",
 		StaticAgentKey: os.Getenv("AGENT_KEY"),
 		DeviceToken:    os.Getenv("AGENT_DEVICE_TOKEN"),
 		// PairCode is a short-lived, single-use code written by the downloaded

@@ -160,3 +160,52 @@ class CapacityTracker:
                 "sampling rates reduced across all cameras",
             )
         return "ok", None
+
+
+class SystemLoad:
+    """Whole-box CPU% (since the previous reading) and memory, from /proc.
+
+    Reported in each heartbeat so the backend can show CPU and RAM per
+    camera. Returns None off Linux rather than guessing.
+    """
+
+    def __init__(self):
+        self._last: tuple[int, int] | None = None
+
+    @staticmethod
+    def _cpu_times() -> tuple[int, int] | None:
+        try:
+            with open("/proc/stat") as fh:
+                fields = [int(x) for x in fh.readline().split()[1:]]
+        except (OSError, ValueError):
+            return None
+        idle = fields[3] + (fields[4] if len(fields) > 4 else 0)  # idle + iowait
+        return sum(fields), idle
+
+    @staticmethod
+    def _memory_mb() -> tuple[int, int] | None:
+        try:
+            info = {}
+            with open("/proc/meminfo") as fh:
+                for line in fh:
+                    key, value = line.split(":", 1)
+                    info[key] = int(value.split()[0])
+            total, available = info["MemTotal"], info["MemAvailable"]
+        except (OSError, ValueError, KeyError):
+            return None
+        return (total - available) // 1024, total // 1024
+
+    def read(self) -> dict | None:
+        times, memory = self._cpu_times(), self._memory_mb()
+        if times is None or memory is None:
+            return None
+        last, self._last = self._last, times
+        if last is None or times[0] <= last[0]:
+            return None  # first reading: no interval to measure yet
+        busy = (times[0] - last[0]) - (times[1] - last[1])
+        cpu = max(0.0, min(100.0, 100.0 * busy / (times[0] - last[0])))
+        return {
+            "cpu_percent": round(cpu, 1),
+            "memory_used_mb": memory[0],
+            "memory_total_mb": memory[1],
+        }

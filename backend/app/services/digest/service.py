@@ -162,8 +162,11 @@ class DigestService:
         await self.db.flush()
         await self.db.refresh(digest)
 
-        # WhatsApp delivery (if configured)
-        if org.whatsapp_number:
+        # WhatsApp delivery (if configured). Scheduled per-site digests are
+        # dashboard-only: the org-wide run already messages the org number,
+        # and one message per site on top of it would be noise.
+        per_site_scheduled = site_id is not None and str(kind).startswith("scheduled")
+        if org.whatsapp_number and not per_site_scheduled:
             url = f"{self.dashboard_base_url}/digests/{digest.id}"
             text = render_whatsapp_message(payload, dashboard_url=url)
             ok = await self.notification.send_text_whatsapp(org.whatsapp_number, text)
@@ -177,6 +180,7 @@ class DigestService:
                 "type": "digest.ready",
                 "digest_id": str(digest.id),
                 "kind": kind,
+                "site_id": str(site_id) if site_id else None,
                 "headline": payload.get("headline"),
                 "range_start": start.isoformat(),
                 "range_end": end.isoformat(),

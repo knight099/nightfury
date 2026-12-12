@@ -4,7 +4,6 @@ import logging
 import secrets
 import uuid
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +12,7 @@ from app.api.agent_control import SignalError, registry as control_registry
 from app.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, require_role, scope_to_sites
+from app.models.agent import Agent
 from app.models.camera import Camera
 from app.models.chat_message import ChatMessage
 from app.models.organization import Organization
@@ -26,12 +26,11 @@ from app.schemas.camera import (
     CompileSequenceResponse,
     CreateCameraRequest,
     LatestFrameResponse,
-    StreamUrlResponse,
     UpdateCameraRequest,
     WebRTCAnswerResponse,
     WebRTCOfferRequest,
 )
-from app.services.camera_placement import reconcile_site
+from app.services.camera_placement import bump_assignment_version, reconcile_site
 from app.services.digest.spend_tracker import SpendTracker
 from app.services.gcs import gcs_blob_updated_at
 from app.services.snapshot_urls import signed_latest_frame_url
@@ -177,17 +176,20 @@ async def get_camera(
 async def update_camera(
     camera_id: uuid.UUID,
     body: UpdateCameraRequest,
+    expected_agent_id: uuid.UUID | None = Query(None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
 
     q = _camera_query(user).where(Camera.id == camera_id)
-    result = await db.execute(q)
+    result = await db.execute(q.with_for_update())
     camera = result.scalar_one_or_none()
     if not camera:
         raise HTTPException(status_code=404, detail="Camera not found")
 
+    if expected_agent_id and camera.agent_id != expected_agent_id:
+        raise HTTPException(status_code=409, detail="Camera reassigned. Refresh the agent before saving.")
     updates = body.model_dump(exclude_unset=True)
     effective_zones = updates.get("detection_zones", camera.detection_zones)
     effective_sequence = updates.get("step_sequence", camera.step_sequence)
@@ -195,6 +197,9 @@ async def update_camera(
 
     for field, value in updates.items():
         setattr(camera, field, value)
+    if updates:
+        # Invalidate If-None-Match so the next assignment poll applies edits.
+        await bump_assignment_version(db, camera.agent_id)
     await db.flush()
     return CameraResponse.model_validate(camera)
 
@@ -239,6 +244,10 @@ async def restore_camera(
     if camera.deleted_at is None:
         raise HTTPException(status_code=400, detail="Camera is not deleted")
     await soft_delete_service.restore_camera(camera, db)
+    await reconcile_site(db, camera.org_id, camera.site_id)
+    await bump_assignment_version(db, camera.agent_id)
+    await db.flush()
+    await db.refresh(camera)
     return CameraResponse.model_validate(camera)
 
 
@@ -266,23 +275,6 @@ async def get_camera_latest_frame(
     return LatestFrameResponse(url=signed_url, updated_at=updated_at)
 
 
-@router.get("/{camera_id}/stream-url", response_model=StreamUrlResponse)
-async def get_camera_stream_url(
-    camera_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    q = _camera_query(user).where(Camera.id == camera_id)
-    result = await db.execute(q)
-    camera = result.scalar_one_or_none()
-    if not camera:
-        raise HTTPException(status_code=404, detail="Camera not found")
-
-    token, expires_at = sign_stream_token(str(camera_id))
-    url = f"{settings.worker_stream_url}/stream/{camera_id}?token={token}"
-    return StreamUrlResponse(url=url, expires_at=expires_at)
-
-
 @router.post("/{camera_id}/webrtc-offer", response_model=WebRTCAnswerResponse)
 async def camera_webrtc_offer(
     camera_id: uuid.UUID,
@@ -290,23 +282,12 @@ async def camera_webrtc_offer(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Route a browser WebRTC offer to whichever transport currently serves
-    this camera's live view.
+    """Hand a browser WebRTC offer to the camera's edge box and return its answer.
 
-    Edge-box path (tried first): if the camera's agent has an open control
-    WebSocket, push the offer down that socket and relay back the answer.
-    Worker-VM-fallback path (existing, unchanged): proxy the offer to the
-    relay viewer endpoint. Returns an SDP answer when the camera is active
-    on the relay. Returns 404 when the camera is not currently streaming via
-    the relay (fall back to MJPEG on the client).
-
-    The edge-box path is best-effort: ANY failure (agent not connected,
-    explicit error from the agent, socket loss, timeout) falls THROUGH to the
-    relay proxy rather than erroring out. That matters because every agent
-    now opens a control socket unconditionally, while the edge box's own
-    RTSP republisher is not wired up yet — so without the fall-through an
-    upgraded agent would silently shadow, and break, live view that works
-    fine over the relay today.
+    The offer goes down the agent's control WebSocket; the box's embedded
+    WebRTC stack answers and media then flows browser <-> box (STUN, TURN
+    fallback). The backend never sees media. 503 when the box is offline or
+    cannot open the camera; the browser then falls back to snapshot polling.
     """
     q = _camera_query(user).where(Camera.id == camera_id)
     result = await db.execute(q)
@@ -317,7 +298,7 @@ async def camera_webrtc_offer(
     view_token, _ = sign_stream_token(str(camera_id), ttl_seconds=300)
 
     agent_id = camera.agent_id
-    if agent_id and control_registry.get(agent_id) is not None:
+    if agent_id and await control_registry.is_connected(agent_id):
         try:
             signal_result = await control_registry.request_signal(
                 agent_id,
@@ -325,42 +306,17 @@ async def camera_webrtc_offer(
                     "type": "signal_offer",
                     "camera_id": str(camera_id),
                     "view_token": view_token,
-                    # Raw SDP string — same representation the relay path
-                    # below uses, and what the browser sends.
+                    "quality": body.quality,
+                    # Raw SDP string, as the browser sends it.
                     "offer": body.offer,
                 },
             )
         except (ConnectionError, SignalError, asyncio.TimeoutError) as exc:
-            logger.info(
-                "edge-box webrtc path failed for camera %s (%s); falling back to relay",
-                camera_id,
-                exc,
-            )
-        else:
-            return WebRTCAnswerResponse(answer=signal_result["answer"])
+            logger.info("edge-box webrtc failed for camera %s (%s)", camera_id, exc)
+            raise HTTPException(status_code=503, detail="Live view unavailable") from exc
+        return WebRTCAnswerResponse(answer=signal_result["answer"])
 
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                f"{settings.relay_webrtc_url}/view",
-                json={
-                    "camera_id": str(camera_id),
-                    "view_token": view_token,
-                    "offer": body.offer,
-                },
-            )
-    except httpx.RequestError:
-        raise HTTPException(status_code=503, detail="Relay unreachable")
-
-    if resp.status_code == 404:
-        raise HTTPException(status_code=404, detail="Camera not on relay")
-    if resp.status_code == 401:
-        raise HTTPException(status_code=500, detail="Relay token validation failed")
-    if resp.status_code != 200:
-        raise HTTPException(status_code=502, detail="Relay error")
-
-    data = resp.json()
-    return WebRTCAnswerResponse(answer=data["answer"])
+    raise HTTPException(status_code=503, detail="Camera's edge box is offline")
 
 
 async def _load_sequence_compiler_history(

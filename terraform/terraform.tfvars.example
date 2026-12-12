@@ -7,7 +7,6 @@ gcs_bucket = "nightwatch-events"
 
 # Docker images — built by CI and pushed to Artifact Registry
 backend_image = "asia-south1-docker.pkg.dev/nightwatch-498116/nightwatch/backend:latest"
-worker_image  = "asia-south1-docker.pkg.dev/nightwatch-498116/nightwatch/worker:latest"
 
 # Database + Cache (Neon + Upstash — already running)
 database_url = "postgresql+asyncpg://user:pass@host/db"
@@ -27,7 +26,3 @@ gupshup_api_key          = ""
 gupshup_app_name         = ""
 whatsapp_business_number = ""
 
-# Worker VM
-worker_zone         = "asia-south1-a"
-worker_machine_type = "e2-standard-2"
-worker_disk_size_gb = 50

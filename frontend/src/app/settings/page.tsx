@@ -7,6 +7,8 @@ import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/store";
 import { StatusDot } from "@/components/shared/status-dot";
 import type { Camera, User, WhatsAppAlertContact } from "@/types";
+import { QueryError } from "@/components/shared/query-error";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 type SettingsTab = "organization" | "sites" | "team" | "whatsapp-alerts";
 
@@ -35,7 +37,7 @@ export default function SettingsPage() {
     queryFn: () => api.getCameras(),
   });
 
-  const { data: org } = useQuery({
+  const { data: org, isLoading: orgLoading, isError: orgFailed, error: orgError, refetch: refetchOrg } = useQuery({
     queryKey: ["settings", "org"],
     queryFn: () => api.getMyOrg(),
     enabled: !!user?.org_id,
@@ -82,6 +84,8 @@ export default function SettingsPage() {
             ))}
           </div>
 
+          {orgFailed && <QueryError error={orgError} onRetry={refetchOrg} what="settings" />}
+          {orgLoading && <Skeleton className="h-64 w-full rounded-lg" />}
           {activeTab === "organization" && org && <OrgSection org={org} canEdit={isOwner} />}
 
           {activeTab === "sites" && org && sites && (

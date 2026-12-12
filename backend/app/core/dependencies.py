@@ -1,3 +1,4 @@
+import hmac
 import uuid
 
 from fastapi import Depends, Header, HTTPException, Request, status
@@ -5,7 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.edge_protocol import require_supported_protocol
 from app.core.database import get_db
+from app.core.rls import apply_tenant_scope
 from app.core.sessions import session_manager
 from app.models.agent import Agent
 from app.models.user import User
@@ -55,12 +58,14 @@ async def get_current_user(
             detail="User not found or disabled",
         )
 
+    await apply_tenant_scope(db, user)
     return user
 
 
 async def get_agent_from_token(
     authorization: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
+    _protocol: int = Depends(require_supported_protocol),
 ) -> Agent:
     """Resolve a paired Agent from a Bearer device token.
 
@@ -82,6 +87,7 @@ async def verify_worker_key(
     x_worker_key: str | None = Header(default=None, alias="X-Worker-Key"),
     authorization: str | None = Header(default=None, alias="Authorization"),
     db: AsyncSession = Depends(get_db),
+    _protocol: int = Depends(require_supported_protocol),
 ):
     """Verify worker API key or device-token Bearer for internal endpoints.
 
@@ -92,7 +98,9 @@ async def verify_worker_key(
     On success, attaches request.state.internal_principal with auth mode details.
     """
     # Path 1: Check X-Worker-Key (cloud Worker VM)
-    if x_worker_key and x_worker_key == settings.worker_api_key:
+    if x_worker_key and hmac.compare_digest(
+        x_worker_key.encode(), settings.worker_api_key.encode()
+    ):
         request.state.internal_principal = {"kind": "worker"}
         return
 
@@ -183,15 +191,3 @@ def scope_to_sites(query, site_column, user: User):
     if site_ids is None:
         return query
     return query.where(site_column.in_(site_ids))
-
-
-def user_may_access_site(user: User, site_id: uuid.UUID | None) -> bool:
-    """Whether a single site is within the caller's scope.
-
-    For the paths that hold one object rather than building a query — the
-    WebSocket fan-out, and any per-row check after a fetch.
-    """
-    site_ids = permitted_site_ids(user)
-    if site_ids is None:
-        return True
-    return site_id in site_ids

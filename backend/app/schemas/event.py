@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import Field, BaseModel, ConfigDict
 
 
 class CreateEventRequest(BaseModel):
@@ -17,6 +17,14 @@ class CreateEventRequest(BaseModel):
     ai_model: str = "gemini-2.0-flash"
     ai_response_raw: dict | None = None
     metadata_extra: dict = {}
+    # Idempotency key from the edge outbox; a repeat returns the first event.
+    client_event_id: str | None = Field(default=None, max_length=64)
+    # Payload format; absent = 0 (sent before versioning). See core/edge_protocol.
+    schema_version: int = 0
+    # Per-person appearance vectors for re-identification ({bbox, model,
+    # vector}); stored only when the org has it on. Loose on purpose: one bad
+    # entry is skipped, it must not 422 the event.
+    appearance: list | None = None
 
 
 class EventResponse(BaseModel):
@@ -33,6 +41,9 @@ class EventResponse(BaseModel):
     snapshot_url: str
     clip_url: str | None
     ai_model: str
+    # Gemini's check before a call/siren: confirmed, rejected, unverified
+    verification: str | None = None
+    verification_reason: str | None = None
 
     # Operational state — "did somebody deal with it?"
     status: str = "new"

@@ -267,6 +267,9 @@ function AgentCard({ agent, onUnpin }: { agent: FleetAgent; onUnpin: (cameraId: 
         />
       </div>
 
+      {backlogText(agent) && (
+        <p className="mt-2 text-[11.5px] text-[oklch(85%_0.16_84)]">{backlogText(agent)}</p>
+      )}
       {agent.load_reason && (
         <p className="mt-2 text-[11.5px] text-[oklch(85%_0.16_84)]">{agent.load_reason}</p>
       )}
@@ -297,6 +300,14 @@ function AgentCard({ agent, onUnpin }: { agent: FleetAgent; onUnpin: (cameraId: 
       )}
     </Card>
   );
+}
+
+function backlogText(agent: FleetAgent): string | null {
+  if (!agent.event_backlog) return null;
+  const age = agent.event_backlog_oldest_seconds;
+  const ago =
+    age == null ? "" : age < 120 ? ` (oldest ${age}s)` : age < 7200 ? ` (oldest ${Math.round(age / 60)}m)` : ` (oldest ${Math.round(age / 3600)}h)`;
+  return `${agent.event_backlog} event${agent.event_backlog === 1 ? "" : "s"} waiting to upload${ago}`;
 }
 
 function LoadBadge({ agent }: { agent: FleetAgent }) {

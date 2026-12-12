@@ -1,14 +1,19 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import settings
+from app.core.bus import bus, run_once
 from app.core.database import async_session_factory, engine
 from app.core.middleware import ImpersonationAuditMiddleware, RequestIDMiddleware, TimingMiddleware
 from app.core.rate_limit import RateLimitMiddleware
+from app.core.rls import inactive_policies
 from app.core.security import hash_password
 from app.models.organization import Organization
 from app.models.user import User
@@ -34,10 +39,15 @@ from app.api.edge_uploads import router as edge_uploads_router
 from app.api.edge_credentials import router as edge_credentials_router
 from app.api.webrtc import router as webrtc_router
 from app.api.agent_control import router as agent_control_router
+from app.api.quick import router as quick_router
 from app.ws.events import router as ws_router
+from app.api.health import router as health_router
+from app.api.metrics import router as metrics_router
+from app.api.analytics import router as analytics_router
 from app.services.alert_escalation import run_escalation_sweep
 from app.services.fleet_health import run_fleet_health_sweep
 from app.services.retention import run_retention_sweep
+from app.services import action_dispatcher
 from app.services.digest.scheduler import (
     APSCHEDULER_AVAILABLE,
     schedule_all,
@@ -108,13 +118,41 @@ async def seed_super_admin():
         logger.info(f"Super admin created: {settings.super_admin_username}")
 
 
+def _once(name: str, ttl_seconds: int, job):
+    """Every instance runs the scheduler; only one runs each tick's sweep."""
+    async def run():
+        if await run_once(name, ttl_seconds):
+            await job()
+    run.__name__ = f"once_{name}"
+    return run
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
+    # A failed check only stops startup when REQUIRE_TENANT_RLS is set; a DB
+    # blip during a cold start must not take the API down otherwise.
+    try:
+        async with async_session_factory() as session:
+            inactive = await inactive_policies(session)
+    except Exception:
+        if settings.require_tenant_rls:
+            raise
+        logger.exception("Tenant RLS check failed at startup")
+        inactive = []
+    if inactive:
+        message = f"Tenant RLS inactive on {len(inactive)} tables. Check migrations and use a non-BYPASSRLS runtime role."
+        if settings.require_tenant_rls:
+            raise RuntimeError(message)
+        logger.warning(message)
     try:
         await seed_super_admin()
     except Exception:
         logger.exception("seed_super_admin failed — continuing startup")
+
+    # Cross-instance pub/sub: dashboard broadcasts and edge-box control
+    # requests reach whichever instance holds the socket.
+    await bus.start()
 
     scheduler = None
     if APSCHEDULER_AVAILABLE:
@@ -128,7 +166,7 @@ async def lifespan(app: FastAPI):
                 # faster than the sweep runs, so sub-minute rungs would be a
                 # promise the scheduler cannot keep.
                 scheduler.add_job(
-                    run_escalation_sweep,
+                    _once("escalation_sweep", 50, run_escalation_sweep),
                     "interval",
                     minutes=1,
                     id="alert_escalation_sweep",
@@ -139,7 +177,7 @@ async def lifespan(app: FastAPI):
                 # is noticed promptly; the 5-minute staleness threshold inside
                 # the sweep — not this interval — is what prevents flapping.
                 scheduler.add_job(
-                    run_fleet_health_sweep,
+                    _once("fleet_health_sweep", 50, run_fleet_health_sweep),
                     "interval",
                     minutes=1,
                     id="fleet_health_sweep",
@@ -150,7 +188,7 @@ async def lifespan(app: FastAPI):
                 # rows, so it should not compete with the evening digest run
                 # or with normal daytime traffic.
                 scheduler.add_job(
-                    run_retention_sweep,
+                    _once("retention_sweep", 3600, run_retention_sweep),
                     "cron",
                     hour=3,
                     minute=30,
@@ -162,9 +200,20 @@ async def lifespan(app: FastAPI):
             logger.exception("Failed to initialise digest scheduler")
     else:
         logger.warning("APScheduler not installed; scheduled digests disabled")
+    action_stop = asyncio.Event()
+    action_task = None
+    if settings.action_worker_enabled:
+        action_task = asyncio.create_task(action_dispatcher.run_forever(action_stop))
     logger.info("Nightwatch API started")
     yield
+    action_stop.set()
+    if action_task is not None:
+        try:
+            await asyncio.wait_for(action_task, timeout=5)
+        except Exception:
+            action_task.cancel()
     # Shutdown
+    await bus.stop()
     if scheduler is not None:
         try:
             scheduler.shutdown(wait=False)
@@ -183,6 +232,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError):
+    # Pydantic errors may include a submitted password, token or full request body.
+    return JSONResponse(status_code=422, content={
+        "detail": [
+            {"loc": list(error["loc"]), "type": error["type"], "msg": "Invalid request value"}
+            for error in exc.errors()
+        ]
+    })
+
+
 # Middleware — order matters: last added = outermost (first to handle request/response).
 # CORSMiddleware must be outermost so CORS headers are present on ALL responses,
 # including errors thrown by inner middleware (rate limiter, etc.).
@@ -192,7 +253,7 @@ app.add_middleware(ImpersonationAuditMiddleware)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.browser_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -220,10 +281,8 @@ app.include_router(edge_uploads_router)
 app.include_router(edge_credentials_router)
 app.include_router(webrtc_router)
 app.include_router(agent_control_router)
+app.include_router(quick_router)
 app.include_router(ws_router)
-
-
-@app.get("/health")
-@app.get("/healthz")
-async def health():
-    return {"status": "ok", "service": settings.app_name}
+app.include_router(health_router)
+app.include_router(metrics_router)
+app.include_router(analytics_router)

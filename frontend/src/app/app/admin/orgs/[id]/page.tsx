@@ -118,14 +118,14 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
       <div className="flex gap-2 mb-2">
         <button
           onClick={handleDeleteOrg}
-          disabled={deleteOrg.isPending}
+          hidden={!org || !!org.deleted_at} disabled={deleteOrg.isPending}
           className="text-sm font-semibold px-4 py-2 rounded-lg text-[oklch(70.4%_0.191_22.216)] border border-[oklch(70.4%_0.191_22.216)] disabled:opacity-50"
         >
           Delete org
         </button>
         <button
-          onClick={() => restoreOrg.mutate()}
-          disabled={restoreOrg.isPending}
+          onClick={() => window.confirm(`Restore ${org?.name}?`) && restoreOrg.mutate()}
+          hidden={!org?.deleted_at} disabled={restoreOrg.isPending}
           className="text-sm font-semibold px-4 py-2 rounded-lg text-[oklch(72%_0.01_265)] border border-[oklch(22%_0.015_265)] disabled:opacity-50"
         >
           Restore org
@@ -153,8 +153,8 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
       ) : (orgUsers ?? []).length > 0 ? (
         <div className="flex flex-col gap-2">
           {orgUsers!.map((u) => (
-            <div key={u.id} className="bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg px-4 py-3">
-              <div className="flex items-center justify-between text-sm">
+            <div key={u.id} id={`member-${u.id}`} className="target:ring-2 target:ring-amber-300 bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg px-4 py-3">
+              <div className="flex flex-wrap gap-3 items-center justify-between text-sm">
                 <div>
                   {u.username} · {u.role}
                 </div>
@@ -166,21 +166,22 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
                     Sessions
                   </button>
                   <button
-                    onClick={() => forceLogout.mutate(u.id)}
+                    onClick={() => window.confirm(`Sign ${u.username} out of all sessions?`) && forceLogout.mutate(u.id)}
                     disabled={forceLogout.isPending && forceLogout.variables === u.id}
                     className="text-[12px] text-[oklch(70.4%_0.191_22.216)] disabled:opacity-50"
                   >
                     Force logout
                   </button>
                   <button
-                    onClick={() => impersonate.mutate(u.id)}
-                    disabled={impersonate.isPending}
+                    onClick={() => window.confirm(`Switch to ${u.username}’s workspace?`) && impersonate.mutate(u.id)}
+                    disabled={impersonate.isPending || !u.is_active || u.role === "super_admin"}
                     className="text-[12px] text-[oklch(85%_0.16_84)] disabled:opacity-50"
                   >
                     Login as
                   </button>
                 </div>
               </div>
+              {forceLogout.isSuccess && forceLogout.variables===u.id && <small role="status">Sessions closed</small>}
               {forceLogout.isError && forceLogout.variables === u.id && (
                 <div className="mt-2 text-[11px] text-[oklch(70.4%_0.191_22.216)]">
                   Force logout failed: {forceLogout.error instanceof Error ? forceLogout.error.message : "unknown error"}. Try again.
@@ -197,7 +198,10 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
                     ? "Loading sessions..."
                     : sessionsError
                       ? "Could not load sessions."
-                      : JSON.stringify(sessions)}
+                      : sessions?.sessions.length ? sessions.sessions.map((session,index)=>
+                      <div className="py-2 text-sm text-slate-300" key={index}>
+                        {String(session.ip || "Unknown address")} · Last active {session.last_active ? new Date(Number(session.last_active)*1000).toLocaleString() : "unknown"}
+                      </div>) : "No active sessions"}
                 </div>
               )}
             </div>

@@ -6,13 +6,12 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ActivityRow } from "@/components/v2/ActivityRow";
-import { ComingSoon } from "@/components/v2/ComingSoon";
+
 import { WebRTCPlayer } from "@/components/cameras/WebRTCPlayer";
 
 export default function CameraDetailPageV2({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [webrtcFailed, setWebrtcFailed] = useState(false);
-  const [streamFailed, setStreamFailed] = useState(false);
 
   const {
     data: cameras,
@@ -25,18 +24,11 @@ export default function CameraDetailPageV2({ params }: { params: Promise<{ id: s
   });
   const camera = cameras?.find((c) => c.id === id);
 
-  const { data: streamUrl } = useQuery({
-    queryKey: ["camera-stream-url", id],
-    queryFn: () => api.getCameraStreamUrl(id),
-    refetchInterval: 10 * 60 * 1000,
-    enabled: !!camera && webrtcFailed && !streamFailed,
-  });
-
   const { data: frame } = useQuery({
     queryKey: ["camera-latest-frame", id],
     queryFn: () => api.getCameraLatestFrame(id),
-    refetchInterval: 1000,
-    enabled: !!camera && webrtcFailed && streamFailed,
+    refetchInterval: 15000,
+    enabled: !!camera && webrtcFailed,
   });
 
   const {
@@ -54,7 +46,7 @@ export default function CameraDetailPageV2({ params }: { params: Promise<{ id: s
     return (
       <div className="max-w-[1040px] mx-auto px-12 py-12">
         <Skeleton className="h-8 w-64 mb-6" />
-        <Skeleton className="h-[400px] w-full" />
+        <Skeleton className="aspect-video w-full" />
       </div>
     );
   }
@@ -86,18 +78,14 @@ export default function CameraDetailPageV2({ params }: { params: Promise<{ id: s
         ← Cameras
       </Link>
       <div className="text-[28px] font-bold tracking-tight mb-6">{camera.name}</div>
+      {camera.analysed === false && (
+        <div className="mb-4 rounded-[12px] border border-[oklch(45%_0.12_70)] bg-[oklch(20%_0.04_70)] px-3.5 py-2.5 text-[13px] text-[oklch(82%_0.12_80)]">Not being analysed: no edge box at this site can reach this camera. Install a Nightwatch box on the same network to get alerts.</div>
+      )}
 
-      <div className="rounded-[18px] overflow-hidden mb-6 bg-[oklch(11%_0.015_265)] h-[400px] relative">
+      <div className="rounded-[18px] overflow-hidden mb-6 bg-[oklch(11%_0.015_265)] aspect-video relative">
+        {webrtcFailed && frame?.url && <span className="absolute top-3 left-3 rounded bg-black/80 p-2 text-xs">Snapshot · {new Date(frame.updated_at).toLocaleString()}</span>}
         {!webrtcFailed ? (
           <WebRTCPlayer cameraId={id} className="w-full h-full object-cover" onError={() => setWebrtcFailed(true)} />
-        ) : !streamFailed && streamUrl?.url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={streamUrl.url}
-            alt={camera.name}
-            className="w-full h-full object-cover"
-            onError={() => setStreamFailed(true)}
-          />
         ) : frame?.url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={frame.url} alt={camera.name} className="w-full h-full object-cover" />
@@ -108,8 +96,11 @@ export default function CameraDetailPageV2({ params }: { params: Promise<{ id: s
         )}
       </div>
 
-      <div className="text-base font-bold mb-3.5">Jobs</div>
-      <ComingSoon title="Camera jobs are coming soon" />
+      <div className="flex gap-2 flex-wrap mb-6">
+        <Link className="nw-btn" href="/app/agents">Edge box setup</Link>
+        <Link className="nw-btn" href="/app/alerts">Alert rules</Link>
+        {webrtcFailed && <button className="nw-btn" onClick={()=>setWebrtcFailed(false)}>Retry live view</button>}
+      </div>
 
       <div className="text-base font-bold mb-3.5 mt-2">Recent events</div>
       {eventsLoading ? (

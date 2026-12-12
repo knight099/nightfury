@@ -77,9 +77,17 @@ async def get_device_status(
         return StatusResponse(status="waiting")
 
     if prov.status == "claimed":
+        # Hand the plaintext token over exactly once, then forget it: this
+        # endpoint is unauthenticated, so a token that stayed readable here
+        # would be a standing credential for anyone who learns device_id.
+        # The backend keeps only the Argon2 hash on the Agent row.
+        token = prov.device_token
+        prov.device_token = None
+        prov.status = "delivered"
+        await db.flush()
         return StatusResponse(
             status="claimed",
-            device_token=prov.device_token,
+            device_token=token,
             relay_url=prov.relay_url,
             org_id=prov.org_id,
             agent_id=prov.agent_id,

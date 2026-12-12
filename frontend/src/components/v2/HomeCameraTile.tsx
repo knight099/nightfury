@@ -1,39 +1,56 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowUpRight, ScanLine } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Camera } from "@/types";
 
+export function unassigned(camera: Camera) {
+  return camera.analysed === false || camera.agent_id === null;
+}
+
 export function HomeCameraTile({ camera }: { camera: Camera }) {
-  const { data: frame } = useQuery({
+  const [broken, setBroken] = useState("");
+  const missing = unassigned(camera);
+  const online = camera.status === "online";
+  const { data: frame, isLoading } = useQuery({
     queryKey: ["camera-latest-frame", camera.id],
     queryFn: () => api.getCameraLatestFrame(camera.id),
-    refetchInterval: 10000,
-    refetchIntervalInBackground: false,
+    refetchInterval: online && !missing ? 30000 : false,
+    staleTime: 25000,
+    retry: false,
   });
-
-  const dotColor =
-    camera.status === "online" ? "oklch(79.2% 0.209 151.711)" : "oklch(70.4% 0.191 22.216)";
-
+  const preview = frame?.url && frame.url !== broken;
   return (
-    <Link
-      href={`/app/cameras/${camera.id}`}
-      className="block bg-[oklch(14%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-[14px] overflow-hidden"
-    >
-      <div className="h-[100px] relative bg-[oklch(11%_0.015_265)]">
-        {frame?.url && (
+    <Link href={`/app/cameras/${camera.id}`} className="nw-tile">
+      <div className="nw-preview">
+        {preview && frame ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={frame.url} alt={camera.name} className="w-full h-full object-cover" />
+          <img loading="lazy" alt="" src={frame.url} onError={() => setBroken(frame.url)} />
+        ) : (
+          <div className="grid justify-items-center gap-2 text-xs text-slate-400">
+            <ScanLine size={32} strokeWidth={1.25} />
+            {isLoading ? "Loading snapshot…" : "No snapshot"}
+          </div>
         )}
-        <div
-          className="absolute top-2.5 right-2.5 w-[9px] h-[9px] rounded-full"
-          style={{ background: dotColor, boxShadow: "0 0 0 3px oklch(9% 0.015 265 / 0.6)" }}
-        />
+        <span className="nw-state" data-tone={missing ? "amber" : online ? "green" : "red"}>
+          {missing ? "Unassigned" : camera.status}
+        </span>
       </div>
-      <div className="px-3.5 py-3">
-        <div className="text-[13px] font-semibold mb-0.5">{camera.name}</div>
-        <div className="text-[11px] text-[oklch(58%_0.01_265)] font-mono">{camera.status}</div>
+      <div className="flex items-center justify-between gap-2 p-4">
+        <div className="min-w-0">
+          <div className="truncate font-semibold text-sm">{camera.name}</div>
+          <small>
+            {missing
+              ? "Needs an edge box"
+              : preview && frame
+                ? "Snapshot · " + new Date(frame.updated_at).toLocaleString()
+                : "View camera details"}
+          </small>
+        </div>
+        <ArrowUpRight size={16} className="shrink-0" />
       </div>
     </Link>
   );

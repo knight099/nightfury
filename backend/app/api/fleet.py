@@ -16,6 +16,7 @@ from app.core.dependencies import get_current_user, require_role, scope_to_sites
 from app.models.agent import Agent
 from app.models.camera import Camera
 from app.models.footfall_count import FootfallCount
+from app.models.occupancy_count import OccupancyCount
 from app.models.site import Site
 from app.models.user import User
 from app.schemas.fleet import FleetAgent, FleetCamera, FleetResponse, PinCameraRequest
@@ -113,6 +114,8 @@ async def get_site_fleet(
                 assignment_version=agent.assignment_version,
                 load_state=agent.load_state,
                 load_reason=agent.load_reason,
+                event_backlog=agent.event_backlog or 0,
+                event_backlog_oldest_seconds=agent.event_backlog_oldest_seconds,
                 is_stale=is_stale,
                 spare_capacity=max(0, capacity - len(agent_cameras)),
                 cameras=[FleetCamera.model_validate(c) for c in agent_cameras],
@@ -231,6 +234,59 @@ async def site_footfall(
                 "line_name": r.line_name,
                 "in": int(r.in_ or 0),
                 "out": int(r.out_ or 0),
+            }
+            for r in rows
+        ],
+    }
+
+
+# ─── Occupancy ──────────────────────────────────────────────────────────────
+
+
+@router.get("/sites/{site_id}/occupancy")
+async def site_occupancy(
+    site_id: uuid.UUID,
+    hours: int = 24,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Hourly peak and mean people per camera zone for a site.
+
+    Like footfall, an estimate: people overlapping in a crowd merge into one
+    detection, so dense scenes read low. Hours with nobody seen are absent.
+    """
+    site = await _load_site(site_id, user, db)
+    since = datetime.now(timezone.utc) - timedelta(hours=max(1, min(hours, 24 * 31)))
+    rows = (
+        await db.execute(
+            select(
+                func.date_trunc("hour", OccupancyCount.bucket_at).label("hour"),
+                OccupancyCount.camera_id,
+                OccupancyCount.zone_name,
+                func.max(OccupancyCount.peak).label("peak"),
+                (func.sum(OccupancyCount.mean * OccupancyCount.samples)
+                 / func.nullif(func.sum(OccupancyCount.samples), 0)).label("mean"),
+            )
+            .where(OccupancyCount.site_id == site.id, OccupancyCount.bucket_at >= since)
+            .group_by("hour", OccupancyCount.camera_id, OccupancyCount.zone_name)
+            .order_by("hour")
+        )
+    ).all()
+    return {
+        "site_id": str(site.id),
+        "site_name": site.name,
+        "estimate": True,
+        "caveat": (
+            "Estimated from camera detections. People standing close together "
+            "count as fewer, so busy periods read low."
+        ),
+        "buckets": [
+            {
+                "hour": r.hour.isoformat(),
+                "camera_id": str(r.camera_id),
+                "zone_name": r.zone_name,
+                "peak": int(r.peak or 0),
+                "mean": round(float(r.mean or 0), 2),
             }
             for r in rows
         ],

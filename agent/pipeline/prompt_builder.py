@@ -1,7 +1,7 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from models import CameraConfig
+from models import EDGE_ONLY_EVENT_TYPES, CameraConfig
 
 
 SYSTEM_TEMPLATE = """You are a surveillance AI analyst. Analyze the camera frame for security events.
@@ -56,7 +56,9 @@ class PromptBuilder:
             site_name=camera_config.site_name,
             timestamp=now.strftime("%Y-%m-%d %H:%M:%S"),
             timezone=camera_config.timezone,
-            enabled_events=", ".join(camera_config.enabled_events),
+            enabled_events=", ".join(
+                e for e in camera_config.enabled_events if e not in EDGE_ONLY_EVENT_TYPES
+            ),
             zones_section=zones_section,
             sensitivity=camera_config.sensitivity,
         )

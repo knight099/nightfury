@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/nightwatch/agent/internal/protocol"
 )
 
 // reportDevice mirrors the backend's DiscoveredDevice schema.
@@ -37,6 +39,7 @@ func postJSON(ctx context.Context, client *http.Client, backendURL, deviceToken,
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+deviceToken)
+	req.Header.Set(protocol.Header, protocol.Version)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -151,6 +154,7 @@ func fetchResolveJobs(ctx context.Context, client *http.Client, backendURL, devi
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+deviceToken)
+	req.Header.Set(protocol.Header, protocol.Version)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -181,6 +185,7 @@ func postResolveResult(ctx context.Context, client *http.Client, backendURL, dev
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+deviceToken)
+	req.Header.Set(protocol.Header, protocol.Version)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -252,6 +257,7 @@ func fetchNvrCredentials(ctx context.Context, client *http.Client, backendURL, d
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+deviceToken)
+	req.Header.Set(protocol.Header, protocol.Version)
 
 	resp, err := client.Do(req)
 	if err != nil {

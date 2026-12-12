@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { ChatMessage } from "@/types";
@@ -17,6 +17,12 @@ export default function ChatPageV2() {
   const [input, setInput] = useState("");
   const [pendingUserMessage, setPendingUserMessage] = useState<string | null>(null);
   const queryClient = useQueryClient();
+
+  // /app/chat?q=... prefills the box (used by "Describe in plain English" on Alerts).
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q) setInput(q);
+  }, []);
 
   const { data: messages } = useQuery<ChatMessage[]>({
     queryKey: ["chat-messages", conversationId],

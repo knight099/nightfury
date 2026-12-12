@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 import subprocess
 import numpy as np
 
@@ -7,6 +8,32 @@ from config import config
 from models import CameraConfig
 
 logger = logging.getLogger(__name__)
+
+
+_SUBSTREAM_RULES = [
+    # Hikvision / HiLook / many OEMs: channel 101 = main, 102 = sub.
+    (re.compile(r"(/Streaming/[Cc]hannels/\d*?)01(?=$|[/?])"), r"\g<1>02"),
+    # Dahua / CP Plus / Amcrest / Lorex: subtype=0 main, subtype=1 sub.
+    (re.compile(r"([?&]subtype=)0(?=$|&)"), r"\g<1>1"),
+    # Uniview: /media/video1 main, /media/video2 sub.
+    (re.compile(r"(/media/video)1(?=$|[/?])"), r"\g<1>2"),
+]
+
+
+def substream_url(url: str | None) -> str | None:
+    """Best-guess low-resolution sub-stream URL for a main-stream RTSP URL.
+
+    NVRs publish a small second stream per channel; decoding it instead of a
+    4MP/8MP main stream is most of the CPU on an edge box. Returns None when
+    the URL pattern isn't recognised (the main stream is used).
+    """
+    if not url:
+        return None
+    for pattern, repl in _SUBSTREAM_RULES:
+        guess, n = pattern.subn(repl, url, count=1)
+        if n and guess != url:
+            return guess
+    return None
 
 
 class StreamIngest:
@@ -20,10 +47,22 @@ class StreamIngest:
         self.frame_size = config.frame_width * config.frame_height * 3
         self._running = False
         self._stop_event: asyncio.Event = asyncio.Event()
+        # Decode the NVR sub-stream when we can guess it; fall back to the
+        # main stream for good the first time the sub-stream yields nothing.
+        self._substream = (
+            substream_url(camera_config.rtsp_url)
+            if config.use_substream and camera_config.ingest_mode == "rtsp_pull"
+            else None
+        )
+        self._frames_since_start = 0
+
+    @property
+    def using_substream(self) -> bool:
+        return self._substream is not None
 
     def _get_source_url(self) -> str:
         if self.config.ingest_mode == "rtsp_pull":
-            return self.config.rtsp_url or ""
+            return self._substream or self.config.rtsp_url or ""
         else:
             return f"rtmp://localhost/live/{self.config.stream_key}"
 
@@ -62,6 +101,7 @@ class StreamIngest:
         )
         self._running = True
         self.reconnect_attempts = 0
+        self._frames_since_start = 0
 
     async def stop(self):
         self._running = False
@@ -84,6 +124,7 @@ class StreamIngest:
         raw = self.process.stdout.read(self.frame_size)
         if len(raw) != self.frame_size:
             return None
+        self._frames_since_start += 1
 
         return np.frombuffer(raw, dtype=np.uint8).reshape(
             (config.frame_height, config.frame_width, 3)
@@ -93,6 +134,19 @@ class StreamIngest:
         """Attempt to reconnect. Returns True if successful."""
         if not self._running:
             return False
+
+        if self._substream and self._frames_since_start == 0:
+            # The guessed sub-stream never produced a frame: wrong URL or
+            # disabled on this NVR. Switch to the main stream immediately.
+            logger.warning(f"[{self.config.name}] Sub-stream gave no video; using main stream")
+            self._substream = None
+            await self.stop()
+            try:
+                await self.start()
+                return True
+            except Exception as e:
+                logger.error(f"[{self.config.name}] Main-stream start failed: {e}")
+                return False
 
         self.reconnect_attempts += 1
         if self.reconnect_attempts > self.max_reconnects:
