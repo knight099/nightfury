@@ -19,6 +19,7 @@ import uuid
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.core import edge_protocol
 from app.core.database import async_session_factory
 from app.services.agent_auth import resolve_agent_by_token
 
@@ -177,6 +178,10 @@ def _bearer_token(websocket: WebSocket) -> str:
 
 @router.websocket("/api/agents/me/control")
 async def agent_control_socket(websocket: WebSocket):
+    if edge_protocol.parse_protocol(websocket.headers.get(edge_protocol.HEADER)) is None:
+        # 4426 mirrors HTTP 426: the box (or backend) needs an upgrade.
+        await websocket.close(code=4426)
+        return
     token = _bearer_token(websocket)
     agent_id = await _authenticate_ws(token) if token else None
     if agent_id is None:

@@ -6,6 +6,10 @@ from config import config
 
 logger = logging.getLogger(__name__)
 
+PROTOCOL_HEADER = "X-Nightwatch-Protocol"
+PROTOCOL_VERSION = "1"
+EVENT_SCHEMA_VERSION = 1
+
 
 class ApiClient:
     """HTTP client for communicating with the Nightwatch backend API."""
@@ -17,7 +21,13 @@ class ApiClient:
             if config.device_token
             else {"X-Worker-Key": config.worker_api_key}
         )
-        self.headers = {**auth_header, "Content-Type": "application/json"}
+        self.headers = {
+            **auth_header,
+            "Content-Type": "application/json",
+            # Edge wire-protocol version; keep in step with the Go agent
+            # (internal/protocol) and backend core/edge_protocol.py.
+            PROTOCOL_HEADER: PROTOCOL_VERSION,
+        }
         self.client = httpx.AsyncClient(
             base_url=self.base_url,
             headers=self.headers,
@@ -40,7 +50,8 @@ class ApiClient:
             return "retry"
         if resp.status_code in (200, 201):
             return "sent"
-        if 400 <= resp.status_code < 500 and resp.status_code not in (401, 403, 408, 429):
+        # 426: one side needs an upgrade; keep the event until it happens.
+        if 400 <= resp.status_code < 500 and resp.status_code not in (401, 403, 408, 426, 429):
             logger.warning(
                 f"Event post rejected ({resp.status_code}), dropping: {resp.text[:200]}"
             )

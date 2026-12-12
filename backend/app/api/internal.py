@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.database import get_db
+from app.core import edge_protocol
 from app.core.dependencies import verify_worker_key
 from app.models.agent import Agent
 from app.models.camera import Camera
@@ -69,6 +70,19 @@ async def ingest_event(
     background: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
+    if not edge_protocol.supported(
+        body.schema_version,
+        edge_protocol.OLDEST_EVENT_SCHEMA_VERSION,
+        edge_protocol.EVENT_SCHEMA_VERSION,
+    ):
+        # 426, not 422: the outbox keeps the event until one side upgrades.
+        raise HTTPException(
+            status_code=426,
+            detail=(
+                f"unsupported event schema_version; this backend accepts "
+                f"{edge_protocol.OLDEST_EVENT_SCHEMA_VERSION}-{edge_protocol.EVENT_SCHEMA_VERSION}"
+            ),
+        )
     principal = getattr(request.state, "internal_principal", None) or {}
     result = await db.execute(
         select(Camera).where(

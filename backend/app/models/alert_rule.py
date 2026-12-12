@@ -50,3 +50,7 @@ class AlertRule(Base, TimestampMixin, SoftDeleteMixin):
     # STILL unacknowledged after the rung's delay. Empty list = today's
     # behaviour (notify once, never chase), so existing rules are unchanged.
     escalation: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+
+    # Format of the conditions above (core/edge_protocol.RULE_SCHEMA_VERSION),
+    # so a later change to the rule shape can migrate old rows explicitly.
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")

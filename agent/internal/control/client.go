@@ -20,6 +20,7 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"github.com/nightwatch/agent/internal/discovery"
+	"github.com/nightwatch/agent/internal/protocol"
 	"github.com/nightwatch/agent/webrtcsignal"
 )
 
@@ -92,6 +93,7 @@ func (c *Client) runOnce(ctx context.Context) error {
 	// agent, and gorilla/websocket lets us set arbitrary handshake headers.
 	header := http.Header{}
 	header.Set("Authorization", "Bearer "+c.deviceToken)
+	header.Set(protocol.Header, protocol.Version)
 
 	conn, _, err := websocket.DefaultDialer.DialContext(ctx, u.String(), header)
 	if err != nil {

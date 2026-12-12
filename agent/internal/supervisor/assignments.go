@@ -7,6 +7,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/nightwatch/agent/internal/protocol"
 )
 
 // assignmentsResponse is the subset of GET /internal/assignments the live
@@ -27,6 +29,7 @@ func FetchAssignments(ctx context.Context, client *http.Client, backendURL, devi
 		return nil, etag, false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+deviceToken)
+	req.Header.Set(protocol.Header, protocol.Version)
 	if etag != "" {
 		req.Header.Set("If-None-Match", etag)
 	}

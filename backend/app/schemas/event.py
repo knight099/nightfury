@@ -19,6 +19,8 @@ class CreateEventRequest(BaseModel):
     metadata_extra: dict = {}
     # Idempotency key from the edge outbox; a repeat returns the first event.
     client_event_id: str | None = Field(default=None, max_length=64)
+    # Payload format; absent = 0 (sent before versioning). See core/edge_protocol.
+    schema_version: int = 0
 
 
 class EventResponse(BaseModel):

@@ -326,6 +326,7 @@ Vision/
 - Frontend calls backend at `NEXT_PUBLIC_API_URL` (default: `http://localhost:8080`)
 - The pipeline sidecar calls backend at `BACKEND_URL` and uses `/internal/events` (POST) and `/internal/heartbeat` (POST)
 - All client-facing routes under `/api/`
+- Edge versioning (`backend/app/core/edge_protocol.py`): every box call carries `X-Nightwatch-Protocol` (Go `internal/protocol`, pipeline `api_client.py`); the backend accepts its version and the one before (no header = 0) and answers 426 / WebSocket close 4426 otherwise. Event payloads carry `schema_version` on their own (they can sit in the outbox across an upgrade); the outbox keeps events on 426. Rules carry `alert_rules.schema_version`. Breaking change = raise the constant, keep handling the old shape, raise the floor last
 - All responses are JSON
 
 ### Data Flow

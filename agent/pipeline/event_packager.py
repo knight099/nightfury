@@ -9,7 +9,7 @@ import numpy as np
 
 from config import config
 from gcs_uploader import GCSUploader
-from api_client import ApiClient
+from api_client import EVENT_SCHEMA_VERSION, ApiClient
 from event_outbox import EventOutbox, OutboxSender, get_outbox
 from models import CameraConfig, DetectedEvent
 from ring_buffer import RingBuffer
@@ -52,6 +52,7 @@ class EventPackager:
         payload = {
             "camera_id": camera_config.camera_id,
             "client_event_id": event_id,
+            "schema_version": EVENT_SCHEMA_VERSION,
             "timestamp": timestamp.isoformat(),
             "event_type": event.event_type,
             "confidence": event.confidence,

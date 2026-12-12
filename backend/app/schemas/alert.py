@@ -59,6 +59,7 @@ class AlertRuleResponse(BaseModel):
     escalation: list[dict] = []
     enabled: bool
     mode: str = "live"
+    schema_version: int = 1
     # Shadow rules only: how many events it matched in the last 7 days.
     shadow_matches_7d: int | None = None
     created_at: datetime
