@@ -1,5 +1,7 @@
 # Nightwatch — Action Workflows: Agents That Act
 
+
+> **Reference only.** Build from `2026-12-12-simple-plan.md`.
 Date: 2026-12-12. Status: design proposal. Extends `2026-12-12-universal-multi-agent-architecture-design.md` (agents, nodes, escalation broker) and answers the action-layer gap in `2026-12-12-competitor-openvector-analysis.md`.
 
 ## 1. Goal

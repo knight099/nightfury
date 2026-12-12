@@ -1,5 +1,7 @@
 # Nightwatch — Universal Multi-Source, Multi-Agent Architecture
 
+
+> **Reference only.** Build from `2026-12-12-simple-plan.md`.
 Date: 2026-12-12. Status: design proposal. Supersedes the per-camera pipeline model for new work; builds on `2026-08-12-edge-detection-architecture-design.md`.
 
 ## 1. Goal
