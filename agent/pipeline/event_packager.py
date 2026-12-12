@@ -117,18 +117,27 @@ class EventPackager:
 
     async def _cut_clip(self, ring_buffer: RingBuffer) -> bytes | None:
         """Extract ~10s clip from ring buffer, encode as H.264 MP4."""
+        if hasattr(ring_buffer, "get_clip_input"):
+            # nwframe keeps clip frames as YUV 4:2:0 or JPEG; it says which.
+            args, data, count = ring_buffer.get_clip_input(seconds_before=5)
+            if count < 20:
+                return None
+            return await self._encode_clip(args, data)
         frames = ring_buffer.get_window(seconds_before=5)
         if len(frames) < 20:
             return None
+        return await self._encode_clip(
+            ["-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{config.frame_width}x{config.frame_height}", "-r", "10"],
+            b"".join(f.tobytes() for f in frames),
+        )
+
+    async def _encode_clip(self, input_args: list[str], data: bytes) -> bytes | None:
 
         try:
             with tempfile.NamedTemporaryFile(suffix=".mp4", delete=True) as tmp:
                 process = await asyncio.create_subprocess_exec(
                     config.ffmpeg_path,
-                    "-y", "-f", "rawvideo",
-                    "-pix_fmt", "bgr24",
-                    "-s", f"{config.frame_width}x{config.frame_height}",
-                    "-r", "10",
+                    "-y", *input_args,
                     "-i", "pipe:0",
                     "-c:v", "libx264",
                     "-crf", "28",
@@ -139,8 +148,7 @@ class EventPackager:
                     stdin=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                 )
-                frame_data = b"".join(f.tobytes() for f in frames)
-                _, stderr = await process.communicate(input=frame_data)
+                _, stderr = await process.communicate(input=data)
 
                 if process.returncode != 0:
                     logger.warning(f"FFmpeg clip encoding failed: {stderr.decode()[:200]}")

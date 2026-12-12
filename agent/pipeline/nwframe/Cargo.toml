@@ -1,0 +1,25 @@
+[package]
+name = "nwframe"
+version = "0.1.0"
+edition = "2021"
+description = "Per-frame loop of the Nightwatch edge pipeline: read, motion gate, sample, clip buffer"
+publish = false
+
+[lib]
+name = "nwframe"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The Python module; off for `cargo test` of the pure core.
+python = ["dep:pyo3", "dep:numpy"]
+default = []
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"], optional = true }
+numpy = { version = "0.30", optional = true }
+jpeg-encoder = { version = "0.7", features = ["simd"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

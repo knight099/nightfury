@@ -1,3 +1,13 @@
+# nwframe: the per-frame loop in Rust (see frame_source.py). Without it the
+# pipeline runs the Python loop.
+FROM python:3.11-slim AS nwframe
+RUN apt-get update && apt-get install -y curl build-essential && rm -rf /var/lib/apt/lists/* \
+    && curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+ENV PATH=/root/.cargo/bin:$PATH
+RUN pip install --no-cache-dir maturin
+COPY nwframe /src/nwframe
+RUN cd /src/nwframe && maturin build --release -o /wheels
+
 FROM python:3.11-slim
 
 RUN apt-get update && apt-get install -y \
@@ -9,6 +19,8 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+COPY --from=nwframe /wheels /wheels
+RUN pip install --no-cache-dir /wheels/*.whl && rm -rf /wheels
 
 COPY . .
 

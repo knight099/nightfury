@@ -9,12 +9,10 @@ import numpy as np
 from config import config
 from models import CameraConfig, scale_zones
 from stream_ingest import StreamIngest
-from ring_buffer import RingBuffer
-from motion_detector import MotionDetector
+from frame_source import make_source
 from footfall import FootfallCounter, lines_from_config
 from occupancy import OccupancyCounter
 from person_down import PersonDownMonitor
-from frame_sampler import FrameSampler
 from vision_router import VisionRouter
 from event_packager import EventPackager
 from gcs_uploader import GCSUploader
@@ -37,12 +35,10 @@ class CameraWorker:
     def __init__(self, camera_config: CameraConfig, gemini: VisionRouter):
         self.camera_config = camera_config
         self.stream = StreamIngest(camera_config)
-        self.ring_buffer = RingBuffer()
-        self.motion_detector = MotionDetector()
-        self.frame_sampler = FrameSampler(
-            idle_fps=camera_config.idle_fps,
-            active_fps=camera_config.active_fps,
-        )
+        # The per-frame part (read, clip buffer, motion, sampling): Rust
+        # nwframe when installed, else the Python loop. See frame_source.py.
+        self.source = make_source(self.stream, camera_config.idle_fps, camera_config.active_fps)
+        self.ring_buffer = self.source.ring_buffer
         self.gemini = gemini
         self.yolo = shared_yolo()
         # Footfall runs off the YOLO person detections the gate already
@@ -64,13 +60,11 @@ class CameraWorker:
         self._running = False
         self._task: asyncio.Task | None = None
         self._latest_frame_task: asyncio.Task | None = None
-        self._last_frame: np.ndarray | None = None
         self._last_uploaded_frame_id: int | None = None
         self._px_key: tuple | None = None
         self._px_config: CameraConfig = camera_config
 
         # Stats
-        self.frames_processed = 0
         self.events_detected = 0
         self.gemini_calls = 0
         self.gemini_skipped = 0
@@ -109,6 +103,7 @@ class CameraWorker:
             t.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        self.source.close()
         await self.stream.stop()
         await self.api.close()
         logger.info(f"[{self.camera_config.name}] Worker stopped")
@@ -117,28 +112,20 @@ class CameraWorker:
         """Main frame processing loop."""
         while self._running:
             try:
-                frame = await asyncio.to_thread(self.stream.read_frame)
+                # Every decoded frame is read, buffered, motion-checked and
+                # offered to the sampler inside the source; only kept frames
+                # come back here.
+                frame = await self.source.next_sample()
 
                 if frame is None:
+                    self.source.restart()
                     if not await self.stream.reconnect():
                         self._running = False
                         self.errors.append("stream_lost")
                         break
                     continue
 
-                self.frames_processed += 1
                 self.last_frame_time = time.time()
-                self._last_frame = frame
-
-                # Add to ring buffer (for clip extraction later)
-                self.ring_buffer.add(frame)
-
-                # Motion detection
-                has_motion, motion_ratio = self.motion_detector.detect(frame)
-
-                # Frame sampling decision
-                if not self.frame_sampler.should_sample(frame, has_motion):
-                    continue
 
                 # Everything past this point is the expensive part (pose, YOLO,
                 # Gemini escalation) — the part whose cost decides how many
@@ -260,11 +247,11 @@ class CameraWorker:
         while self._running:
             try:
                 await asyncio.sleep(config.latest_frame_interval_seconds)
-                frame = self._last_frame
-                if frame is None:
+                got = self._current_frame()
+                if got is None:
                     continue
-                # Skip if frame hasn't changed since last upload (same buffer object).
-                frame_id = id(frame)
+                frame_id, frame = got
+                # Skip if the frame hasn't changed since the last upload.
                 if frame_id == self._last_uploaded_frame_id:
                     continue
 
@@ -351,7 +338,8 @@ class CameraWorker:
             "pose_calls": self.pose_calls,
             "sequence_events": self.sequence_events,
             "buffer_duration": self.ring_buffer.duration_seconds,
-            "sampler_state": self.frame_sampler.state,
+            "sampler_state": self.source.sampler_state,
+            "frame_loop": self.source.kind,
             "errors": self.errors[-5:],
             # Drained here, so counts are reported exactly once and the
             # heartbeat interval defines the bucket. A dropped heartbeat loses
@@ -384,8 +372,24 @@ class CameraWorker:
         return analysis / elapsed
 
     @property
+    def frames_processed(self) -> int:
+        return self.source.frames_processed
+
+    def _current_frame(self) -> tuple[object, np.ndarray] | None:
+        """(identity, frame) of the newest frame; identity changes per frame."""
+        source = getattr(self, "source", None)
+        if source is None:  # built without __init__ (tests)
+            f = getattr(self, "_last_frame", None)
+            return None if f is None else (id(f), f)
+        return source.latest()
+
+    @property
     def last_frame(self) -> np.ndarray | None:
-        return self._last_frame
+        got = self._current_frame()
+        return None if got is None else got[1]
+
+    def set_load_factor(self, factor: float) -> None:
+        self.source.set_load_factor(factor)
 
     @property
     def is_alive(self) -> bool:

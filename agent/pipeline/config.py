@@ -47,6 +47,11 @@ class Config(BaseSettings):
     # derived from the main-stream URL (falls back to main automatically).
     use_substream: bool = True
     ring_buffer_seconds: int = 30
+    # Per-frame loop: "auto" (Rust nwframe when installed), "rust", "python".
+    # See frame_source.py.
+    frame_loop: str = "auto"
+    clip_format: str = "yuv420p"  # Rust loop's clip buffer: yuv420p or jpeg
+    clip_jpeg_quality: int = 85
 
     # Motion detection
     motion_threshold: float = 0.01

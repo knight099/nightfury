@@ -252,6 +252,13 @@ Design + gap analysis: `docs/superpowers/plans/2026-08-18-mall-scale-architectur
 - Verified end-to-end against a real running RTSP stream (local `mediamtx` + a looped synthetic clip, no NVR hardware available) — found and fixed a real, unrelated bug along the way: `WorkerSupervisor._load_camera_configs()` (the local `cameras.json` cold-start fallback) never passed `counting_lines`/`step_sequence` into `CameraConfig`, silently losing footfall/step-sequence config for any agent that fell back to its local file
 - Plan: `docs/superpowers/plans/2026-08-21-supervision-tracking-refactor.md`
 
+### Per-frame loop in Rust (`agent/pipeline/nwframe/`, optional, Python kept)
+- `nwframe` (PyO3 + maturin, abi3 ≥3.10) runs the per-frame part of each camera on its own thread: read FFmpeg's raw BGR24, motion (4×4 block grey + Gaussian, same thresholds; agrees with the OpenCV detector on 98.3–100% of frames over six CCTV clips), adaptive sampler + duplicate check, clip ring. Python only receives the sampled frames (1–5 fps); the GIL is released while waiting
+- `FRAME_LOOP` = `auto` (default: Rust when the module is installed) | `rust` | `python`. `frame_source.py` holds both loops behind one interface; the heartbeat reports `frame_loop`. Without the wheel everything runs as before
+- The clip ring keeps only the 6 s the clip needs, as YUV 4:2:0 (`CLIP_FORMAT=yuv420p`, default, ~1.5 ms a frame) or JPEG (`CLIP_FORMAT=jpeg`, ~1/10 the RAM, ~7 ms a frame). The Python loop still holds `RING_BUFFER_SECONDS` (30 s) of raw frames: ~800 MB a camera at 720p/10 fps
+- Stress (`tools/frame_loop_bench.py stress`, store-aisle CCTV replayed in real time per camera, 4-core x86): no YOLO, 16 cameras Python 1.58 cores / 12.8 GB / p99 loop lag 14.8 ms, Rust 1.04 cores / 1.5 GB / 5.2 ms; Python OOMs at 24 on 15 GB, Rust ran 32 cameras at 2.08 cores / 3.0 GB, every frame kept up. With YOLO, 8 cameras: Python 1.59 cores / 7.0 GB / 52.5 ms, Rust 1.28 cores / 1.4 GB / 5.4 ms
+- Built in the pipeline Dockerfile (Rust stage) and in CI (`cargo test`, pytest with and without the module)
+
 ### Agentic Camera Setup (COMPLETE)
 - Operator selects a batch of cameras (max 50); backend enqueues one setup job
   per camera onto that camera's own agent's Redis list

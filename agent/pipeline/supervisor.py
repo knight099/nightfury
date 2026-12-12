@@ -324,7 +324,7 @@ class WorkerSupervisor:
         over = len(self.workers) > self.capacity.capacity
         factor = DEGRADED_LOAD_FACTOR if over else 1.0
         for worker in self.workers.values():
-            worker.frame_sampler.load_factor = factor
+            worker.set_load_factor(factor)
 
     async def _stop_worker(self, camera_id: str):
         """Stop a specific camera worker."""

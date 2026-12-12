@@ -50,6 +50,13 @@
 - Auto-reconnect on stream drop: 5 attempts with exponential backoff (5s, 10s, 15s, 20s, 25s)
 - After max reconnects → mark camera "error" via heartbeat, stop trying
 
+### Frame loop: Rust or Python (`frame_source.py`)
+- `FRAME_LOOP` = `auto` (Rust when `nwframe` is installed) | `rust` | `python`. Both loops do the same thing: read every decoded frame, keep the clip window, gate on motion, sample; YOLO and everything after only see sampled frames
+- `nwframe/` (Rust, PyO3): one thread per camera, GIL released while waiting. Build: `pip install maturin && pip install ./nwframe` (or `maturin develop --release` inside `nwframe/`); tests: `cargo test --release`
+- Rust clip ring: last 6 s as YUV 4:2:0 (`CLIP_FORMAT=yuv420p`) or JPEG (`CLIP_FORMAT=jpeg`, `CLIP_JPEG_QUALITY`); `event_packager` asks the ring for its FFmpeg input (`get_clip_input`)
+- Python ring holds `RING_BUFFER_SECONDS` of raw frames: ~800 MB a camera at 720p/10 fps — the Rust loop uses ~90 MB
+- Measure: `python -m tools.frame_loop_bench agreement <videos>` (motion agreement) and `... stress <video> --cameras 1 8 16 [--yolo]`
+
 ### Motion Detection
 - Gate ALL Gemini calls behind motion detection — no motion = no API call = no cost
 - Use simple frame differencing (grayscale + blur + absdiff + threshold)
