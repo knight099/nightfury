@@ -31,6 +31,7 @@ type Client struct {
 	deviceToken string
 	viewer      *webrtcsignal.ViewerServer
 	scan        scanState
+	outputs     *outputs
 }
 
 // NewClient builds a control Client. backendURL is the plain http(s)
@@ -38,7 +39,7 @@ type Client struct {
 // ws(s):// internally. deviceToken authenticates the agent to the backend.
 // viewer answers WebRTC offers for cameras published on this agent.
 func NewClient(backendURL, deviceToken string, viewer *webrtcsignal.ViewerServer) *Client {
-	return &Client{backendURL: backendURL, deviceToken: deviceToken, viewer: viewer}
+	return &Client{backendURL: backendURL, deviceToken: deviceToken, viewer: viewer, outputs: loadOutputs()}
 }
 
 // Run connects to the control channel and processes messages until ctx is
@@ -122,6 +123,10 @@ func (c *Client) runOnce(ctx context.Context) error {
 			// burst of scan_now messages never overlaps into concurrent
 			// ONVIF probes.
 			go c.scan.handleScanNow(ctx, c.backendURL, c.deviceToken)
+		case "edge_output":
+			// Fire-and-forget: switch a configured local siren/relay on for
+			// a bounded time. Unknown names are logged and ignored.
+			go c.outputs.handle(ctx, msg)
 		case "resolve_channels":
 			// Fire-and-forget, same as scan_now: results land via
 			// POST /api/agents/me/discovered, not a reply on this socket.

@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     # header and use the socket peer.
     trusted_proxy_hops: int = 1
 
+    # In-process loop that delivers queued alert actions with retry.
+    action_worker_enabled: bool = True
+
+    # Twilio for SMS and voice-call actions. Empty = those channels disabled.
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_from_number: str = ""
+
     gcs_bucket: str = "nightwatch-events"
     gcs_project: str = "nightwatch-dev"
     gcs_signed_url_expiry: int = 3600

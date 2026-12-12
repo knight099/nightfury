@@ -3,6 +3,7 @@ import hmac
 import json
 import logging
 import time
+from xml.sax.saxutils import escape as xml_escape
 
 import httpx
 
@@ -33,12 +34,44 @@ class NotificationService:
                 return await self._send_email(recipient, event)
             elif channel == "webhook":
                 return await self._send_webhook(webhook_url or recipient, event, rule)
+            elif channel == "sms":
+                return await self._send_sms(recipient, event)
+            elif channel == "call":
+                return await self._send_call(recipient, event)
             else:
                 logger.warning(f"Unknown channel: {channel}")
                 return False
         except Exception as e:
             logger.error(f"Notification failed [{channel}→{recipient}]: {e}")
             return False
+
+    @staticmethod
+    def short_text(event: Event) -> str:
+        """One-line alert text for SMS and voice. Templated, never model-written."""
+        what = event.event_type.replace("_", " ")
+        text = f"Nightwatch {event.severity} alert: {what}. {event.description or ''}".strip()
+        return text[:300]
+
+    async def _twilio_post(self, resource: str, data: dict) -> bool:
+        if not (settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_from_number):
+            logger.warning("SMS/call not configured (no Twilio credentials)")
+            return False
+        resp = await self.http_client.post(
+            f"https://api.twilio.com/2010-04-01/Accounts/{settings.twilio_account_sid}/{resource}.json",
+            data={"From": settings.twilio_from_number, **data},
+            auth=(settings.twilio_account_sid, settings.twilio_auth_token),
+        )
+        return 200 <= resp.status_code < 300
+
+    async def _send_sms(self, phone: str, event: Event) -> bool:
+        return await self._twilio_post("Messages", {"To": phone, "Body": self.short_text(event)})
+
+    async def _send_call(self, phone: str, event: Event) -> bool:
+        spoken = xml_escape(self.short_text(event))
+        # Say it twice: the first words are often lost while the callee
+        # brings the phone to their ear.
+        twiml = f"<Response><Say>{spoken}</Say><Pause length=\"1\"/><Say>{spoken}</Say></Response>"
+        return await self._twilio_post("Calls", {"To": phone, "Twiml": twiml})
 
     async def _send_whatsapp(self, phone: str, event: Event) -> bool:
         if not settings.gupshup_api_key:

@@ -3,11 +3,12 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.core.database import get_db
 from app.core.dependencies import verify_worker_key
 from app.models.agent import Agent
@@ -18,6 +19,7 @@ from app.models.organization import Organization
 from app.schemas.assignment import Assignment, AssignmentsResponse
 from app.schemas.event import CreateEventRequest, EventResponse
 from app.schemas.heartbeat import HeartbeatRequest
+from app.services import action_dispatcher
 from app.services.alert_service import alert_service
 from app.services.agent_auth import resolve_agent_by_token
 from app.services.camera_placement import reconcile_site
@@ -44,7 +46,10 @@ def _principal_camera_filter(principal: dict) -> list:
 
 @router.post("/events", response_model=dict, status_code=201)
 async def ingest_event(
-    request: Request, body: CreateEventRequest, db: AsyncSession = Depends(get_db)
+    request: Request,
+    body: CreateEventRequest,
+    background: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
 ):
     principal = getattr(request.state, "internal_principal", None) or {}
     result = await db.execute(
@@ -78,6 +83,10 @@ async def ingest_event(
     await db.flush()
 
     alerts_triggered = await alert_service.evaluate_event(event, db)
+    if alerts_triggered and settings.action_worker_enabled:
+        # Deliver right after the response instead of waiting for the next
+        # poll; the background loop still covers retries and anything missed.
+        background.add_task(action_dispatcher.drain_now)
 
     try:
         payload = EventResponse.model_validate(event).model_dump(mode="json")

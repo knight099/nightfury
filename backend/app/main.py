@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -38,6 +39,7 @@ from app.ws.events import router as ws_router
 from app.services.alert_escalation import run_escalation_sweep
 from app.services.fleet_health import run_fleet_health_sweep
 from app.services.retention import run_retention_sweep
+from app.services import action_dispatcher
 from app.services.digest.scheduler import (
     APSCHEDULER_AVAILABLE,
     schedule_all,
@@ -162,8 +164,18 @@ async def lifespan(app: FastAPI):
             logger.exception("Failed to initialise digest scheduler")
     else:
         logger.warning("APScheduler not installed; scheduled digests disabled")
+    action_stop = asyncio.Event()
+    action_task = None
+    if settings.action_worker_enabled:
+        action_task = asyncio.create_task(action_dispatcher.run_forever(action_stop))
     logger.info("Nightwatch API started")
     yield
+    action_stop.set()
+    if action_task is not None:
+        try:
+            await asyncio.wait_for(action_task, timeout=5)
+        except Exception:
+            action_task.cancel()
     # Shutdown
     if scheduler is not None:
         try:

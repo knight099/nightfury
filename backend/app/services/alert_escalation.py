@@ -23,7 +23,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.alert_history import AlertHistory
 from app.models.alert_rule import AlertRule
 from app.models.event import Event
-from app.services.notification_service import notification_service
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +77,7 @@ async def _fired_rungs(db: AsyncSession, event_id: uuid.UUID, rule_id: uuid.UUID
 
 
 async def sweep(db: AsyncSession, now: datetime | None = None) -> int:
-    """Fire any due escalation rungs. Returns the number of notifications sent.
+    """Fire any due escalation rungs. Returns the number of actions queued.
 
     Idempotent by construction: a rung already present in AlertHistory is
     never re-sent, so running the sweep twice in the same window is harmless.
@@ -138,13 +137,8 @@ async def sweep(db: AsyncSession, now: datetime | None = None) -> int:
             already = await _fired_rungs(db, event.id, rule.id)
             for index, rung in due_rungs(rule.escalation, age, already):
                 for contact in rung.get("contacts", []):
-                    success = await notification_service.send(
-                        channel=contact["type"],
-                        recipient=contact["value"],
-                        event=event,
-                        rule=rule,
-                        webhook_url=rule.webhook_url,
-                    )
+                    # Queued like the first fire; the row's presence is what
+                    # marks this rung as fired, so it is never enqueued twice.
                     db.add(
                         AlertHistory(
                             org_id=event.org_id,
@@ -152,7 +146,7 @@ async def sweep(db: AsyncSession, now: datetime | None = None) -> int:
                             event_id=event.id,
                             channel=contact["type"],
                             recipient=contact["value"],
-                            status="sent" if success else "failed",
+                            status="queued",
                             escalation_rung=index,
                         )
                     )

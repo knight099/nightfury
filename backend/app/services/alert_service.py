@@ -8,7 +8,6 @@ from app.core.redis import get_redis
 from app.models.alert_history import AlertHistory
 from app.models.alert_rule import AlertRule
 from app.models.event import Event
-from app.services.notification_service import notification_service
 
 
 SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -35,24 +34,20 @@ class AlertService:
             if await self._is_in_cooldown(redis_client, rule, event):
                 continue
 
+            # Enqueue only. Delivery (with retry) happens in
+            # services/action_dispatcher, outside this request, so a slow or
+            # failing provider can neither delay ingestion nor lose the alert.
             for contact in rule.notify_contacts:
-                success = await notification_service.send(
-                    channel=contact["type"],
-                    recipient=contact["value"],
-                    event=event,
-                    rule=rule,
-                    webhook_url=rule.webhook_url,
+                db.add(
+                    AlertHistory(
+                        org_id=event.org_id,
+                        rule_id=rule.id,
+                        event_id=event.id,
+                        channel=contact["type"],
+                        recipient=contact["value"],
+                        status="queued",
+                    )
                 )
-
-                history = AlertHistory(
-                    org_id=event.org_id,
-                    rule_id=rule.id,
-                    event_id=event.id,
-                    channel=contact["type"],
-                    recipient=contact["value"],
-                    status="sent" if success else "failed",
-                )
-                db.add(history)
                 triggered_count += 1
 
             await self._set_cooldown(redis_client, rule, event)
@@ -109,6 +104,10 @@ class AlertService:
         return await redis_client.exists(key)
 
     async def _set_cooldown(self, redis_client: aioredis.Redis, rule: AlertRule, event: Event):
+        # 0 (or negative) means "no cooldown"; Redis rejects a 0 TTL outright,
+        # which used to abort evaluation for every rule after this one.
+        if not rule.cooldown_seconds or rule.cooldown_seconds <= 0:
+            return
         key = f"cooldown:{rule.id}:{event.camera_id}:{event.event_type}"
         await redis_client.setex(key, rule.cooldown_seconds, "1")
 
