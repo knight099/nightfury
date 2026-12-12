@@ -117,13 +117,21 @@ async def seed_super_admin():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    async with async_session_factory() as session:
-        inactive = await inactive_policies(session)
-        if inactive:
-            message = f"Tenant RLS inactive on {len(inactive)} tables. Check migrations and use a non-BYPASSRLS runtime role."
-            if settings.require_tenant_rls:
-                raise RuntimeError(message)
-            logger.warning(message)
+    # A failed check only stops startup when REQUIRE_TENANT_RLS is set; a DB
+    # blip during a cold start must not take the API down otherwise.
+    try:
+        async with async_session_factory() as session:
+            inactive = await inactive_policies(session)
+    except Exception:
+        if settings.require_tenant_rls:
+            raise
+        logger.exception("Tenant RLS check failed at startup")
+        inactive = []
+    if inactive:
+        message = f"Tenant RLS inactive on {len(inactive)} tables. Check migrations and use a non-BYPASSRLS runtime role."
+        if settings.require_tenant_rls:
+            raise RuntimeError(message)
+        logger.warning(message)
     try:
         await seed_super_admin()
     except Exception:

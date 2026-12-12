@@ -52,7 +52,7 @@ Plans covered:
 | 9 | **Live view sub-stream for grids and phones, main stream full-screen** (simple plan) | Bandwidth/CPU | S (after 1) |
 | 10 | **Measure the other three numbers:** event→alert p95, false-alarm rate per rule, CPU/RAM per camera (design lessons §8). All the data already exists in `alert_history`, `events.feedback` and heartbeats; this is a query plus one page. | Can't tune what isn't measured | S |
 | 11 | **Physical-camera pilot** (onboarding plan, Task 9): one Docker image with agent + pipeline, a timed walk-through on CP Plus/Hikvision/Dahua | Still the highest-value pre-pilot check; needs hardware | — |
-| 12 | **App DB role without BYPASSRLS on Neon/Vercel.** `neondb_owner` has `rolbypassrls = true`, so RLS is skipped in the current deployment | Turns RLS on for real | ops |
+| 12 | **App DB role without BYPASSRLS on Neon/Vercel.** `neondb_owner` has `rolbypassrls = true`, so RLS is skipped in the current deployment. Run `backend/scripts/runtime_role.sql` as the owner, point Vercel's `DATABASE_URL` at `nightwatch_runtime`, then set `REQUIRE_TENANT_RLS=true` (see `docs/workspace-rollout.md`) | Turns RLS on for real | ops |
 
 Later, only when a second backend instance is needed: Redis pub/sub for WebSocket fan-out and agent command routing (A2, full fix).
 
@@ -70,6 +70,8 @@ Later, only when a second backend instance is needed: Redis pub/sub for WebSocke
 | Renaming "Alerts" to "Agents" in the UI | simple plan | Naming churn with no behaviour change; the rule is already the agent row |
 | Per-site bandwidth cap | design lessons §2 | Only one event upload per incident plus on-demand live view; add it when a site complains |
 | Hard-case clip triggers + replay regression set | design lessons §3 | Valuable once there is real false-alarm data from a pilot; not before |
+| Sign in with ChatGPT / "use my ChatGPT plan" | `2026-12-12-openai-logical-agents.md` (proposed) | Blocked on OpenAI approving a client ID and plan-usage scopes. Personal grants can't pay for monitoring, schedules or edge calls anyway, so it would only cover chat. Revisit after OpenAI approval |
+| Versioned "logical agents" (tasks separate from devices, with draft → review → publish) | same spec | A rules table plus shadow mode already covers create → test silently → go live. Add a revision history to `alert_rules` only when a customer needs rollback |
 | Fall detection, crowd counting, re-ID, foveated sampling | CLAUDE.md "Not built" | Unchanged: not validated, or gated by an evaluation |
 
 ## 4. PR #10 re-review: issues found and fixed in this pass
@@ -81,7 +83,20 @@ Later, only when a second backend instance is needed: Redis pub/sub for WebSocke
 | `agent/internal/local_ui` was dead code (nothing imported it). | Deleted. |
 | No `backend/.dockerignore` (A8): a locally built image could include `.env`. | Added. |
 
-Checked and fine:
+Commits pushed to the branch by the other session (63b81f4..9fd8dad), reviewed after merging:
+
+| Issue | Fix |
+|---|---|
+| The new startup RLS check (`main.py` lifespan) raised on any DB connection error. A DB blip during a cold start stopped the API booting even with `REQUIRE_TENANT_RLS` off. | The check failing now only stops startup when `REQUIRE_TENANT_RLS=true`; otherwise it is logged. |
+
+Also in those commits, checked and fine:
+- CORS is restricted to `APP_PUBLIC_URL`, `DASHBOARD_BASE_URL` and `CORS_EXTRA_ORIGINS`. Vercel preview URLs must be added to `CORS_EXTRA_ORIGINS` or the browser will block them.
+- Signal answers are bound to the socket that asked.
+- Validation errors no longer echo submitted values.
+- `source_agent_id` is taken from authentication, not the payload.
+- Per-rule incident claims; shadow mode intact after the `alert_service` rewrite.
+
+Checked and fine in the earlier commits:
 - Device-token checks on every `/internal` write.
 - OpenAI endpoint limits images (count, size, JPEG only) and has a per-box daily cap.
 - The dispatcher drains only `queued`.
