@@ -44,6 +44,14 @@ Plus one optional step: **if not acknowledged in X minutes, do the next action.*
 **Acknowledge · False alarm · Sound siren** — on the dashboard and inside the WhatsApp message.
 "False alarm" is saved as training data.
 
+## Live view — streamed from the NVR, never stored
+
+- User opens a camera → the edge box pulls that channel from their NVR over the LAN and sends it straight to the browser/phone over WebRTC.
+- Direct connection first; coturn relay only when the network blocks a direct one. Our servers only pass the connection setup messages, never the video.
+- Nothing is recorded or stored by us. The stream stops when the user closes it. The NVR stays the recorder.
+- The only media we keep is the snapshot and short clip attached to an alert.
+- Already built: `agent/webrtcsignal/` + control WebSocket + `deploy/coturn/`. To do: use the NVR sub-stream for phones/grids and main stream for single full-screen view.
+
 ## Detection — cheap by default
 
 1. Motion / sound level → nothing happens without it.
