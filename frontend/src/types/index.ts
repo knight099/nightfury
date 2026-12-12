@@ -106,6 +106,7 @@ export interface AlertRule {
   zones: string[];
   notify_channels: string[];
   notify_contacts: NotifyContact[];
+  escalation?: EscalationRung[];
   webhook_url: string | null;
   cooldown_seconds: number;
   enabled: boolean;
@@ -120,8 +121,14 @@ export interface TimeWindow {
 }
 
 export interface NotifyContact {
-  type: "whatsapp" | "email" | "webhook";
+  type: "whatsapp" | "email" | "webhook" | "sms" | "call" | "siren";
   value: string;
+}
+
+export interface EscalationRung {
+  after_seconds: number;
+  channels?: string[];
+  contacts: NotifyContact[];
 }
 
 export interface EventStatsTimeBucket {

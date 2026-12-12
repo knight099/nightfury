@@ -16,7 +16,7 @@ import {
   Pill,
   inputClass,
 } from "@/components/v2/ui";
-import type { AlertRule } from "@/types";
+import type { AlertRule, EscalationRung, NotifyContact } from "@/types";
 
 export default function AlertsPageV2() {
   const queryClient = useQueryClient();
@@ -156,6 +156,9 @@ interface RuleTemplate {
   title: string;
   description: string;
   emoji: string;
+  group: string;
+  suggestSiren?: boolean;
+  suggestCall?: boolean;
   rule: {
     name: string;
     event_types: string[];
@@ -165,16 +168,20 @@ interface RuleTemplate {
   };
 }
 
+// Severities match what the edge box's YOLO path emits: person / vehicle /
+// animal are "low", zone intrusion is "medium". A template asking for more
+// would never fire on edge detections.
 const RULE_TEMPLATES: RuleTemplate[] = [
   {
     id: "person-night",
     title: "Person at night",
     description: "Someone shows up between 10 PM and 6 AM",
     emoji: "🌙",
+    group: "Home & shop",
     rule: {
       name: "Person at night",
       event_types: ["person"],
-      min_severity: "medium",
+      min_severity: "low",
       cooldown_seconds: 300,
       time_window: { start: "22:00", end: "06:00", days: [] },
     },
@@ -184,10 +191,11 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     title: "Vehicle arrives",
     description: "A car or bike enters the camera view",
     emoji: "🚗",
+    group: "Home & shop",
     rule: {
       name: "Vehicle arrives",
       event_types: ["vehicle"],
-      min_severity: "medium",
+      min_severity: "low",
       cooldown_seconds: 300,
       time_window: null,
     },
@@ -197,10 +205,11 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     title: "Intrusion",
     description: "Someone enters a restricted area",
     emoji: "🚨",
+    group: "Home & shop",
     rule: {
       name: "Intrusion alert",
       event_types: ["intrusion"],
-      min_severity: "high",
+      min_severity: "medium",
       cooldown_seconds: 60,
       time_window: null,
     },
@@ -210,11 +219,85 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     title: "Anything critical",
     description: "Only the most serious events, any type",
     emoji: "⚠️",
+    group: "Home & shop",
     rule: {
       name: "Critical events",
       event_types: [],
       min_severity: "critical",
       cooldown_seconds: 60,
+      time_window: null,
+    },
+  },
+  {
+    id: "factory-restricted",
+    title: "Restricted area",
+    description: "Person enters a danger zone (draw the zone on the camera). Sound the siren.",
+    emoji: "⛔",
+    group: "Factory & warehouse",
+    suggestSiren: true,
+    rule: {
+      name: "Restricted area entry",
+      event_types: ["intrusion"],
+      min_severity: "medium",
+      cooldown_seconds: 60,
+      time_window: null,
+    },
+  },
+  {
+    id: "factory-after-hours",
+    title: "After-hours person",
+    description: "Anyone on site between 8 PM and 6 AM. Call if nobody responds.",
+    emoji: "🏭",
+    group: "Factory & warehouse",
+    suggestCall: true,
+    rule: {
+      name: "After-hours person on site",
+      event_types: ["person"],
+      min_severity: "low",
+      cooldown_seconds: 300,
+      time_window: { start: "20:00", end: "06:00", days: [] },
+    },
+  },
+  {
+    id: "factory-dock",
+    title: "Truck at dock",
+    description: "A vehicle arrives at the loading dock (draw the dock zone).",
+    emoji: "🚚",
+    group: "Factory & warehouse",
+    rule: {
+      name: "Vehicle at loading dock",
+      event_types: ["vehicle"],
+      min_severity: "low",
+      cooldown_seconds: 600,
+      time_window: null,
+    },
+  },
+  {
+    id: "factory-night-vehicle",
+    title: "Vehicle after hours",
+    description: "A vehicle on site between 9 PM and 6 AM.",
+    emoji: "🌃",
+    group: "Factory & warehouse",
+    suggestCall: true,
+    rule: {
+      name: "After-hours vehicle",
+      event_types: ["vehicle"],
+      min_severity: "low",
+      cooldown_seconds: 600,
+      time_window: { start: "21:00", end: "06:00", days: [] },
+    },
+  },
+  {
+    id: "factory-animal",
+    title: "Animal on premises",
+    description: "Dog, cow or other animal inside the site.",
+    emoji: "🐕",
+    group: "Factory & warehouse",
+    rule: {
+      name: "Animal on premises",
+      event_types: ["animal"],
+      min_severity: "low",
+      cooldown_seconds: 900,
       time_window: null,
     },
   },
@@ -227,10 +310,20 @@ const QUIET_TIME_OPTIONS = [
   { value: 3600, label: "1 hour" },
 ];
 
+// Channels that send to the phone/email typed in "Send alerts to".
 const CHANNELS = [
   { id: "whatsapp", label: "WhatsApp" },
+  { id: "sms", label: "SMS" },
+  { id: "call", label: "Phone call" },
   { id: "email", label: "Email" },
-  { id: "webhook", label: "Webhook (advanced)" },
+  { id: "webhook", label: "Webhook (Zapier, Make, n8n…)" },
+];
+
+const CALL_IF_UNACKED_OPTIONS = [
+  { value: 0, label: "Off" },
+  { value: 120, label: "after 2 minutes" },
+  { value: 300, label: "after 5 minutes" },
+  { value: 600, label: "after 10 minutes" },
 ];
 
 function AddRuleForm({ onClose }: { onClose: () => void }) {
@@ -241,24 +334,37 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
   const [channels, setChannels] = useState<string[]>(["whatsapp"]);
   const [contactValue, setContactValue] = useState("");
   const [cooldown, setCooldown] = useState(300);
+  const [siren, setSiren] = useState("");
+  const [plain, setPlain] = useState("");
+  const [callAfter, setCallAfter] = useState(0);
+  const [callNumber, setCallNumber] = useState("");
 
   const applyTemplate = (t: RuleTemplate) => {
     setTemplate(t);
     setName(t.rule.name);
     setMinSeverity(t.rule.min_severity);
     setCooldown(t.rule.cooldown_seconds);
+    if (t.suggestCall && callAfter === 0) setCallAfter(300);
   };
+
+  const contacts: NotifyContact[] = [
+    ...channels.map((ch) => ({ type: ch as NotifyContact["type"], value: contactValue.trim() })),
+    ...(siren.trim() ? [{ type: "siren" as const, value: siren.trim() }] : []),
+  ];
+  const escalation: EscalationRung[] =
+    callAfter > 0 && callNumber.trim()
+      ? [{ after_seconds: callAfter, channels: ["call"], contacts: [{ type: "call", value: callNumber.trim() }] }]
+      : [];
+  const hasTarget = (channels.length > 0 && contactValue.trim() !== "") || siren.trim() !== "";
 
   const createMutation = useMutation({
     mutationFn: () =>
       api.createAlertRule({
         name,
         min_severity: minSeverity,
-        notify_channels: channels,
-        notify_contacts: channels.map((ch) => ({
-          type: ch as "whatsapp" | "email" | "webhook",
-          value: contactValue,
-        })),
+        notify_channels: contacts.map((c) => c.type),
+        notify_contacts: contacts,
+        escalation,
         cooldown_seconds: cooldown,
         ...(template && {
           event_types: template.rule.event_types,
@@ -275,12 +381,31 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
     <Card className="space-y-5">
       <div className="text-[15px] font-semibold">New alert</div>
 
+      <div className="flex gap-2">
+        <input
+          placeholder='Or describe it: "call me if anyone is near the boiler after 9pm"'
+          value={plain}
+          onChange={(e) => setPlain(e.target.value)}
+          className={inputClass}
+        />
+        <a
+          href={`/app/chat?q=${encodeURIComponent(plain.trim() ? `Create an alert rule: ${plain.trim()}` : "")}`}
+          aria-disabled={!plain.trim()}
+          className={`shrink-0 px-3 py-2 rounded-md text-[13px] border border-[oklch(30%_0.01_265)] transition-colors ${plain.trim() ? "hover:bg-[oklch(24%_0.01_265)]" : "pointer-events-none opacity-50"}`}
+        >
+          Ask assistant
+        </a>
+      </div>
+
       <div>
         <p className="text-[12px] text-[oklch(55%_0.01_265)] mb-2.5">
           Start from a template, or fill in the details yourself:
         </p>
+        {Array.from(new Set(RULE_TEMPLATES.map((t) => t.group))).map((group) => (
+        <div key={group} className="mb-3">
+        <div className="text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)] mb-1.5">{group}</div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          {RULE_TEMPLATES.map((t) => (
+          {RULE_TEMPLATES.filter((t) => t.group === group).map((t) => (
             <button
               key={t.id}
               onClick={() => applyTemplate(t)}
@@ -298,6 +423,8 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+        </div>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -344,6 +471,38 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
         </Field>
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label={template?.suggestSiren ? "Siren on edge box (recommended)" : "Siren on edge box (optional)"}>
+          <input
+            placeholder="e.g. dock-1 — name set in NW_OUTPUTS on the box"
+            value={siren}
+            onChange={(e) => setSiren(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="If nobody acknowledges, call">
+          <div className="flex gap-2">
+            <input
+              placeholder="+91 98765 43210"
+              value={callNumber}
+              onChange={(e) => setCallNumber(e.target.value)}
+              className={inputClass}
+            />
+            <select
+              value={callAfter}
+              onChange={(e) => setCallAfter(Number(e.target.value))}
+              className={inputClass}
+            >
+              {CALL_IF_UNACKED_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </Field>
+      </div>
+
       <div>
         <span className="block text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)] mb-2">
           How should we reach you?
@@ -382,7 +541,7 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
         <Btn
           variant="primary"
           onClick={() => createMutation.mutate()}
-          disabled={!name || !contactValue || channels.length === 0 || createMutation.isPending}
+          disabled={!name || !hasTarget || createMutation.isPending}
         >
           {createMutation.isPending ? "Creating…" : "Create alert"}
         </Btn>

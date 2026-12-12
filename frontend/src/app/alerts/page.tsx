@@ -168,7 +168,7 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     rule: {
       name: "Person at night",
       event_types: ["person"],
-      min_severity: "medium",
+      min_severity: "low",
       cooldown_seconds: 300,
       time_window: { start: "22:00", end: "06:00", days: [] },
     },
@@ -181,7 +181,7 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     rule: {
       name: "Vehicle arrives",
       event_types: ["vehicle"],
-      min_severity: "medium",
+      min_severity: "low",
       cooldown_seconds: 300,
       time_window: null,
     },
@@ -194,7 +194,7 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     rule: {
       name: "Intrusion alert",
       event_types: ["intrusion"],
-      min_severity: "high",
+      min_severity: "medium",
       cooldown_seconds: 60,
       time_window: null,
     },
