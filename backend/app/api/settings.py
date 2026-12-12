@@ -16,6 +16,7 @@ from app.models.camera import Camera
 from app.models.edge_ai_usage import EdgeAIUsage
 from app.models.organization import Organization
 from app.models.user import User
+from app.services.vision_pricing import vision_cost
 from app.schemas.auth import UserResponse
 from app.schemas.organization import OrgResponse, UpdateOrgRequest
 from app.schemas.whatsapp_alerts import (
@@ -279,41 +280,53 @@ async def org_ai_usage(
 
 
 async def _edge_usage(db: AsyncSession, org_id, since) -> dict:
-    """Vision usage measured on edge boxes (provider-reported tokens), per camera."""
+    """Vision usage measured on edge boxes (provider-reported tokens), per camera.
+
+    Priced from the tokens at read time with the current price table, so a
+    corrected price re-prices history; models without a price are listed in
+    ``unpriced_models`` and left out of ``cost_usd`` rather than counted as $0.
+    """
     rows = (
         await db.execute(
             select(
                 EdgeAIUsage.camera_id,
                 Camera.name,
                 EdgeAIUsage.provider,
+                EdgeAIUsage.model,
                 func.coalesce(func.sum(EdgeAIUsage.calls), 0).label("calls"),
                 func.coalesce(func.sum(EdgeAIUsage.input_tokens), 0).label("input_tokens"),
                 func.coalesce(func.sum(EdgeAIUsage.output_tokens), 0).label("output_tokens"),
-                func.coalesce(func.sum(EdgeAIUsage.cost_usd), 0.0).label("cost_usd"),
             )
             .join(Camera, Camera.id == EdgeAIUsage.camera_id)
             .where(EdgeAIUsage.org_id == org_id, EdgeAIUsage.bucket_at >= since)
-            .group_by(EdgeAIUsage.camera_id, Camera.name, EdgeAIUsage.provider)
-            .order_by(desc("cost_usd"))
+            .group_by(EdgeAIUsage.camera_id, Camera.name, EdgeAIUsage.provider, EdgeAIUsage.model)
         )
     ).all()
-    by_camera = [
-        {
-            "camera_id": str(r.camera_id),
-            "camera_name": r.name,
-            "provider": r.provider,
-            "calls": int(r.calls),
-            "input_tokens": int(r.input_tokens),
-            "output_tokens": int(r.output_tokens),
-            "cost_usd": round(float(r.cost_usd), 6),
-        }
-        for r in rows
-    ]
+    unpriced: set[str] = set()
+    cams: dict[tuple, dict] = {}
+    for r in rows:
+        key = (r.camera_id, r.provider)
+        c = cams.setdefault(key, {
+            "camera_id": str(r.camera_id), "camera_name": r.name, "provider": r.provider,
+            "calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0,
+        })
+        c["calls"] += int(r.calls)
+        c["input_tokens"] += int(r.input_tokens)
+        c["output_tokens"] += int(r.output_tokens)
+        cost = vision_cost(r.model, int(r.input_tokens), int(r.output_tokens))
+        if cost is None:
+            unpriced.add(r.model)
+        else:
+            c["cost_usd"] += cost
+    by_camera = sorted(cams.values(), key=lambda c: c["cost_usd"], reverse=True)
+    for c in by_camera:
+        c["cost_usd"] = round(c["cost_usd"], 6)
     return {
         "calls": sum(r["calls"] for r in by_camera),
         "input_tokens": sum(r["input_tokens"] for r in by_camera),
         "output_tokens": sum(r["output_tokens"] for r in by_camera),
         "cost_usd": round(sum(r["cost_usd"] for r in by_camera), 6),
+        "unpriced_models": sorted(unpriced),
         "by_camera": by_camera,
     }
 

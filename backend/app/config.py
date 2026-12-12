@@ -185,6 +185,16 @@ class Settings(BaseSettings):
     alert_verify_model: str = "gemini-2.5-flash"
     alert_verify_timeout_seconds: float = 8.0
     alert_verify_cost_usd: float = 0.001
+    # Starting guesses to tune against pilot data, not validated constants.
+    # Cross-camera journeys: how long after an event an adjacent camera's
+    # event still counts as the same visitor, and how many cameras one
+    # journey may span.
+    journey_window_minutes: int = 10
+    journey_max_chain: int = 5
+    # Agentic setup: frames sampled per camera and over how long. Travels
+    # with each job, so changing it needs no edge-box update.
+    setup_frame_count: int = 10
+    setup_observe_seconds: int = 180
     digest_max_events_per_window: int = 200
     digest_max_range_days: int = 7
 

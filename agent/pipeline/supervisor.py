@@ -265,15 +265,18 @@ class WorkerSupervisor:
                     frames.append(buf.tobytes())
             await asyncio.sleep(interval)
 
+        # Measured tokens go back with the result, so the backend can replace
+        # the flat estimate it charged at dispatch with the real cost.
+        usage: dict = {}
         try:
-            proposal = await analyze_scene(self.gemini, frames, name, width, height)
+            proposal = await analyze_scene(self.gemini, frames, name, width, height, usage_out=usage)
         except SceneAnalysisError as exc:
-            await self.api_client.post_setup_result(camera_id, {"error": str(exc)})
+            await self.api_client.post_setup_result(camera_id, {"error": str(exc), "usage": usage or None})
             return
 
         await self.api_client.post_setup_result(
             camera_id,
-            {"proposal": proposal, "frame_width": width, "frame_height": height},
+            {"proposal": proposal, "frame_width": width, "frame_height": height, "usage": usage or None},
         )
         logger.info(f"[{name}] setup proposal submitted")
 

@@ -16,6 +16,7 @@ import { ZonesEditor } from "@/components/cameras/ZonesEditor";
 import { SequenceEditor } from "@/components/cameras/SequenceEditor";
 import { WebRTCPlayer } from "@/components/cameras/WebRTCPlayer";
 import type { Camera, Event, PaginatedResponse } from "@/types";
+import { QueryError } from "@/components/shared/query-error";
 
 function relativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -38,7 +39,7 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
   const setCameraContext = useChatContextStore((s) => s.setCameraContext);
   const canManage = user?.role === "super_admin" || user?.role === "owner" || user?.role === "admin";
 
-  const { data: cameras, isLoading: camsLoading } = useQuery({
+  const { data: cameras, isLoading: camsLoading, isError: camsFailed, error: camsError, refetch: refetchCams } = useQuery({
     queryKey: ["cameras"],
     queryFn: () => api.getCameras(),
   });
@@ -94,6 +95,10 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
       router.replace("/cameras");
     },
   });
+
+  if (camsFailed) {
+    return <QueryError error={camsError} onRetry={refetchCams} what="this camera" />;
+  }
 
   if (camsLoading) {
     return (

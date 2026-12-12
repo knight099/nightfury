@@ -71,6 +71,9 @@ class Config(BaseSettings):
     pose_keypoint_confidence: float = 0.3
     track_iou_threshold: float = 0.3
     track_ttl_seconds: float = 5.0
+    # Possible person down (person_down.py, unvalidated heuristic)
+    person_down_seconds: float = 10.0
+    person_down_min_samples: int = 3
 
     # Worker
     worker_id: str = "worker-local"

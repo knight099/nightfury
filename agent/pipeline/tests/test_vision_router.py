@@ -33,9 +33,11 @@ class FakeProvider:
         self.last_failed = self.fail
         return [] if self.fail else self.events
 
-    async def generate_text_with_images(self, prompt, images):
+    async def generate_text_with_images(self, prompt, images, usage_out=None):
         if self.fail:
             raise RuntimeError("down")
+        if usage_out is not None:
+            usage_out.update(model="m", calls=1, input_tokens=100, output_tokens=7)
         return "ok"
 
     @property
@@ -74,7 +76,9 @@ def test_skips_unavailable_provider():
 
 def test_scene_analysis_falls_back():
     r = router(("gemini", FakeProvider([], fail=True)), ("openai", FakeProvider([])))
-    assert asyncio.run(r.generate_text_with_images("p", [b"x"])) == "ok"
+    usage = {}
+    assert asyncio.run(r.generate_text_with_images("p", [b"x"], usage_out=usage)) == "ok"
+    assert usage == {"model": "m", "calls": 1, "input_tokens": 100, "output_tokens": 7}
 
 
 def test_order_from_config(monkeypatch):

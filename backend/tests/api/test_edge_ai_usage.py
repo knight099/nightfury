@@ -48,3 +48,26 @@ async def test_ai_usage_report_includes_edge_section(auth_client, db_session, te
     edge = r.json()["edge"]
     assert edge["calls"] == 2 and edge["by_camera"][0]["camera_id"] == str(cam.id)
     assert edge["by_camera"][0]["provider"] == "openai"
+
+
+@pytest.mark.asyncio
+async def test_edge_report_reprices_from_tokens_and_flags_unpriced(auth_client, db_session, test_org, monkeypatch):
+    from datetime import datetime, timezone
+    site = await _site(db_session, test_org)
+    agent, _ = await _agent(db_session, test_org)
+    cam = await _camera(db_session, test_org, site, agent)
+    now = datetime.now(timezone.utc)
+    db_session.add_all([
+        EdgeAIUsage(org_id=test_org.id, site_id=site.id, camera_id=cam.id, provider="gemini",
+                    model="gemini-2.5-flash", calls=1, input_tokens=1_000_000, output_tokens=0,
+                    cost_usd=99.0, bucket_at=now),          # stale write-time price
+        EdgeAIUsage(org_id=test_org.id, site_id=site.id, camera_id=cam.id, provider="gemini",
+                    model="gemini-9-ultra", calls=1, input_tokens=500, output_tokens=5, cost_usd=0.0,
+                    bucket_at=now),
+    ])
+    await db_session.flush()
+    monkeypatch.setattr(settings, "vision_price_per_mtok", {"gemini-2.5-flash": [0.30, 2.50]})
+    edge = (await auth_client.get("/api/settings/ai-usage")).json()["edge"]
+    assert edge["cost_usd"] == pytest.approx(0.30)
+    assert edge["unpriced_models"] == ["gemini-9-ultra"]
+    assert edge["calls"] == 2

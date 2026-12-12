@@ -40,7 +40,7 @@ def _gemini(monkeypatch, answer=None, exc=None):
         calls.append(image)
         if exc:
             raise exc
-        return alert_verification.parse_verdict(answer)
+        return (*alert_verification.parse_verdict(answer), 0, 0)
 
     monkeypatch.setattr(alert_verification, "_ask_gemini", fake)
     return calls

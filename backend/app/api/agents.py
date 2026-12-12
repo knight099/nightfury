@@ -653,6 +653,25 @@ async def get_setup_jobs(
     return SetupJobsResponse(jobs=jobs)
 
 
+async def _record_setup_usage(db: AsyncSession, camera_id: uuid.UUID, usage: dict | None) -> None:
+    """Replace the flat per-camera charge made at dispatch with the measured cost."""
+    if not isinstance(usage, dict):
+        return
+    try:
+        tin = max(0, int(usage.get("input_tokens") or 0))
+        tout = max(0, int(usage.get("output_tokens") or 0))
+        calls = max(1, int(usage.get("calls") or 1))
+    except (TypeError, ValueError):
+        return
+    camera = await db.get(Camera, camera_id)
+    if camera is None or not (tin or tout):
+        return
+    from app.services.ai_spend import record_measured
+
+    await record_measured(db, camera, "gemini-setup", str(usage.get("model") or "unknown"), tin, tout,
+                          settings.setup_run_cost_per_camera_usd, calls=calls)
+
+
 @router.post("/me/setup-jobs/{camera_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def post_setup_result(
     camera_id: uuid.UUID,
@@ -679,6 +698,8 @@ async def post_setup_result(
     row = (await db.execute(stmt)).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no pending proposal")
+
+    await _record_setup_usage(db, camera_id, payload.usage)
 
     if payload.error or not payload.proposal:
         row.status = "failed"

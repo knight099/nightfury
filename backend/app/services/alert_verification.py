@@ -6,6 +6,10 @@ for a WhatsApp message and too thin for a 3am phone call or a siren. Before
 those channels fire, the event's snapshot (cropped to its boxes) goes to
 Gemini once; a "no" suppresses them, anything else lets them through.
 
+Spend: the estimate (ALERT_VERIFY_COST_USD) is reserved against the org/site
+budget before the call, then replaced by the provider-reported token cost,
+which is also stored per camera (edge_ai_usage, provider "gemini-verify").
+
 Fail-open by design: no snapshot, no budget, no key, a timeout or an
 unparseable answer all mean "unverified", and YOLO's verdict stands. A missed
 burglary costs more than a false call. The verdict is stored on the event so
@@ -74,7 +78,8 @@ def parse_verdict(text: str) -> tuple[str, str]:
     return (CONFIRMED if real else REJECTED), str(data.get("reason", ""))[:200]
 
 
-async def _ask_gemini(event: Event, image: bytes) -> tuple[str, str]:
+async def _ask_gemini(event: Event, image: bytes) -> tuple[str, str, int, int]:
+    """(verdict, reason, input_tokens, output_tokens)."""
     from google.genai import types  # type: ignore
 
     from app.services.digest.deps import _gemini_client
@@ -90,20 +95,29 @@ async def _ask_gemini(event: Event, image: bytes) -> tuple[str, str]:
         ),
         timeout=settings.alert_verify_timeout_seconds,
     )
-    return parse_verdict(response.text or "")
+    meta = getattr(response, "usage_metadata", None)
+    tin = int(getattr(meta, "prompt_token_count", 0) or 0)
+    tout = int(getattr(meta, "candidates_token_count", 0) or 0)
+    return (*parse_verdict(response.text or ""), tin, tout)
 
 
 async def _charge(event: Event) -> bool:
+    """Reserve the estimate; the measured cost replaces it after the call."""
     from app.core.redis import get_redis
-    from app.services.digest.spend_tracker import SpendTracker
+    from app.services.ai_spend import spend_tracker
 
-    spend = SpendTracker(
-        redis_client=await get_redis(),
-        daily_cap_usd=settings.digest_daily_spend_cap_usd,
-        site_daily_cap_usd=settings.digest_site_daily_spend_cap_usd or None,
-    )
     cost = settings.alert_verify_cost_usd
-    return cost <= 0 or await spend.try_charge(event.org_id, cost, site_id=event.site_id)
+    return cost <= 0 or await spend_tracker(await get_redis()).try_charge(event.org_id, cost, site_id=event.site_id)
+
+
+async def _record(db: AsyncSession, event: Event, tin: int, tout: int) -> None:
+    from app.models.camera import Camera
+    from app.services.ai_spend import record_measured
+
+    camera = await db.get(Camera, event.camera_id)
+    if camera is not None and (tin or tout):
+        await record_measured(db, camera, "gemini-verify", settings.alert_verify_model, tin, tout,
+                              settings.alert_verify_cost_usd)
 
 
 async def verify_event(db: AsyncSession, event: Event) -> str:
@@ -126,7 +140,8 @@ async def verify_event(db: AsyncSession, event: Event) -> str:
                 reason = "AI budget used up"
             else:
                 crop = await asyncio.to_thread(crop_to_boxes, fetched[0], event.bounding_boxes)
-                verdict, reason = await _ask_gemini(event, crop)
+                verdict, reason, tin, tout = await _ask_gemini(event, crop)
+                await _record(db, event, tin, tout)
         except Exception as exc:  # noqa: BLE001 — fail open
             reason = f"check failed: {type(exc).__name__}"
             logger.info("verification for event %s failed: %s", event.id, exc)

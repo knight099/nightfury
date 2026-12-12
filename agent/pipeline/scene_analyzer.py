@@ -74,7 +74,7 @@ def _extract_json(text: str) -> dict:
 
 
 async def analyze_scene(gemini, frames: list[bytes], camera_name: str,
-                        width: int = 1280, height: int = 720) -> dict:
+                        width: int = 1280, height: int = 720, usage_out: dict | None = None) -> dict:
     """Ask Gemini to propose a configuration from sampled frames.
 
     Raises SceneAnalysisError with an operator-readable reason. One corrective
@@ -86,7 +86,7 @@ async def analyze_scene(gemini, frames: list[bytes], camera_name: str,
 
     prompt = SETUP_PROMPT.format(camera_name=camera_name, width=width, height=height)
     try:
-        text = await gemini.generate_text_with_images(prompt, frames)
+        text = await gemini.generate_text_with_images(prompt, frames, usage_out=usage_out)
     except Exception as exc:  # noqa: BLE001
         raise SceneAnalysisError(f"scene analysis unavailable: {exc}") from exc
 
@@ -96,7 +96,7 @@ async def analyze_scene(gemini, frames: list[bytes], camera_name: str,
         logger.warning("[%s] unparseable setup reply; re-prompting once", camera_name)
         retry_prompt = prompt + "\n\nYour previous reply was not valid JSON. Reply with ONLY the JSON object."
         try:
-            text = await gemini.generate_text_with_images(retry_prompt, frames)
+            text = await gemini.generate_text_with_images(retry_prompt, frames, usage_out=usage_out)
         except Exception as exc:  # noqa: BLE001
             raise SceneAnalysisError(f"scene analysis unavailable: {exc}") from exc
         return _extract_json(text)

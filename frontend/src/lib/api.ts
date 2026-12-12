@@ -1,5 +1,6 @@
 import type {
   OpsMetrics,
+  Analytics,
   AgentSummary,
   AlertRule,
   NotifyContact,
@@ -217,6 +218,11 @@ class ApiClient {
       method: "POST",
       body: JSON.stringify({ offer, quality }),
     });
+  }
+
+  async getAnalytics(days = 30, siteId?: string): Promise<Analytics> {
+    const site = siteId ? `&site_id=${siteId}` : "";
+    return this.request<Analytics>(`/api/analytics?days=${days}${site}`);
   }
 
   async getOpsMetrics(days = 7): Promise<OpsMetrics> {

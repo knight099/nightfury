@@ -81,3 +81,24 @@ class SpendTracker:
             return False
 
         return True
+
+    async def adjust(
+        self,
+        org_id: uuid.UUID,
+        delta_usd: float,
+        site_id: uuid.UUID | None = None,
+    ) -> None:
+        """True up an earlier estimate once the measured cost is known.
+
+        Applied without a cap check: the money is already spent, and refusing
+        the correction would leave the counter wrong. A negative delta refunds.
+        """
+        if not delta_usd:
+            return
+        today = dt.datetime.now(dt.timezone.utc).date()
+        keys = [self._key(org_id, today)]
+        if site_id is not None and self.site_cap is not None:
+            keys.append(self._site_key(site_id, today))
+        for key in keys:
+            await self.redis.incrbyfloat(key, delta_usd)
+            await self.redis.expire(key, 90_000)

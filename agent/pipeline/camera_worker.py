@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import logging
 import time
 
@@ -6,11 +7,13 @@ import cv2
 import numpy as np
 
 from config import config
-from models import CameraConfig
+from models import CameraConfig, scale_zones
 from stream_ingest import StreamIngest
 from ring_buffer import RingBuffer
 from motion_detector import MotionDetector
 from footfall import FootfallCounter, lines_from_config
+from occupancy import OccupancyCounter
+from person_down import PersonDownMonitor
 from frame_sampler import FrameSampler
 from vision_router import VisionRouter
 from event_packager import EventPackager
@@ -46,6 +49,8 @@ class CameraWorker:
         # produces — no extra inference, so a camera with counting lines costs
         # no more per frame than one without.
         self.footfall = FootfallCounter(lines_from_config(camera_config.counting_lines))
+        self.occupancy = OccupancyCounter.for_camera(camera_config)
+        self.person_down = PersonDownMonitor()
         self.pose = shared_pose()
         self.tracker = PersonTracker(
             iou_threshold=config.track_iou_threshold,
@@ -61,6 +66,8 @@ class CameraWorker:
         self._latest_frame_task: asyncio.Task | None = None
         self._last_frame: np.ndarray | None = None
         self._last_uploaded_frame_id: int | None = None
+        self._px_key: tuple | None = None
+        self._px_config: CameraConfig = camera_config
 
         # Stats
         self.frames_processed = 0
@@ -137,14 +144,26 @@ class CameraWorker:
                 # Gemini escalation) — the part whose cost decides how many
                 # cameras fit on this box.
                 analysis_started = time.time()
+                cfg = self._pixel_config(frame)
 
-                if config.pose_enabled and self.pose.available and self.camera_config.step_sequence:
+                watch_down = "person_down" in self.camera_config.enabled_events
+                if config.pose_enabled and self.pose.available and (
+                    self.camera_config.step_sequence or watch_down
+                ):
                     self.pose_calls += 1
                     poses = await asyncio.to_thread(self.pose.detect, frame)
                     if poses is not None:
                         tracks = self.tracker.update(poses, time.time())
-                        for track in tracks:
-                            zone_name = self._zone_for_bbox(track.pose.bbox)
+                        if watch_down:
+                            for event in self.person_down.update(
+                                tracks, time.time(), config.pose_keypoint_confidence
+                            ):
+                                self.events_detected += 1
+                                await self.packager.package_and_send(
+                                    event, frame, self.ring_buffer, self.camera_config
+                                )
+                        for track in (tracks if self.camera_config.step_sequence else []):
+                            zone_name = self._zone_for_bbox(track.pose.bbox, cfg)
                             seq_event = advance(
                                 track.sequence_state, self.camera_config.step_sequence,
                                 zone_name, track.pose.label, time.time(),
@@ -173,14 +192,18 @@ class CameraWorker:
                         # Count crossings BEFORE decide() branches: the "drop"
                         # path returns early, and footfall must still be
                         # counted on a frame that produced no event.
+                        people = [d.bbox for d in yolo_detections if d.coco_class == "person"]
                         if self.footfall.lines:
-                            self.footfall.update(
-                                [d.bbox for d in yolo_detections if d.coco_class == "person"],
-                                time.time(),
-                            )
+                            self.footfall.update(people, time.time())
+                        if self.occupancy is not None:
+                            for event in self.occupancy.update(people, time.time(), cfg.detection_zones):
+                                self.events_detected += 1
+                                await self.packager.package_and_send(
+                                    event, frame, self.ring_buffer, self.camera_config
+                                )
 
                         decision = decide(
-                            yolo_detections, self.camera_config,
+                            yolo_detections, cfg,
                             config.yolo_fastpath_confidence, config.yolo_escalate_floor,
                         )
 
@@ -277,10 +300,22 @@ class CameraWorker:
         self._gemini_today += 1
         return True
 
-    def _zone_for_bbox(self, bbox):
+    def _pixel_config(self, frame) -> CameraConfig:
+        """camera_config with zones in this frame's pixels (cached)."""
+        h, w = frame.shape[:2]
+        key = (id(self.camera_config), w, h)
+        if key != self._px_key:
+            self._px_key = key
+            self._px_config = dataclasses.replace(
+                self.camera_config,
+                detection_zones=scale_zones(self.camera_config.detection_zones, w, h),
+            )
+        return self._px_config
+
+    def _zone_for_bbox(self, bbox, cfg=None):
         cx = (bbox.x1 + bbox.x2) / 2
         cy = (bbox.y1 + bbox.y2) / 2
-        for zone in self.camera_config.detection_zones:
+        for zone in (cfg or self.camera_config).detection_zones:
             if point_in_polygon(cx, cy, zone.get("points", [])):
                 return zone.get("name")
         return None
@@ -322,6 +357,7 @@ class CameraWorker:
             # heartbeat interval defines the bucket. A dropped heartbeat loses
             # that bucket rather than double-counting the next one.
             "footfall": self.footfall.drain() if self.footfall.lines else {},
+            "occupancy": self.occupancy.drain() if self.occupancy is not None else {},
             # Provider-reported vision token usage since the last heartbeat.
             "ai_usage": self.gemini.drain_usage(self.camera_config.camera_id)
             if hasattr(self.gemini, "drain_usage") else [],
@@ -369,6 +405,9 @@ class CameraWorker:
         if (new_config.step_sequence != self.camera_config.step_sequence
                 or new_config.detection_zones != self.camera_config.detection_zones):
             self.tracker.reset_sequences()
+        if (new_config.detection_zones != self.camera_config.detection_zones
+                or set(new_config.enabled_events) != set(self.camera_config.enabled_events)):
+            self.occupancy = OccupancyCounter.for_camera(new_config)
         self.camera_config = new_config
         logger.info(
             f"[{new_config.name}] config updated "

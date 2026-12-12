@@ -7,6 +7,7 @@ import { WebRTCPlayer } from "@/components/cameras/WebRTCPlayer";
 import { StatusDot } from "@/components/shared/status-dot";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Camera } from "@/types";
+import { QueryError } from "@/components/shared/query-error";
 
 /**
  * Video wall — many cameras live at once, for a control room.
@@ -27,7 +28,7 @@ export default function WallPage() {
   const { data: sites } = useQuery({ queryKey: ["sites"], queryFn: () => api.getSites() });
   const activeSiteId = siteId ?? sites?.[0]?.id ?? null;
 
-  const { data: cameras, isLoading } = useQuery({
+  const { data: cameras, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["cameras", activeSiteId],
     queryFn: () => api.getCameras({ site_id: activeSiteId as string }),
     enabled: !!activeSiteId,
@@ -85,7 +86,9 @@ export default function WallPage() {
         </div>
       </header>
 
-      {isLoading ? (
+      {isError ? (
+        <QueryError error={error} onRetry={refetch} what="cameras" />
+      ) : isLoading ? (
         <Skeleton className="h-96 w-full" />
       ) : online.length === 0 ? (
         <p className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-6 text-sm text-[#A3A3A3]">

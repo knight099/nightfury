@@ -87,3 +87,34 @@ async def test_runtime_policy_check(db_session):
     await _enable(db_session)
     await db_session.execute(text(f"SET LOCAL ROLE {ROLE}"))
     assert await inactive_policies(db_session) == []
+
+
+async def test_rls_covers_users_agents_and_audit_log(db_session):
+    from app.core.rls import ADMIN_ONLY_TABLES
+    from app.models.agent import Agent
+    from app.models.audit_log import AuditLog
+
+    a, _ = await _org_with_camera(db_session, "gamma")
+    b, _ = await _org_with_camera(db_session, "delta")
+    for org in (a, b):
+        db_session.add(User(org_id=org.id, username=f"u-{org.slug}", password_hash="x", name="u", role="owner"))
+        db_session.add(Agent(org_id=org.id, machine_id=f"m-{org.slug}", pubkey="pk", device_token_hash="x"))
+    db_session.add(User(org_id=None, username=f"root-{uuid.uuid4().hex[:6]}", password_hash="x", name="r",
+                        role="super_admin"))
+    db_session.add(AuditLog(actor_user_id=uuid.uuid4(), actor_username="root", method="POST", path="/x",
+                            status_code=200))
+    await db_session.flush()
+    await _enable(db_session)
+    await db_session.execute(text(f"GRANT SELECT, INSERT ON {', '.join(ADMIN_ONLY_TABLES)} TO {ROLE}"))
+    await db_session.execute(text(f"SET LOCAL ROLE {ROLE}"))
+
+    await apply_tenant_scope(db_session, _user(a))
+    assert {o for (o,) in (await db_session.execute(select(User.org_id))).all()} == {a.id}
+    assert {o for (o,) in (await db_session.execute(select(Agent.org_id))).all()} == {a.id}
+    assert (await db_session.execute(select(AuditLog.id))).all() == []
+    with pytest.raises(Exception):
+        async with db_session.begin_nested():
+            db_session.add(AuditLog(actor_user_id=uuid.uuid4(), actor_username="x", method="GET",
+                                    path="/y", status_code=200))
+            await db_session.flush()
+    await db_session.execute(text("RESET ROLE"))

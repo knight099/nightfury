@@ -29,10 +29,13 @@ from sqlalchemy.orm import Session
 ORG_SETTING = "app.org_id"
 SITES_SETTING = "app.site_ids"
 
-# Tables carrying a non-null tenant org_id. Excluded on purpose: users (login
-# looks a user up before any scope exists), agents / agent_pair_codes /
-# device_provisions (pairing and claim cross from unowned to owned), audit_log
-# (super admin), and tables whose org_id is nullable (ai_usage, chat_messages).
+# Tables keyed by org_id. users, ai_usage and chat_messages allow a null
+# org_id (the super admin's rows): ``org_id = <caller>`` is false for those,
+# so tenants never see them. Login and device auth look users and agents up
+# before any scope exists, when the policy allows every row.
+# Excluded on purpose: agent_pair_codes and device_provisions (a claim moves a
+# row from no org to the claimer's, which WITH CHECK on the old row's org
+# would refuse); audit_log has its own deny-to-tenants policy below.
 ORG_TABLES = (
     "sites",
     "cameras",
@@ -47,7 +50,17 @@ ORG_TABLES = (
     "setup_runs",
     "camera_setup_proposals",
     "assistant_proposals",
+    "occupancy_counts",
+    "users",
+    "agents",
+    "ai_usage",
+    "chat_messages",
 )
+
+# Super-admin-only tables: invisible to and unwritable from any tenant-scoped
+# session. The audit writers (admin impersonate, audit middleware) run
+# unscoped.
+ADMIN_ONLY_TABLES = ("audit_log",)
 
 # Tables also restricted to the caller's sites, matching scope_to_sites().
 SITE_TABLES = {"events": "site_id", "cameras": "site_id", "sites": "id"}
@@ -74,12 +87,19 @@ def enable_statements() -> list[str]:
             f"DROP POLICY IF EXISTS tenant_isolation ON {t}",
             f"CREATE POLICY tenant_isolation ON {t} USING ({e}) WITH CHECK ({e})",
         ]
+    for t in ADMIN_ONLY_TABLES:
+        stmts += [
+            f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY",
+            f"ALTER TABLE {t} FORCE ROW LEVEL SECURITY",
+            f"DROP POLICY IF EXISTS tenant_isolation ON {t}",
+            f"CREATE POLICY tenant_isolation ON {t} USING ({_ORG} IS NULL) WITH CHECK ({_ORG} IS NULL)",
+        ]
     return stmts
 
 
 def disable_statements() -> list[str]:
     stmts = []
-    for t in ORG_TABLES:
+    for t in ORG_TABLES + ADMIN_ONLY_TABLES:
         stmts += [
             f"DROP POLICY IF EXISTS tenant_isolation ON {t}",
             f"ALTER TABLE {t} NO FORCE ROW LEVEL SECURITY",
@@ -126,5 +146,5 @@ async def inactive_policies(db: AsyncSession) -> list[str]:
                           WHERE polrelid = to_regclass(name)
                             AND polname = 'tenant_isolation')
         ORDER BY name
-    """), {"names": list(ORG_TABLES)})
+    """), {"names": list(ORG_TABLES + ADMIN_ONLY_TABLES)})
     return list(rows.scalars())

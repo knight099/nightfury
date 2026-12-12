@@ -20,6 +20,7 @@ import {
   SquareActivity,
   X,
   BookOpen,
+  ChartColumn,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/store";
 import { api } from "@/lib/api";
@@ -32,6 +33,7 @@ const items = [
   ["/agents", "Agents", Cpu],
   ["/alerts", "Alerts", Bell],
   ["/map", "Map", Map],
+  ["/analytics", "Analytics", ChartColumn],
   ["/assistant", "Assistant", Sparkles],
   ["/guide", "Setup guide", BookOpen],
   ["/settings", "Settings", Settings],
@@ -89,9 +91,9 @@ export function SidebarV2() {
     <>
       <aside className="nw-side hidden lg:flex">
         {brand}
-        <nav aria-label="Workspace">{links.slice(0, 8)}</nav>
+        <nav aria-label="Workspace">{links.slice(0, 9)}</nav>
         <nav aria-label="Management" className="mt-auto border-t border-white/10 pt-4">
-          {links.slice(8)}
+          {links.slice(9)}
         </nav>
         {account}
       </aside>

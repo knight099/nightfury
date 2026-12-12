@@ -58,6 +58,12 @@ async def _to_response(event: Event) -> EventResponse:
     return resp
 
 
+def search_predicate(search: str):
+    """Full-text match: stemmed words ("walking" finds "walked"), quoted
+    phrases, OR and -exclusions (websearch_to_tsquery), served by a GIN index."""
+    return Event.search_vector.op("@@")(func.websearch_to_tsquery("english", search.strip()[:200]))
+
+
 def _event_query(user: User):
     q = select(Event)
     if user.role != "super_admin":
@@ -135,9 +141,10 @@ async def list_events(
     if end:
         q = q.where(Event.timestamp <= end)
         count_q = count_q.where(Event.timestamp <= end)
-    if search:
-        q = q.where(Event.description.ilike(f"%{search}%"))
-        count_q = count_q.where(Event.description.ilike(f"%{search}%"))
+    if search and search.strip():
+        predicate = search_predicate(search)
+        q = q.where(predicate)
+        count_q = count_q.where(predicate)
 
     total_result = await db.execute(count_q)
     total = total_result.scalar() or 0

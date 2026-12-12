@@ -122,9 +122,16 @@ class OpenAIVisionClient:
             )
         return parse_events(text, camera_config, config.openai_vision_model)
 
-    async def generate_text_with_images(self, prompt: str, images: list[bytes]) -> str:
+    async def generate_text_with_images(self, prompt: str, images: list[bytes],
+                                        usage_out: dict | None = None) -> str:
         """Setup-time scene analysis. Bypasses the breaker; raises on error."""
-        return await self._complete(prompt, images, json_mode=False)
+        text, usage = await self._complete_with_usage(prompt, images, json_mode=False)
+        if usage_out is not None:
+            usage_out["model"] = config.openai_vision_model
+            usage_out["calls"] = usage_out.get("calls", 0) + 1
+            usage_out["input_tokens"] = usage_out.get("input_tokens", 0) + int(usage.get("prompt_tokens") or 0)
+            usage_out["output_tokens"] = usage_out.get("output_tokens", 0) + int(usage.get("completion_tokens") or 0)
+        return text
 
     def _record_failure(self):
         self.failure_count += 1

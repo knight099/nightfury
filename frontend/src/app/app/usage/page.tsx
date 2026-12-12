@@ -71,6 +71,7 @@ interface OrgUsageResponse {
     input_tokens: number;
     output_tokens: number;
     cost_usd: number;
+    unpriced_models?: string[];
     by_camera: {
       camera_id: string;
       camera_name: string;
@@ -461,6 +462,12 @@ function OrgUsageView({
               {data.edge.calls.toLocaleString()} calls · {(data.edge.input_tokens + data.edge.output_tokens).toLocaleString()} tokens · ${data.edge.cost_usd.toFixed(4)}
             </span>
           </div>
+          {!!data.edge.unpriced_models?.length && (
+            <div role="status" className="px-3.5 py-2 text-[12px] text-[oklch(85%_0.16_84)] border-b border-[oklch(22%_0.015_265)]">
+              No price set for {data.edge.unpriced_models.join(", ")}: its tokens are counted but left out of the cost.
+              Add it to VISION_PRICE_PER_MTOK.
+            </div>
+          )}
           {data.edge.by_camera.length === 0 ? (
             <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">
               No vision-model calls in this period. YOLO handled everything on the box.

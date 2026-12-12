@@ -52,13 +52,15 @@ jobs:
 
       # Migrations run from the image being deployed, before it takes traffic.
       # A failed migration stops the deploy; the old revision keeps serving.
+      # Then any camera left with no edge box is re-placed (and reported in
+      # the job log when no box has room); that step never fails the deploy.
       - name: Run migrations (Cloud Run job)
         run: |
           gcloud run jobs deploy nightwatch-migrate \
             --image "$BACKEND_IMAGE" \
             --region "$GCP_REGION" \
             --service-account "nightwatch-backend@$GCP_PROJECT.iam.gserviceaccount.com" \
-            --command alembic --args upgrade,head \
+            --command sh --args="-c,alembic upgrade head && python -m scripts.place_unplaced" \
             --set-secrets DATABASE_URL=nightwatch-database-url:latest,REDIS_URL=nightwatch-redis-url:latest,SECRET_KEY=nightwatch-secret-key:latest,WORKER_API_KEY=nightwatch-worker-api-key:latest,STREAM_TOKEN_SECRET=nightwatch-stream-token-secret:latest \
             --max-retries 0 \
             --quiet

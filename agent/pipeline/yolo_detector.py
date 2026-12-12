@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from config import config
-from models import BoundingBox, CameraConfig, DetectedEvent
+from models import EDGE_ONLY_EVENT_TYPES, BoundingBox, CameraConfig, DetectedEvent
 from sv_vendor import Detections, PolygonZone, Position
 
 logger = logging.getLogger(__name__)
@@ -139,7 +139,7 @@ def decide(
     None. A None result from YoloDetector.detect() means inference errored and
     must be handled by the caller (escalate to Gemini) before decide() is
     ever invoked."""
-    enabled = set(camera_config.enabled_events)
+    enabled = set(camera_config.enabled_events) - EDGE_ONLY_EVENT_TYPES
     if not enabled.issubset(FASTPATH_EVENT_TYPES):
         return Decision(action="escalate")
 

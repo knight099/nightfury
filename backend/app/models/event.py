@@ -1,11 +1,17 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, String, Text, func, text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import Computed, DateTime, Float, ForeignKey, Index, String, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
+
+
+SEARCH_VECTOR_SQL = (
+    "to_tsvector('english', replace(coalesce(event_type, ''), '_', ' ') || ' ' || "
+    "coalesce(description, '') || ' ' || coalesce(resolution_note, ''))"
+)
 
 
 class Event(Base):
@@ -21,6 +27,7 @@ class Event(Base):
             "uq_events_org_client_event_id", "org_id", "client_event_id",
             unique=True, postgresql_where=text("client_event_id IS NOT NULL"),
         ),
+        Index("ix_events_search_vector", "search_vector", postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -68,6 +75,15 @@ class Event(Base):
     # confirmed / rejected / unverified; null until a channel needed it.
     verification: Mapped[str | None] = mapped_column(String(12), nullable=True)
     verification_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    # Full-text search over type + description + operator note, kept by
+    # Postgres itself so no write path can forget it.
+    search_vector = mapped_column(
+        TSVECTOR,
+        Computed(SEARCH_VECTOR_SQL, persisted=True),
+        nullable=True,
+        deferred=True,
+    )
 
     # ─── Detection quality (was this RIGHT?) ───────────────────────────────
     feedback: Mapped[str | None] = mapped_column(String(20), nullable=True)  # approved, rejected, reclassified

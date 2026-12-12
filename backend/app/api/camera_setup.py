@@ -154,6 +154,8 @@ async def start_setup_run(
                 camera_id=camera.id,
                 camera_name=camera.name,
                 rtsp_url=camera.rtsp_url,
+                frame_count=settings.setup_frame_count,
+                observe_seconds=settings.setup_observe_seconds,
             ),
         )
     await db.flush()

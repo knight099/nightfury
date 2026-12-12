@@ -1,6 +1,31 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
+# Produced on the box from pose/counting, never by YOLO's gate or a vision
+# model: enabling them must not push every frame to Gemini, and the vision
+# prompt must not ask for them.
+EDGE_ONLY_EVENT_TYPES = {"person_down", "crowd_spike", "occupancy_count"}
+
+
+def scale_zones(zones: list[dict], width: int, height: int) -> list[dict]:
+    """Zones in pixels for a frame of this size.
+
+    The dashboard's zone editor saves points as fractions of the image (0-1);
+    agentic setup proposals save pixels. A zone whose every coordinate is
+    within 0-1 is taken as fractional and scaled; anything else is kept.
+    """
+    out = []
+    for z in zones or []:
+        pts = z.get("points") or []
+        try:
+            fractional = bool(pts) and all(0 <= float(c) <= 1 for p in pts for c in p[:2])
+        except (TypeError, ValueError):
+            fractional = False
+        if fractional:
+            z = {**z, "points": [[p[0] * width, p[1] * height] for p in pts]}
+        out.append(z)
+    return out
+
 
 @dataclass
 class CameraConfig:

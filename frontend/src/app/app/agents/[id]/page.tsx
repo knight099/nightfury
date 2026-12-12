@@ -255,6 +255,8 @@ const options = [
   "intrusion",
   "loitering",
   "crowd_spike",
+  "occupancy_count",
+  "person_down",
   "fire_smoke",
   "ppe_violation",
   "object_left",
@@ -293,6 +295,18 @@ function Tasks({ camera, agentId, manage }: { camera: Camera; agentId: string; m
           </button>
         ))}
       </div>
+      {enabled.includes("person_down") && (
+        <small className="block mb-3">
+          Person down is an estimate from body pose, not a validated fall detector. Anyone lying on a
+          bench or sofa will trigger it; use it where nobody should be lying down.
+        </small>
+      )}
+      {(enabled.includes("crowd_spike") || enabled.includes("occupancy_count")) && (
+        <small className="block mb-3">
+          People counts are estimates: people standing close together count as fewer. Set a crowd
+          limit per zone in the zone editor.
+        </small>
+      )}
       {manage ? (
         <button
           className="nw-btn primary"

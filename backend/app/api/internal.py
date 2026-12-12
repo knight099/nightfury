@@ -17,6 +17,8 @@ from app.models.camera import Camera
 from app.models.event import Event
 from app.models.edge_ai_usage import EdgeAIUsage
 from app.models.footfall_count import FootfallCount
+from app.models.occupancy_count import OccupancyCount
+from app.services.vision_pricing import vision_cost
 from app.models.organization import Organization
 from app.schemas.assignment import Assignment, AssignmentsResponse
 from app.schemas.event import CreateEventRequest, EventResponse
@@ -339,6 +341,32 @@ async def worker_heartbeat(
                 )
             )
 
+    # Persist occupancy buckets; a zone nobody stood in costs no row.
+    for c in body.cameras or []:
+        camera_id = _parse_uuid(c.camera_id)
+        camera = cameras_by_id.get(camera_id) if camera_id else None
+        if camera is None or not c.occupancy:
+            continue
+        for zone_name, o in list(c.occupancy.items())[:50]:
+            try:
+                peak, mean, samples = int(o.get("peak", 0)), float(o.get("mean", 0)), int(o.get("samples", 0))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if peak <= 0 or samples <= 0:
+                continue
+            db.add(
+                OccupancyCount(
+                    org_id=camera.org_id,
+                    site_id=camera.site_id,
+                    camera_id=camera.id,
+                    zone_name=str(zone_name)[:100],
+                    bucket_at=now,
+                    peak=min(peak, 10_000),
+                    mean=max(0.0, min(mean, 10_000.0)),
+                    samples=samples,
+                )
+            )
+
     # Persist vision usage buckets (only cameras that made calls report any).
     for c in body.cameras or []:
         camera_id = _parse_uuid(c.camera_id)
@@ -410,12 +438,8 @@ async def worker_heartbeat(
 
 
 def _vision_cost(model: str, input_tokens: int, output_tokens: int) -> float:
-    prices = settings.vision_price_per_mtok or {}
-    match = max((p for p in prices if model.startswith(p)), key=len, default=None)
-    if match is None:
-        return 0.0
-    in_price, out_price = (list(prices[match]) + [0.0, 0.0])[:2]
-    return (input_tokens * in_price + output_tokens * out_price) / 1_000_000
+    """Write-time snapshot only; reports re-price from tokens (vision_pricing)."""
+    return vision_cost(model, input_tokens, output_tokens) or 0.0
 
 
 def _usage_row(camera: Camera, u: dict, now) -> EdgeAIUsage | None:

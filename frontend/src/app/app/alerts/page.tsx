@@ -182,9 +182,10 @@ interface RuleTemplate {
   };
 }
 
-// Severities match what the edge box's YOLO path emits: person / vehicle /
-// animal are "low", zone intrusion is "medium". A template asking for more
-// would never fire on edge detections.
+// A template that names event types matches on the type alone (min severity
+// "low"), so changing the severities the edge box assigns can never silently
+// stop it firing. Only type-agnostic templates ("Anything critical") use
+// severity as the filter.
 const RULE_TEMPLATES: RuleTemplate[] = [
   {
     id: "person-night",
@@ -223,7 +224,7 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     rule: {
       name: "Intrusion alert",
       event_types: ["intrusion"],
-      min_severity: "medium",
+      min_severity: "low",
       cooldown_seconds: 60,
       time_window: null,
     },
@@ -252,7 +253,7 @@ const RULE_TEMPLATES: RuleTemplate[] = [
     rule: {
       name: "Restricted area entry",
       event_types: ["intrusion"],
-      min_severity: "medium",
+      min_severity: "low",
       cooldown_seconds: 60,
       time_window: null,
     },
@@ -312,6 +313,36 @@ const RULE_TEMPLATES: RuleTemplate[] = [
       event_types: ["animal"],
       min_severity: "low",
       cooldown_seconds: 900,
+      time_window: null,
+    },
+  },
+  {
+    id: "factory-person-down",
+    title: "Possible person down",
+    description:
+      "Someone lying still on the floor for 10 seconds. An estimate from body pose, not a validated fall detector. Turn on \"person down\" for the camera.",
+    emoji: "🧍",
+    group: "Factory & warehouse",
+    suggestCall: true,
+    rule: {
+      name: "Possible person down",
+      event_types: ["person_down"],
+      min_severity: "low",
+      cooldown_seconds: 300,
+      time_window: null,
+    },
+  },
+  {
+    id: "crowd",
+    title: "Crowd over limit",
+    description: "More people in a zone than the limit you set in the zone editor (estimate).",
+    emoji: "👥",
+    group: "Factory & warehouse",
+    rule: {
+      name: "Crowd over limit",
+      event_types: ["crowd_spike"],
+      min_severity: "low",
+      cooldown_seconds: 600,
       time_window: null,
     },
   },

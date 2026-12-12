@@ -54,6 +54,7 @@ export interface Camera {
 export interface DetectionZone {
   name: string;
   points: number[][];
+  max_people?: number;
 }
 
 export interface StepSequenceStep {
@@ -515,4 +516,19 @@ export interface OpsMetrics {
     memory_mb_per_camera: number | null;
     last_seen_at: string | null;
   }[];
+}
+
+/** GET /api/analytics */
+export interface Analytics {
+  days: number;
+  timezone: string;
+  total_events: number;
+  by_day: { day: string; event_type: string; count: number }[];
+  by_hour: { hour: number; count: number }[];
+  by_severity: Record<string, number>;
+  top_cameras: { camera_id: string; camera_name: string; count: number }[];
+  review: { day: string; reviewed: number; rejected: number }[];
+  footfall: { day: string; count_in: number; count_out: number }[];
+  occupancy: { day: string; peak: number }[];
+  estimate_caveat: string;
 }

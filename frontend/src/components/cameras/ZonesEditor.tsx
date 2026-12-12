@@ -12,7 +12,7 @@ export function ZonesEditor({ camera, onClose, expectedAgentId }: { camera: Came
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   const [zones, setZones] = useState<DetectionZone[]>(
-    () => (camera.detection_zones || []).map((z) => ({ name: z.name, points: z.points.map((p) => [...p]) }))
+    () => (camera.detection_zones || []).map((z) => ({ ...z, points: z.points.map((p) => [...p]) }))
   );
   const [draft, setDraft] = useState<number[][] | null>(null);
   const [pendingName, setPendingName] = useState<string | null>(null);
@@ -196,6 +196,18 @@ export function ZonesEditor({ camera, onClose, expectedAgentId }: { camera: Came
     setZones(zones.filter((_, i) => i !== index));
   };
 
+  const setZoneLimit = (index: number, raw: string) => {
+    const n = parseInt(raw, 10);
+    setZones(
+      zones.map((z, i) => {
+        if (i !== index) return z;
+        const { max_people: _drop, ...rest } = z;
+        void _drop;
+        return n > 0 ? { ...rest, max_people: n } : rest;
+      })
+    );
+  };
+
   const renameZone = (index: number, name: string) => {
     setZones(zones.map((z, i) => (i === index ? { ...z, name } : z)));
   };
@@ -350,6 +362,17 @@ export function ZonesEditor({ camera, onClose, expectedAgentId }: { camera: Came
                     onChange={(e) => renameZone(i, e.target.value)}
                     className="w-full px-2 py-1 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-xs focus:border-[#1E90FF] outline-none"
                   />
+                  <label className="flex items-center justify-between gap-2 text-[10px] text-[#A3A3A3]">
+                    <span>Crowd alert above (people)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={z.max_people ?? ""}
+                      placeholder="off"
+                      onChange={(e) => setZoneLimit(i, e.target.value)}
+                      className="w-16 px-2 py-1 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-xs focus:border-[#1E90FF] outline-none transition-colors"
+                    />
+                  </label>
                   <div className="flex items-center justify-between text-[10px] text-[#666666]">
                     <span>{z.points.length} points</span>
                     <div className="flex gap-2">

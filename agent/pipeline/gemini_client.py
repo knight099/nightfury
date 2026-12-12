@@ -184,7 +184,8 @@ class GeminiClient:
                 self._record_failure()
                 return []
 
-    async def generate_text_with_images(self, prompt: str, images: list[bytes]) -> str:
+    async def generate_text_with_images(self, prompt: str, images: list[bytes],
+                                        usage_out: dict | None = None) -> str:
         """One text reply grounded in several JPEG frames.
 
         Used by scene analysis at setup time, not on the detection hot path.
@@ -204,6 +205,14 @@ class GeminiClient:
             model=self.model,
             contents=parts,
         )
+        if usage_out is not None:
+            meta = getattr(response, "usage_metadata", None)
+            usage_out["model"] = self.model
+            usage_out["calls"] = usage_out.get("calls", 0) + 1
+            usage_out["input_tokens"] = usage_out.get("input_tokens", 0) + int(
+                getattr(meta, "prompt_token_count", 0) or 0)
+            usage_out["output_tokens"] = usage_out.get("output_tokens", 0) + int(
+                getattr(meta, "candidates_token_count", 0) or 0)
         return response.text or ""
 
     def _is_auth_error(self, e: Exception) -> bool:

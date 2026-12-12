@@ -54,13 +54,14 @@ class VisionRouter:
                 return events
         return []
 
-    async def generate_text_with_images(self, prompt: str, images: list[bytes]) -> str:
+    async def generate_text_with_images(self, prompt: str, images: list[bytes],
+                                        usage_out: dict | None = None) -> str:
         last_exc: Exception | None = None
         for name, p in self.providers:
             if name == "openai" and not p.configured():
                 continue
             try:
-                return await p.generate_text_with_images(prompt, images)
+                return await p.generate_text_with_images(prompt, images, usage_out=usage_out)
             except Exception as e:  # noqa: BLE001
                 logger.warning("scene analysis via %s failed: %s", name, e)
                 last_exc = e
