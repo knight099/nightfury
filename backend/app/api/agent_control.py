@@ -27,6 +27,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# How often an open control socket re-checks its device token.
+RECHECK_SECONDS = 60
+
 
 class SignalError(Exception):
     """The agent replied to a signaling request with an explicit error.
@@ -190,6 +193,21 @@ async def agent_control_socket(websocket: WebSocket):
 
     await websocket.accept()
     registry.register(agent_id, websocket)
+
+    async def recheck() -> None:
+        # A revoked or re-paired device token must also end this socket, not
+        # only the next HTTP call: it carries live-view signaling.
+        while True:
+            await asyncio.sleep(RECHECK_SECONDS)
+            try:
+                still = await _authenticate_ws(token)
+            except Exception:  # noqa: BLE001 — DB blip: keep the socket, retry next round
+                continue
+            if still != agent_id:
+                await websocket.close(code=4401)
+                return
+
+    checker = asyncio.create_task(recheck())
     try:
         while True:
             raw = await websocket.receive_text()
@@ -205,7 +223,8 @@ async def agent_control_socket(websocket: WebSocket):
                 continue
             if data.get("type") == "signal_answer" and isinstance(data.get("request_id"), str):
                 registry.resolve(agent_id, websocket, data["request_id"], data)
-    except WebSocketDisconnect:
-        pass
+    except (WebSocketDisconnect, RuntimeError):
+        pass  # RuntimeError: receive after the checker closed the socket
     finally:
+        checker.cancel()
         registry.unregister(agent_id, websocket)

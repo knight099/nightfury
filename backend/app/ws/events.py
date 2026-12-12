@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 
@@ -12,6 +13,9 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# How often an open feed re-checks its session and site access.
+RECHECK_SECONDS = 60
 
 
 class Subscriber:
@@ -98,6 +102,10 @@ async def _load_site_scope(user_id: str) -> list[uuid.UUID] | None:
         return permitted_site_ids(user)
 
 
+def _as_set(site_ids):
+    return None if site_ids is None else {str(s) for s in site_ids}
+
+
 @router.websocket("/ws/events")
 async def websocket_events(
     websocket: WebSocket,
@@ -129,8 +137,32 @@ async def websocket_events(
             return
 
     await ws_manager.connect(websocket, effective_org, site_ids)
+
+    async def recheck() -> None:
+        # The session was checked once at connect; logout, a forced logout,
+        # expiry or a change of site access must also end the live feed.
+        while True:
+            await asyncio.sleep(RECHECK_SECONDS)
+            current = await session_manager.validate_session(token, ip, user_agent, touch=False)
+            if not current:
+                await websocket.close(code=4001, reason="Session ended")
+                return
+            if role != "super_admin":
+                try:
+                    scope = await _load_site_scope(session.get("user_id", ""))
+                except Exception:  # noqa: BLE001
+                    continue  # transient DB error: keep the old scope, retry next round
+                if _as_set(scope) != _as_set(site_ids):
+                    # Client reconnects and is subscribed with the new scope.
+                    await websocket.close(code=4003, reason="Access changed")
+                    return
+
+    checker = asyncio.create_task(recheck())
     try:
         while True:
             await websocket.receive_text()
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, RuntimeError):
+        pass  # RuntimeError: receive after the checker closed the socket
+    finally:
+        checker.cancel()
         ws_manager.disconnect(websocket, effective_org)
