@@ -468,7 +468,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .nw main > div {
-    animation: nw-enter 0.24s ease-out both;
+    animation: nw-enter 0.24s ease-out;
   }
   @keyframes nw-enter {
     from {
