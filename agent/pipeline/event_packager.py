@@ -110,7 +110,7 @@ class EventPackager:
 
     async def _cut_clip(self, ring_buffer: RingBuffer) -> bytes | None:
         """Extract ~10s clip from ring buffer, encode as H.264 MP4."""
-        frames = ring_buffer.get_window(seconds_before=5, seconds_after=5)
+        frames = ring_buffer.get_window(seconds_before=5)
         if len(frames) < 20:
             return None
 

@@ -10,11 +10,7 @@ Server-side session management in Redis.
 import time
 import json
 import logging
-from datetime import datetime, timezone
 
-import redis.asyncio as aioredis
-
-from app.config import settings
 from app.core.redis import get_redis
 from app.core.security import (
     encrypt_token,

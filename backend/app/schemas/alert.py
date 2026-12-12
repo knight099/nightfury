@@ -3,7 +3,7 @@ from datetime import datetime
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 RuleMode = Literal["live", "shadow"]
 
@@ -64,8 +64,7 @@ class AlertRuleResponse(BaseModel):
     created_at: datetime
     deleted_at: datetime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AlertHistoryResponse(BaseModel):
@@ -77,8 +76,7 @@ class AlertHistoryResponse(BaseModel):
     status: str
     sent_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TestNotificationResponse(BaseModel):

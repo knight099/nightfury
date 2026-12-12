@@ -78,16 +78,6 @@ class ApiClient:
             payload["event_backlog"] = event_backlog
         return await self._post_heartbeat(payload)
 
-    async def send_heartbeat(self, camera_id: str, status: str, metrics: dict) -> bool:
-        """Send a single-camera heartbeat (legacy shape, still accepted)."""
-        payload = {
-            "worker_id": config.worker_id,
-            "camera_id": camera_id,
-            "status": status,
-            **metrics,
-        }
-        return await self._post_heartbeat(payload)
-
     async def _post_heartbeat(self, payload: dict) -> bool:
         try:
             resp = await self.client.post("/internal/heartbeat", json=payload)

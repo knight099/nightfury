@@ -18,12 +18,10 @@
 - **Supervisor (supervisor.py):** Manages multiple camera workers, loads config from cameras.json, health checks every 30s, auto-restarts dead workers, Gemini stats logging
 - **Latest-frame periodic uploader:** encode current frame as WebP q70 every 2s and upload to GCS at `latest/{camera_id}.webp` for live-view polling.
 - **Main entry (main.py):** asyncio runner, SIGTERM/SIGINT graceful shutdown
-- **Unit tests (10 passing):** motion_detector (4 tests), ring_buffer (4 tests), prompt_builder (2 tests)
+- **Unit tests:** `tests/` (run `python -m pytest -q`; also run in CI)
 
 ### Not Yet Built (Planned)
-- Nginx-RTMP server config (for RTMP push mode receiving)
 - Model hot-swap / OTA update capability
-- GCE instance template / auto-scaling config
 - Integration tests with real RTSP streams
 - Monitoring / metrics export (Prometheus)
 - Multi-process mode (currently single-process with async tasks per camera)

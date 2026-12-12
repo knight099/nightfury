@@ -188,15 +188,3 @@ def scope_to_sites(query, site_column, user: User):
     if site_ids is None:
         return query
     return query.where(site_column.in_(site_ids))
-
-
-def user_may_access_site(user: User, site_id: uuid.UUID | None) -> bool:
-    """Whether a single site is within the caller's scope.
-
-    For the paths that hold one object rather than building a query — the
-    WebSocket fan-out, and any per-row check after a fetch.
-    """
-    site_ids = permitted_site_ids(user)
-    if site_ids is None:
-        return True
-    return site_id in site_ids

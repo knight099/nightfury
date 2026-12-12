@@ -4,7 +4,6 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -388,9 +387,6 @@ async def worker_heartbeat(
             # Placement is an optimisation over an already-working system;
             # a failure here must never cost us the health update.
             logger.warning("placement reconcile failed for agent %s: %s", agent.id, exc)
-
-    if body.pipeline:
-        logger.info("pipeline health from worker %s: %s", body.worker_id, body.pipeline)
 
     return {"status": "ok"}
 

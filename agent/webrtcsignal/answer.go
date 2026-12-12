@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/nightwatch/agent/internal/republish"
 	"github.com/pion/webrtc/v4"
 )
 
@@ -63,11 +62,7 @@ func (s *ViewerServer) HandleOffer(cameraID, viewToken string, offer webrtc.Sess
 		return webrtc.SessionDescription{}, ErrInvalidToken
 	}
 
-	if s.source != nil {
-		if !s.source.Known(cameraID) {
-			return webrtc.SessionDescription{}, ErrCameraNotFound
-		}
-	} else if _, ok := s.registry.Get(cameraID); !ok {
+	if !s.source.Known(cameraID) {
 		return webrtc.SessionDescription{}, ErrCameraNotFound
 	}
 
@@ -78,22 +73,10 @@ func (s *ViewerServer) HandleOffer(cameraID, viewToken string, offer webrtc.Sess
 		return webrtc.SessionDescription{}, ErrTooManySessions
 	}
 
-	var pub *republish.Publisher
-	releaseStream := func() {}
-	if s.source != nil {
-		p, rel, err := s.source.Acquire(cameraID)
-		if err != nil {
-			s.releaseSession()
-			return webrtc.SessionDescription{}, ErrCameraNotFound
-		}
-		pub, releaseStream = p, rel
-	} else {
-		p, ok := s.registry.Get(cameraID)
-		if !ok {
-			s.releaseSession()
-			return webrtc.SessionDescription{}, ErrCameraNotFound
-		}
-		pub = p
+	pub, releaseStream, err := s.source.Acquire(cameraID)
+	if err != nil {
+		s.releaseSession()
+		return webrtc.SessionDescription{}, ErrCameraNotFound
 	}
 	releaseAll := func() {
 		releaseStream()

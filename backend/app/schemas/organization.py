@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class OrgResponse(BaseModel):
@@ -13,8 +13,7 @@ class OrgResponse(BaseModel):
     created_at: datetime
     deleted_at: datetime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CreateOrgRequest(BaseModel):

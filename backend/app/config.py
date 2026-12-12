@@ -1,6 +1,6 @@
 import os
 from pydantic import model_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 def _default_db_url() -> str:
@@ -197,10 +197,7 @@ class Settings(BaseSettings):
     pose_keypoint_confidence: float = 0.3
     local_detection_fastpath_confidence: float = 0.80
 
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
-
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @model_validator(mode="after")
     def _refuse_placeholder_secrets(self) -> "Settings":

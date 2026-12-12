@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, computed_field, ConfigDict
 
 
 class CreateCameraRequest(BaseModel):
@@ -59,8 +59,7 @@ class CameraResponse(BaseModel):
     def analysed(self) -> bool:
         return self.agent_id is not None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CameraCreatedResponse(BaseModel):

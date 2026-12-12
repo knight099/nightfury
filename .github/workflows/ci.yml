@@ -1,0 +1,124 @@
+name: CI
+
+# main is covered by deploy.yml, which calls this workflow before deploying.
+on:
+  pull_request:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (migrations + pytest)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nw
+          POSTGRES_PASSWORD: nw
+          POSTGRES_DB: nightwatch
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nw" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Throwaway CI services; not real secrets.
+      DATABASE_URL: postgresql+asyncpg://nw:nw@localhost:5432/nightwatch
+      # Separate database: the suite runs drop_all around every test.
+      TEST_DATABASE_URL: postgresql+asyncpg://nw:nw@localhost:5432/nightwatch_test
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY: ci-secret-key-0123456789abcdef
+      WORKER_API_KEY: ci-worker-key-0123456789abcdef
+      STREAM_TOKEN_SECRET: ci-stream-secret-0123456789ab
+      PYTHONPATH: .
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - run: uv sync --frozen
+      - name: App imports
+        run: uv run python -c "from app.main import app"
+      - name: Migrations apply, roll back and re-apply on an empty database
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      - name: Create test database
+        run: PGPASSWORD=nw psql -h localhost -U nw -d nightwatch -c "CREATE DATABASE nightwatch_test"
+      - name: Readiness reports ready at head
+        run: |
+          uv run uvicorn app.main:app --port 8080 &
+          for i in $(seq 1 30); do curl -fsS localhost:8080/healthz >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS localhost:8080/readyz
+          kill %1
+        env:
+          ACTION_WORKER_ENABLED: "false"
+      - name: Tests
+        run: uv run pytest -q
+      - name: Production image builds and boots its imports
+        run: |
+          docker build -t nightwatch-backend:ci .
+          docker run --rm -e SECRET_KEY -e WORKER_API_KEY -e STREAM_TOKEN_SECRET \
+            nightwatch-backend:ci python -c "from app.main import app"
+
+  pipeline:
+    name: Edge pipeline (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent/pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: agent/pipeline/requirements.txt
+      - run: pip install -r requirements.txt pytest pytest-asyncio
+      - run: python -m pytest -q
+
+  agent:
+    name: Edge agent (go vet, test, arm64 build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: agent/go.mod
+          cache-dependency-path: agent/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Cross-build for edge boxes
+        run: |
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/agent
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null ./cmd/agent
+
+  frontend:
+    name: Frontend (build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build

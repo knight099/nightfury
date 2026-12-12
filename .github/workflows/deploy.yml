@@ -12,10 +12,15 @@ env:
   BACKEND_SERVICE: nightwatch-backend
 
 jobs:
+  # ── Gates: nothing deploys unless every suite passes ───────────────────────
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   # ── Backend → Cloud Run ──────────────────────────────────────────────────────
   deploy-backend:
     name: Backend → Cloud Run
     runs-on: ubuntu-latest
+    needs: ci
     permissions:
       contents: read
       id-token: write   # for Workload Identity Federation
@@ -45,6 +50,20 @@ jobs:
           docker push "$AR_HOST/$GCP_PROJECT/$AR_REPO/backend:latest"
           echo "BACKEND_IMAGE=$IMAGE" >> $GITHUB_ENV
 
+      # Migrations run from the image being deployed, before it takes traffic.
+      # A failed migration stops the deploy; the old revision keeps serving.
+      - name: Run migrations (Cloud Run job)
+        run: |
+          gcloud run jobs deploy nightwatch-migrate \
+            --image "$BACKEND_IMAGE" \
+            --region "$GCP_REGION" \
+            --service-account "nightwatch-backend@$GCP_PROJECT.iam.gserviceaccount.com" \
+            --command alembic --args upgrade,head \
+            --set-secrets DATABASE_URL=nightwatch-database-url:latest,REDIS_URL=nightwatch-redis-url:latest,SECRET_KEY=nightwatch-secret-key:latest,WORKER_API_KEY=nightwatch-worker-api-key:latest,STREAM_TOKEN_SECRET=nightwatch-stream-token-secret:latest \
+            --max-retries 0 \
+            --quiet
+          gcloud run jobs execute nightwatch-migrate --region "$GCP_REGION" --wait
+
       - name: Deploy to Cloud Run
         run: |
           gcloud run deploy $BACKEND_SERVICE \
@@ -53,12 +72,13 @@ jobs:
             --platform managed \
             --quiet
 
-      - name: Verify deployment
+      - name: Verify deployment (DB, Redis, schema at head)
         run: |
           URL=$(gcloud run services describe $BACKEND_SERVICE \
             --region "$GCP_REGION" --format "value(status.url)")
           echo "Backend URL: $URL"
-          curl -fsS "$URL/healthz" || (echo "Health check failed" && exit 1)
+          for i in 1 2 3 4 5; do curl -fsS "$URL/readyz" && exit 0; sleep 5; done
+          echo "Readiness check failed"; exit 1
 
   # ── Frontend → Vercel ───────────────────────────────────────────────────────
   deploy-frontend:

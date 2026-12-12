@@ -156,10 +156,16 @@ vercel --prod
 ```
 
 ### CI/CD
-GitHub Actions workflow at `.github/workflows/deploy.yml` handles:
-- Backend: builds Docker image → pushes to Artifact Registry → deploys to Cloud Run
-- Frontend: `npm run build` → deploys to Vercel
-- Migrations: `alembic upgrade head` runs as a Cloud Run job before backend deploy
+`.github/workflows/ci.yml` runs on every pull request, and `deploy.yml` calls it first, so nothing deploys unless it passes:
+- Backend: `uv sync --frozen`, app import, `alembic upgrade head` → `downgrade base` → `upgrade head` on an empty Postgres, `/readyz` must answer ready, pytest against a separate throwaway database, then the production Docker image is built and imports the app
+- Edge: pipeline pytest; agent `go vet`, `go test`, and linux/arm64 + amd64 builds
+- Frontend: `npm ci && npm run build`
+
+`deploy.yml` then builds the backend image, runs `alembic upgrade head` from that image as the `nightwatch-migrate` Cloud Run job (a failed migration stops the deploy), deploys, and checks `/readyz`. Frontend deploys to Vercel after the backend.
+
+Health: `/healthz` (alias `/health`) is liveness only and never touches a dependency. `/readyz` returns 503 unless the database answers, Redis answers, and the schema is at this code's alembic head.
+
+The backend has one dependency list, `pyproject.toml` + `uv.lock`; the Dockerfile installs from it.
 
 ---
 
