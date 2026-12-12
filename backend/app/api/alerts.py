@@ -5,10 +5,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, require_role
+from app.core.dependencies import (
+    get_current_user,
+    permitted_site_ids,
+    require_role,
+    scope_to_sites,
+)
+from app.core.egress import UnsafeURLError, check_url_syntax
 from app.core.redis import get_redis
 from app.models.alert_history import AlertHistory
 from app.models.alert_rule import AlertRule
+from app.models.camera import Camera
+from app.models.event import Event
+from app.models.site import Site
 from app.models.user import User
 from app.schemas.alert import (
     AlertHistoryResponse,
@@ -32,7 +41,51 @@ def _rule_query(user: User, include_deleted: bool = False):
         q = q.where(AlertRule.deleted_at.is_(None))
     if user.role != "super_admin":
         q = q.where(AlertRule.org_id == user.org_id)
-    return q
+    # Site-restricted users see only rules pinned to one of their sites.
+    # Org-wide rules (site_id NULL) can name cameras anywhere in the org,
+    # so they stay invisible to them — same policy as org-wide digests.
+    return scope_to_sites(q, AlertRule.site_id, user)
+
+
+def _validate_webhook_url(url: str | None) -> None:
+    if not url:
+        return
+    try:
+        check_url_syntax(url)
+    except UnsafeURLError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+async def _validate_rule_targets(
+    db: AsyncSession,
+    user: User,
+    org_id: uuid.UUID,
+    site_id: uuid.UUID | None,
+    cameras: list[uuid.UUID] | None,
+) -> None:
+    """Reject a rule that points at sites or cameras outside the caller's reach."""
+    site_ids = permitted_site_ids(user)
+    if site_ids is not None and site_id is None:
+        raise HTTPException(
+            status_code=403, detail="Site-restricted users must set site_id"
+        )
+    if site_id is not None:
+        q = select(Site.id).where(Site.id == site_id, Site.org_id == org_id)
+        q = scope_to_sites(q, Site.id, user)
+        if (await db.execute(q)).scalar_one_or_none() is None:
+            raise HTTPException(status_code=404, detail="Site not found")
+    if cameras:
+        q = select(Camera.id).where(
+            Camera.id.in_(cameras),
+            Camera.org_id == org_id,
+            Camera.deleted_at.is_(None),
+        )
+        if site_id is not None:
+            q = q.where(Camera.site_id == site_id)
+        q = scope_to_sites(q, Camera.site_id, user)
+        found = set((await db.execute(q)).scalars().all())
+        if found != set(cameras):
+            raise HTTPException(status_code=404, detail="Camera not found")
 
 
 @router.get("/rules", response_model=list[AlertRuleResponse])
@@ -56,6 +109,8 @@ async def create_rule(
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
+    await _validate_rule_targets(db, user, user.org_id, body.site_id, body.cameras)
+    _validate_webhook_url(body.webhook_url)
 
     rule = AlertRule(
         org_id=user.org_id,
@@ -92,7 +147,18 @@ async def update_rule(
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")
 
-    for field, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    _validate_webhook_url(changes.get("webhook_url"))
+    if "site_id" in changes or "cameras" in changes:
+        await _validate_rule_targets(
+            db,
+            user,
+            rule.org_id,
+            changes.get("site_id", rule.site_id),
+            changes.get("cameras", rule.cameras),
+        )
+
+    for field, value in changes.items():
         setattr(rule, field, value)
     await db.flush()
     return AlertRuleResponse.model_validate(rule)
@@ -122,9 +188,7 @@ async def restore_rule(
 ):
     require_role(user, "admin")
 
-    q = select(AlertRule).where(AlertRule.id == rule_id)
-    if user.role != "super_admin":
-        q = q.where(AlertRule.org_id == user.org_id)
+    q = _rule_query(user, include_deleted=True).where(AlertRule.id == rule_id)
     result = await db.execute(q)
     rule = result.scalar_one_or_none()
     if not rule:
@@ -146,6 +210,10 @@ async def alert_history(
     q = select(AlertHistory)
     if user.role != "super_admin":
         q = q.where(AlertHistory.org_id == user.org_id)
+    if permitted_site_ids(user) is not None:
+        q = scope_to_sites(
+            q.join(Event, Event.id == AlertHistory.event_id), Event.site_id, user
+        )
     if rule_id:
         q = q.where(AlertHistory.rule_id == rule_id)
 
@@ -178,13 +246,10 @@ async def send_test_notification(
             detail="Too many test notifications sent. Try again in a bit.",
         )
 
-    rows = await db.execute(
-        select(AlertRule).where(
-            AlertRule.org_id == user.org_id,
-            AlertRule.deleted_at.is_(None),
-            AlertRule.enabled.is_(True),
-        )
-    )
+    q = _rule_query(user).where(AlertRule.enabled.is_(True))
+    if user.role == "super_admin":
+        q = q.where(AlertRule.org_id == user.org_id)
+    rows = await db.execute(q)
     contacts: list[dict] = []
     for rule in rows.scalars().all():
         for contact in rule.notify_contacts or []:

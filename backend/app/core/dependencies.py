@@ -1,3 +1,4 @@
+import hmac
 import uuid
 
 from fastapi import Depends, Header, HTTPException, Request, status
@@ -92,7 +93,9 @@ async def verify_worker_key(
     On success, attaches request.state.internal_principal with auth mode details.
     """
     # Path 1: Check X-Worker-Key (cloud Worker VM)
-    if x_worker_key and x_worker_key == settings.worker_api_key:
+    if x_worker_key and hmac.compare_digest(
+        x_worker_key.encode(), settings.worker_api_key.encode()
+    ):
         request.state.internal_principal = {"kind": "worker"}
         return
 

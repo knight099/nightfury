@@ -49,6 +49,7 @@ class AlertRuleResponse(BaseModel):
     notify_channels: list[str]
     notify_contacts: list[dict]
     webhook_url: str | None
+    webhook_secret: str | None = None
     cooldown_seconds: int
     escalation: list[dict] = []
     enabled: bool

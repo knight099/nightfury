@@ -1,4 +1,11 @@
 import asyncio
+import os
+
+# Real-looking secrets so Settings' placeholder guard passes without DEBUG
+# (DEBUG would turn on SQL echo for the whole suite).
+os.environ.setdefault("SECRET_KEY", "test-secret-key-0123456789abcdef")
+os.environ.setdefault("WORKER_API_KEY", "test-worker-key-0123456789abcdef")
+os.environ.setdefault("STREAM_TOKEN_SECRET", "test-stream-secret-0123456789ab")
 import uuid
 from typing import AsyncGenerator
 

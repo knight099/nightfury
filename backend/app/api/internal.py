@@ -29,10 +29,30 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/internal", tags=["internal"], dependencies=[Depends(verify_worker_key)])
 
 
+def _principal_camera_filter(principal: dict) -> list:
+    """Camera filters implied by the authenticated internal principal.
+
+    The static worker key (cloud-VM fallback) is fleet-wide by design. A
+    device token is bound to one org, so it may only ever touch that org's
+    cameras — a camera UUID from another tenant must look like it does not
+    exist.
+    """
+    if principal.get("kind") == "agent":
+        return [Camera.org_id == principal["org_id"]]
+    return []
+
+
 @router.post("/events", response_model=dict, status_code=201)
-async def ingest_event(body: CreateEventRequest, db: AsyncSession = Depends(get_db)):
+async def ingest_event(
+    request: Request, body: CreateEventRequest, db: AsyncSession = Depends(get_db)
+):
+    principal = getattr(request.state, "internal_principal", None) or {}
     result = await db.execute(
-        select(Camera).where(Camera.id == body.camera_id, Camera.deleted_at.is_(None))
+        select(Camera).where(
+            Camera.id == body.camera_id,
+            Camera.deleted_at.is_(None),
+            *_principal_camera_filter(principal),
+        )
     )
     camera = result.scalar_one_or_none()
     if not camera:
@@ -199,8 +219,15 @@ async def worker_heartbeat(
     camera_ids = [cid for cid in (_parse_uuid(c) for c, _ in reports) if cid is not None]
     cameras_by_id: dict[uuid.UUID, Camera] = {}
     if camera_ids:
+        filters = _principal_camera_filter(principal)
+        if principal.get("kind") == "agent":
+            # A box may only report on cameras placed on it: another box in
+            # the same org must not be able to flip this box's cameras.
+            filters.append(Camera.agent_id == principal["agent_id"])
         rows = await db.execute(
-            select(Camera).where(Camera.id.in_(camera_ids), Camera.deleted_at.is_(None))
+            select(Camera).where(
+                Camera.id.in_(camera_ids), Camera.deleted_at.is_(None), *filters
+            )
         )
         cameras_by_id = {c.id: c for c in rows.scalars().all()}
 

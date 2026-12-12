@@ -1,4 +1,5 @@
 import os
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -16,6 +17,11 @@ def _default_db_url() -> str:
     return "postgresql+asyncpg://nightwatch:nightwatch@localhost:5432/nightwatch"
 
 
+_PLACEHOLDER_PREFIX = "change-me"
+_SECRET_FIELDS = ("secret_key", "worker_api_key", "stream_token_secret")
+_MIN_SECRET_LEN = 16
+
+
 class Settings(BaseSettings):
     app_name: str = "nightwatch-api"
     debug: bool = False
@@ -31,6 +37,13 @@ class Settings(BaseSettings):
     test_database_url: str = ""
 
     redis_url: str = "redis://localhost:6379/0"
+
+    # Number of reverse proxies in front of the API that append to
+    # X-Forwarded-For (Cloud Run / a load balancer = 1). The client IP used
+    # for rate limiting is the entry that many hops from the right; anything
+    # further left was written by the client and is ignored. 0 = ignore the
+    # header and use the socket peer.
+    trusted_proxy_hops: int = 1
 
     gcs_bucket: str = "nightwatch-events"
     gcs_project: str = "nightwatch-dev"
@@ -134,5 +147,30 @@ class Settings(BaseSettings):
         env_file = ".env"
         extra = "ignore"
 
+
+    @model_validator(mode="after")
+    def _refuse_placeholder_secrets(self) -> "Settings":
+        """Refuse to boot outside debug with a placeholder or short secret.
+
+        worker_api_key grants fleet-wide /internal access and secret_key
+        protects every session, so a deploy that forgot to set them must
+        fail loudly instead of running with values published in the repo.
+        """
+        if self.debug:
+            return self
+        bad = [
+            name.upper()
+            for name in _SECRET_FIELDS
+            if getattr(self, name).startswith(_PLACEHOLDER_PREFIX)
+            or len(getattr(self, name)) < _MIN_SECRET_LEN
+        ]
+        if bad:
+            raise ValueError(
+                "Refusing to start with placeholder or short secrets: "
+                + ", ".join(bad)
+                + f" (set them to random values of at least {_MIN_SECRET_LEN} "
+                "characters, or set DEBUG=true for local development)"
+            )
+        return self
 
 settings = Settings()

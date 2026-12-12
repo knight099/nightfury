@@ -2,10 +2,12 @@ import hashlib
 import hmac
 import json
 import logging
+import time
 
 import httpx
 
 from app.config import settings
+from app.core.egress import UnsafeURLError, assert_public_url
 from app.models.alert_rule import AlertRule
 from app.models.event import Event
 
@@ -30,7 +32,7 @@ class NotificationService:
             elif channel == "email":
                 return await self._send_email(recipient, event)
             elif channel == "webhook":
-                return await self._send_webhook(webhook_url or recipient, event)
+                return await self._send_webhook(webhook_url or recipient, event, rule)
             else:
                 logger.warning(f"Unknown channel: {channel}")
                 return False
@@ -149,7 +151,7 @@ class NotificationService:
         )
         return resp.status_code in (200, 202)
 
-    async def _send_webhook(self, url: str, event: Event) -> bool:
+    async def _send_webhook(self, url: str, event: Event, rule: AlertRule | None = None) -> bool:
         payload = {
             "event_id": str(event.id),
             "event_type": event.event_type,
@@ -163,9 +165,23 @@ class NotificationService:
             "clip_url": event.clip_url,
         }
 
+        try:
+            await assert_public_url(url)
+        except UnsafeURLError as exc:
+            logger.warning("webhook refused for rule %s: %s", getattr(rule, "id", None), exc)
+            return False
+
+        secret = getattr(rule, "webhook_secret", None)
+        if not secret:
+            logger.warning("webhook skipped for rule %s: no webhook_secret", getattr(rule, "id", None))
+            return False
+
         body = json.dumps(payload, sort_keys=True)
-        signature = hmac.HMAC(
-            settings.secret_key.encode(), body.encode(), hashlib.sha256
+        timestamp = str(int(time.time()))
+        # Sign "<timestamp>.<body>" so a captured delivery can't be replayed
+        # later with the same signature.
+        signature = hmac.new(
+            secret.encode(), f"{timestamp}.{body}".encode(), hashlib.sha256
         ).hexdigest()
 
         resp = await self.http_client.post(
@@ -173,8 +189,10 @@ class NotificationService:
             content=body,
             headers={
                 "Content-Type": "application/json",
+                "X-Nightwatch-Timestamp": timestamp,
                 "X-Nightwatch-Signature": signature,
             },
+            follow_redirects=False,
         )
         return 200 <= resp.status_code < 300
 

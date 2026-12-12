@@ -1,3 +1,4 @@
+import secrets
 import uuid
 
 from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
@@ -29,6 +30,11 @@ class AlertRule(Base, TimestampMixin, SoftDeleteMixin):
     notify_channels: Mapped[list] = mapped_column(ARRAY(String), nullable=False)  # whatsapp, email, webhook
     notify_contacts: Mapped[list] = mapped_column(JSONB, nullable=False)  # [{type, value}]
     webhook_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Per-rule HMAC key for X-Nightwatch-Signature; shown to the rule's admins
+    # so their receiver can verify deliveries.
+    webhook_secret: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, default=lambda: secrets.token_hex(32)
+    )
 
     cooldown_seconds: Mapped[int] = mapped_column(Integer, default=60)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)

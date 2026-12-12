@@ -68,3 +68,8 @@ agent/nightwatch-agent
 
 # Superpowers SDD scratch (ledger, briefs, review packages)
 .superpowers/
+
+# Built binaries (release artifacts come from CI)
+agent/agent
+agent/nightwatch-agent
+relay/nightwatch-relay
