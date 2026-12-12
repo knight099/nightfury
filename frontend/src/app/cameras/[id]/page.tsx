@@ -16,6 +16,7 @@ import { ZonesEditor } from "@/components/cameras/ZonesEditor";
 import { SequenceEditor } from "@/components/cameras/SequenceEditor";
 import { WebRTCPlayer } from "@/components/cameras/WebRTCPlayer";
 import type { Camera, Event, PaginatedResponse } from "@/types";
+import { QueryError } from "@/components/shared/query-error";
 
 function relativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -38,7 +39,7 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
   const setCameraContext = useChatContextStore((s) => s.setCameraContext);
   const canManage = user?.role === "super_admin" || user?.role === "owner" || user?.role === "admin";
 
-  const { data: cameras, isLoading: camsLoading } = useQuery({
+  const { data: cameras, isLoading: camsLoading, isError: camsFailed, error: camsError, refetch: refetchCams } = useQuery({
     queryKey: ["cameras"],
     queryFn: () => api.getCameras(),
   });
@@ -52,23 +53,14 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
 
   const [showZones, setShowZones] = useState(false);
   const [showSequence, setShowSequence] = useState(false);
-  const [webrtcFailed, setWebrtcFailed] = useState(true);
-  const [streamFailed, setStreamFailed] = useState(false);
-
-  const { data: streamUrl } = useQuery({
-    queryKey: ["camera-stream-url", id],
-    queryFn: () => api.getCameraStreamUrl(id),
-    refetchInterval: 10 * 60 * 1000,
-    refetchIntervalInBackground: false,
-    enabled: !!camera && webrtcFailed && !streamFailed,
-  });
+  const [webrtcFailed, setWebrtcFailed] = useState(false);
 
   const { data: frame } = useQuery({
     queryKey: ["camera-latest-frame", id],
     queryFn: () => api.getCameraLatestFrame(id),
     refetchInterval: 1000,
     refetchIntervalInBackground: false,
-    enabled: !!camera && webrtcFailed && streamFailed,
+    enabled: !!camera && webrtcFailed,
   });
 
   const { data: eventsData, isLoading: eventsLoading } = useQuery<PaginatedResponse<Event>>({
@@ -103,6 +95,10 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
       router.replace("/cameras");
     },
   });
+
+  if (camsFailed) {
+    return <QueryError error={camsError} onRetry={refetchCams} what="this camera" />;
+  }
 
   if (camsLoading) {
     return (
@@ -148,6 +144,9 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
             <ArrowLeft size={14} /> Back
           </Link>
           <h1 className="text-xl font-bold truncate">{camera.name}</h1>
+          {camera.analysed === false && (
+            <span className="shrink-0 rounded bg-[#FBBF24]/15 px-2 py-0.5 text-xs text-[#FBBF24]" title="No edge box at this site can reach this camera">Not analysed</span>
+          )}
           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#1A1A1A] border border-[#2A2A2A] rounded text-[10px] text-[#A3A3A3] uppercase tracking-wider">
             <StatusDot status={camera.status} />
             {camera.status}
@@ -189,16 +188,6 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
                 cameraId={id}
                 className="absolute inset-0 w-full h-full object-contain bg-black"
                 onError={() => setWebrtcFailed(true)}
-              />
-            ) : !streamFailed && streamUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                key={streamUrl.url}
-                src={streamUrl.url}
-                alt={camera.name}
-                className="absolute inset-0 w-full h-full object-contain bg-black"
-                draggable={false}
-                onError={() => setStreamFailed(true)}
               />
             ) : frame?.url ? (
               // eslint-disable-next-line @next/next/no-img-element

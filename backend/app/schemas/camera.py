@@ -1,7 +1,8 @@
+from typing import Literal
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field, ConfigDict
 
 
 class CreateCameraRequest(BaseModel):
@@ -50,9 +51,16 @@ class CameraResponse(BaseModel):
     active_fps: float
     created_at: datetime
     deleted_at: datetime | None = None
+    # Which edge box analyses this camera. None after placement has run means
+    # no box at the site can take it, so nothing is analysing it.
+    agent_id: uuid.UUID | None = None
 
-    class Config:
-        from_attributes = True
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def analysed(self) -> bool:
+        return self.agent_id is not None
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CameraCreatedResponse(BaseModel):
@@ -66,13 +74,12 @@ class LatestFrameResponse(BaseModel):
     updated_at: datetime
 
 
-class StreamUrlResponse(BaseModel):
-    url: str
-    expires_at: int
-
-
 class WebRTCOfferRequest(BaseModel):
     offer: str
+    # "sub" = the NVR's low-resolution sub-stream (grids, phones); "main" =
+    # full stream (full screen). The box falls back to main when it can't
+    # derive or open a sub-stream.
+    quality: Literal["main", "sub"] = "main"
 
 
 class WebRTCAnswerResponse(BaseModel):

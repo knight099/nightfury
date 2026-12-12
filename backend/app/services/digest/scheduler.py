@@ -10,6 +10,7 @@ from app.core.database import async_session_factory
 from app.core.redis import get_redis
 from app.models.digest_preferences import DigestPreferences
 from app.models.organization import Organization
+from app.models.site import Site
 from app.services.digest.deps import _gemini_client
 from app.services.digest.gemini_client import GeminiDigestClient
 from app.services.digest.service import DigestService
@@ -66,6 +67,13 @@ def compute_evening_window(
 
 
 async def _run_for_org(org_id, kind: str):
+    from datetime import datetime, timezone
+
+    from app.core.bus import run_once
+
+    # Every backend instance schedules the same cron; one sends the digest.
+    if not await run_once(f"digest:{org_id}:{kind}:{datetime.now(timezone.utc):%Y%m%d%H}", 6 * 3600):
+        return
     async with async_session_factory() as db:
         org = (
             await db.execute(
@@ -114,6 +122,34 @@ async def _run_for_org(org_id, kind: str):
                 "Scheduled digest failed for org %s kind %s", org.id, kind
             )
             await db.rollback()
+
+        # Site-restricted accounts only see digests scoped to their sites, so
+        # an org with several sites also gets one scheduled digest per site.
+        # With a single site the org-wide digest already is the site digest.
+        for site_id in await _site_ids_for_digest(db, org.id):
+            try:
+                await service.generate(
+                    org_id=org.id, kind=kind, start=start, end=end, site_id=site_id
+                )
+                await db.commit()
+            except Exception:
+                logger.exception(
+                    "Scheduled site digest failed for org %s site %s kind %s",
+                    org.id, site_id, kind,
+                )
+                await db.rollback()
+
+
+async def _site_ids_for_digest(db, org_id) -> list:
+    """Sites that get their own scheduled digest: all of them, when there are two or more."""
+    site_ids = list(
+        (
+            await db.execute(
+                select(Site.id).where(Site.org_id == org_id, Site.deleted_at.is_(None))
+            )
+        ).scalars().all()
+    )
+    return site_ids if len(site_ids) > 1 else []
 
 
 async def schedule_all(scheduler) -> None:

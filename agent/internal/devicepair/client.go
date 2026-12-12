@@ -137,6 +137,10 @@ func (c *Client) PollUntilClaimed(ctx context.Context, deviceID string) (Token, 
 				return tok, nil
 			case "expired":
 				return Token{}, errors.New("code expired before it was claimed; restart device to generate a new code")
+			case "delivered":
+				// The backend hands the token out once. Seeing this means an
+				// earlier response carrying it was lost; pairing must restart.
+				return Token{}, errors.New("device token was already delivered; restart device to pair again")
 			}
 		}
 

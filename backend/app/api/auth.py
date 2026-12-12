@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -206,6 +207,12 @@ async def invite_user(
         must_change_password=True,
         sites_access=body.sites_access or [],
     )
-    db.add(new_user)
-    await db.flush()
+    # Row-level security hides other orgs' users from the check above, so a
+    # name taken in another org only shows up as the unique-index violation.
+    try:
+        async with db.begin_nested():
+            db.add(new_user)
+            await db.flush()
+    except IntegrityError:
+        raise HTTPException(status_code=400, detail="Username already taken")
     return UserResponse.model_validate(new_user)

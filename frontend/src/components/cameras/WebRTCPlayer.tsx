@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { api } from "@/lib/api";
+import { api, type LiveQuality } from "@/lib/api";
+
+function defaultQuality(): LiveQuality {
+  return typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches
+    ? "sub"
+    : "main";
+}
 
 interface Props {
   cameraId: string;
@@ -13,9 +19,14 @@ interface Props {
    * broken", because only one of those is the user's problem to fix.
    */
   onError: (reason?: string) => void;
+  /**
+   * "sub" pulls the NVR's low-resolution sub-stream (grid tiles), "main" the
+   * full stream. Omitted: sub on phone-sized screens, main otherwise.
+   */
+  quality?: LiveQuality;
 }
 
-export function WebRTCPlayer({ cameraId, className, onError }: Props) {
+export function WebRTCPlayer({ cameraId, className, onError, quality }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
 
@@ -69,7 +80,7 @@ export function WebRTCPlayer({ cameraId, className, onError }: Props) {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
 
-        const result = await api.cameraWebRTCOffer(cameraId, offer.sdp!);
+        const result = await api.cameraWebRTCOffer(cameraId, offer.sdp!, quality ?? defaultQuality());
         if (cancelled) {
           pc.close();
           return;

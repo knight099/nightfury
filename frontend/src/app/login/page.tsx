@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { isNewUiEnabled } from "@/lib/flags";
 import { useAuthStore } from "@/lib/store";
 import { useHydrated } from "@/lib/useHydrated";
 
 function destinationFor(user: { must_change_password?: boolean } | null): string {
-  return user?.must_change_password ? "/change-password" : "/dashboard";
+  return user?.must_change_password ? "/change-password" : isNewUiEnabled() ? "/app" : "/dashboard";
 }
 
 export default function LoginPage() {

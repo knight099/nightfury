@@ -3,11 +3,6 @@ output "backend_url" {
   value       = google_cloud_run_v2_service.backend.uri
 }
 
-output "worker_ip" {
-  description = "GCE worker public IP (set as WORKER_STREAM_URL in backend: http://<ip>:8090)"
-  value       = google_compute_instance.worker.network_interface[0].access_config[0].nat_ip
-}
-
 output "gcs_bucket" {
   description = "GCS bucket name for event snapshots and clips"
   value       = google_storage_bucket.events.name
@@ -23,11 +18,6 @@ output "backend_service_account" {
   value       = google_service_account.backend.email
 }
 
-output "worker_service_account" {
-  description = "Worker service account email (for GCE identity + GCS writes)"
-  value       = google_service_account.worker.email
-}
-
 output "next_steps" {
   description = "What to do after terraform apply"
   value       = <<-EOT
@@ -35,15 +25,10 @@ output "next_steps" {
          NEXT_PUBLIC_API_URL=${google_cloud_run_v2_service.backend.uri}
        Then redeploy frontend (Vercel: push to main or run `vercel --prod`)
 
-    2. Update backend env (already in Secret Manager, but set locally too):
-         WORKER_STREAM_URL=http://${google_compute_instance.worker.network_interface[0].access_config[0].nat_ip}:8090
-
-    3. Run alembic migrations against your production DB:
+    2. Run alembic migrations against your production DB:
          DATABASE_URL=<prod-url> alembic upgrade head
 
-    4. SSH to worker and verify the container started:
-         gcloud compute ssh nightwatch-worker --zone=${var.worker_zone}
-         docker ps
-         docker logs nightwatch-worker
+    3. Pair an edge box: run the agent on the customer LAN with
+         BACKEND_URL=${google_cloud_run_v2_service.backend.uri}
   EOT
 }

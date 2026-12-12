@@ -65,9 +65,12 @@ export function useEventsSocket(onEvent: (event: Event) => void): { connected: b
         // onclose will follow; reconnection handled there
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         setConnected(false);
         if (cancelled) return;
+        // 4001: the session ended (logout, expiry). Reconnecting with the
+        // same token can only fail; the next API call sends the user to login.
+        if (ev.code === 4001) return;
         scheduleReconnect();
       };
     };

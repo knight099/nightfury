@@ -104,7 +104,7 @@
 ### Live View & Camera Pages
 - `/cameras` is now a 2x2 / 3x3 grid of camera tiles; click a tile → `/cameras/[id]` single view.
 - Single-camera view shows the live snapshot + a filtered feed of events for that camera.
-- Live view is a **worker-hosted MJPEG stream** (`multipart/x-mixed-replace`): fetch `GET /api/cameras/{id}/stream-url` (org-scoped, returns a signed short-lived `?token=` URL to the worker's `/stream/{camera_id}`), render in `<img>`, refetch the signed URL periodically (~every 10min, ahead of the ~15min token TTL). On `<img onError>`, fall back to snapshot polling: `GET /api/cameras/{id}/latest-frame` (signed URL), refreshing every 1–2s. Do NOT add HLS, WebRTC, or RTSP players.
+- Live view: WebRTC from the camera's edge box (`WebRTCPlayer` → `POST /api/cameras/{id}/webrtc-offer`; 503 when the box is offline), then snapshot polling via `GET /api/cameras/{id}/latest-frame` every 1–2s. There is no MJPEG stream and no relay any more. Do NOT add HLS, MJPEG or RTSP players.
 - Persistent right-side chat panel mounted in the authenticated layout: tabs **Events** (WebSocket live stream) + **Ask** (Gemini Q&A scoped to camera/event); collapsible; toggle with **Ctrl/Cmd+K**.
 
 ### Help & Onboarding
@@ -158,7 +158,7 @@ npm run build  # Verify no type errors
 
 ## Environment
 All frontend config lives in `.env.example` (committed template) → copy to `.env.local`.
-Vars: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_RELAY_URL`, `NEXT_PUBLIC_AGENT_DOWNLOAD_BASE_URL`,
+Vars: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_AGENT_DOWNLOAD_BASE_URL`,
 `NEXT_PUBLIC_NEW_UI`.
 
 `NEXT_PUBLIC_NEW_UI=true` serves the V2 shell at `/app` and redirects every legacy route to

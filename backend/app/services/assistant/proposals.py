@@ -12,13 +12,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from pydantic import ValidationError
+from pydantic import ValidationError, model_validator
 from sqlalchemy import select
 
 from app.core.dependencies import require_role, scope_to_sites
+from app.core.egress import check_url_syntax
 from app.models.camera import Camera
 from app.models.camera_connection import CameraConnection
-from app.models.alert_rule import AlertRule
+from app.services.alert_policy import create_authorized_rule
 from app.models.proposal import Proposal
 from app.models.site import Site
 from app.schemas.alert import CreateAlertRuleRequest
@@ -28,10 +29,41 @@ from app.services.journeys import normalise_pair
 
 PROPOSAL_TTL = timedelta(hours=24)
 
+
+class AssistantAlert(CreateAlertRuleRequest):
+    """Limit the assistant to the channels and fields offered by its tool."""
+
+    @model_validator(mode="after")
+    def check_delivery(self):
+        channels = set(self.notify_channels)
+        if not channels or not channels <= {"email", "whatsapp", "webhook"}:
+            raise ValueError("Unsupported channel")
+        if self.escalation or self.webhook_url or not 1 <= len(self.notify_contacts) <= 10:
+            raise ValueError("Choose one to ten direct recipients")
+        for contact in self.notify_contacts:
+            value = contact.get("value")
+            if (contact.get("type") not in self.notify_channels
+                    or not isinstance(value, str) or not value.strip()
+                    or len(value) > 512 or not value.isprintable()):
+                raise ValueError("Invalid recipient")
+            if contact["type"] == "webhook":
+                check_url_syntax(value)
+        if self.time_window and not all(isinstance(self.time_window.get(k), str) for k in ("start", "end")):
+            raise ValueError("Invalid time window")
+        if self.min_severity not in ("low", "medium", "high", "critical") or self.cooldown_seconds < 0:
+            raise ValueError("Invalid severity or cooldown")
+        return self
+
+
 _SCHEMAS = {
-    "alert_rule": CreateAlertRuleRequest,
+    "alert_rule": AssistantAlert,
     "camera_connection": CreateConnectionRequest,
 }
+
+
+def _recipient_summary(contacts: list[dict]) -> str:
+    recipients = ", ".join(f"{c['type']} ({c['value']})" for c in contacts)
+    return f"Recipients: {recipients}."
 
 
 def render_summary(kind: str, payload: dict, names: dict[str, str]) -> str:
@@ -60,11 +92,12 @@ def render_summary(kind: str, payload: dict, names: dict[str, str]) -> str:
             else "all cameras"
         )
         channels = ", ".join(payload.get("notify_channels") or []) or "no channels"
+        recipients = _recipient_summary(payload.get("notify_contacts", []))
         window = payload.get("time_window")
         when = f" between {window['start']} and {window['end']}" if window else ""
         return (
             f"Create alert rule \"{payload['name']}\": notify via {channels} "
-            f"on {sev}-or-higher events at {where}{when}."
+            f"on {sev}-or-higher events at {where}{when}. {recipients}"
         )
 
     raise ValueError(f"no summary template for kind: {kind}")
@@ -110,7 +143,7 @@ async def create_proposal(
     try:
         validated = schema_cls.model_validate(payload)
     except ValidationError as exc:
-        raise ValueError(str(exc)) from exc
+        raise ValueError("Invalid proposal parameters") from exc
 
     # model_dump(mode="json") turns UUIDs into strings so the payload is
     # plain JSON before it goes into the JSONB column.
@@ -144,7 +177,13 @@ async def create_proposal(
 
 async def _load_proposal_for_user(db, user, proposal_id: uuid.UUID) -> Proposal:
     prop = (
-        await db.execute(select(Proposal).where(Proposal.id == proposal_id))
+        await db.execute(
+            select(Proposal).where(
+                Proposal.id == proposal_id,
+                Proposal.org_id == user.org_id,
+                Proposal.user_id == user.id,
+            ).with_for_update().execution_options(populate_existing=True)
+        )
     ).scalar_one_or_none()
     if prop is None or prop.org_id != user.org_id:
         raise HTTPException(status_code=404, detail="Proposal not found")
@@ -152,25 +191,14 @@ async def _load_proposal_for_user(db, user, proposal_id: uuid.UUID) -> Proposal:
 
 
 async def _apply_alert_rule(db, user, prop: Proposal) -> uuid.UUID:
-    body = CreateAlertRuleRequest.model_validate(prop.payload)
-    # Mirrors backend/app/api/alerts.py:create_rule field-for-field.
-    rule = AlertRule(
-        org_id=user.org_id,
-        name=body.name,
-        site_id=body.site_id,
-        cameras=body.cameras,
-        event_types=body.event_types,
-        min_severity=body.min_severity,
-        time_window=body.time_window,
-        zones=body.zones,
-        notify_channels=body.notify_channels,
-        notify_contacts=body.notify_contacts,
-        webhook_url=body.webhook_url,
-        cooldown_seconds=body.cooldown_seconds,
-        escalation=body.escalation,
-    )
-    db.add(rule)
-    await db.flush()
+    try:
+        body = AssistantAlert.model_validate(prop.payload)
+    except ValidationError:
+        raise HTTPException(status_code=409, detail="Please recreate this alert proposal")
+    # Older cards didn't disclose recipients. Require fresh confirmation.
+    if not prop.summary.endswith(_recipient_summary(body.notify_contacts)):
+        raise HTTPException(status_code=409, detail="Please recreate this alert proposal")
+    rule = await create_authorized_rule(db, user, body)
     return rule.id
 
 
@@ -199,6 +227,7 @@ async def _apply_camera_connection(db, user, prop: Proposal) -> uuid.UUID:
             await db.execute(
                 select(Camera).where(
                     Camera.id.in_([body.camera_a_id, body.camera_b_id]),
+                    Camera.org_id == site.org_id,
                     Camera.deleted_at.is_(None),
                 )
             )
@@ -255,7 +284,7 @@ async def apply_proposal(db, user, proposal_id: uuid.UUID) -> dict:
     # Idempotent: a double-click must not create two alert rules.
     if prop.status == "applied":
         return {"status": "applied", "already": True}
-    if prop.status in ("rejected", "expired"):
+    if prop.status != "pending":
         raise HTTPException(status_code=409, detail=f"Proposal is {prop.status}")
     if prop.expires_at <= datetime.now(timezone.utc):
         prop.status = "expired"

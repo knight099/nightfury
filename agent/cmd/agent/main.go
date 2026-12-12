@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -19,10 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
-
 	"github.com/google/uuid"
 
 	"github.com/nightwatch/agent/internal/config"
@@ -35,7 +30,6 @@ import (
 	"github.com/nightwatch/agent/internal/republish"
 	"github.com/nightwatch/agent/internal/store"
 	"github.com/nightwatch/agent/internal/supervisor"
-	"github.com/nightwatch/agent/internal/transport"
 	"github.com/nightwatch/agent/webrtcsignal"
 )
 
@@ -72,7 +66,7 @@ func (p *pairAdapter) Pair(ctx context.Context, code string) error {
 func main() {
 	// config.Load() auto-loads .env from cwd before reading env vars.
 	cfg := config.Load()
-	slog.Info("agent starting", "relay", cfg.RelayAddr, "insecure", cfg.RelayInsecure)
+	slog.Info("agent starting")
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -92,13 +86,8 @@ func main() {
 
 	if !s.Exists() {
 		if cfg.DeviceToken != "" {
-			relayURL := os.Getenv("AGENT_RELAY_URL")
-			if relayURL == "" {
-				relayURL = cfg.RelayAddr
-			}
 			if err := s.Save(store.Token{
 				DeviceToken: cfg.DeviceToken,
-				RelayURL:    relayURL,
 				OrgID:       cfg.OrgID,
 				AgentID:     cfg.AgentID,
 			}); err != nil {
@@ -235,27 +224,6 @@ func main() {
 		return
 	}
 
-	relayAddr := stripRelayScheme(tok.RelayURL)
-	if relayAddr == "" {
-		relayAddr = cfg.RelayAddr
-	}
-
-	var dialOpts []grpc.DialOption
-	if cfg.RelayInsecure {
-		dialOpts = append(dialOpts, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	} else {
-		dialOpts = append(dialOpts, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{})))
-	}
-
-	primary := transport.NewGRPC(relayAddr, tok.DeviceToken, dialOpts)
-
-	signalScheme := "https"
-	if cfg.RelayInsecure {
-		signalScheme = "http"
-	}
-	signalURL := signalScheme + "://" + relayAddr + "/signal"
-	fallback := transport.NewWebRTC(signalURL, tok.DeviceToken)
-
 	interval := defaultDiscoveryInterval
 	if raw := os.Getenv("AGENT_DISCOVERY_INTERVAL"); raw != "" {
 		if d, derr := time.ParseDuration(raw); derr == nil && d > 0 {
@@ -265,32 +233,28 @@ func main() {
 	go discovery.RunReporter(ctx, backend, tok.DeviceToken, interval)
 	go discovery.RunResolver(ctx, backend, tok.DeviceToken, 10*time.Second)
 
-	cams := loadCamerasFromEnv()
-	if len(cams) == 0 {
-		slog.Warn("no cameras configured (AGENT_CAMERAS env var empty)")
-	}
-
-	// registry holds a short in-memory buffer of recent frames per camera so
-	// a live-view WebRTC viewer can be served directly from this process
-	// (see supervisor.Supervisor.Registry / webrtcsignal.HandleOffer).
+	// Live view serves every camera the backend placed on this box (which is
+	// how wizard-added cameras arrive), plus optional AGENT_CAMERAS for local
+	// testing. Each camera's RTSP pull opens only while someone is watching.
 	registry := republish.NewRegistry()
+	sup := supervisor.New(loadCamerasFromEnv(), registry)
+	go sup.PollAssignments(ctx, backend, tok.DeviceToken, assignmentsInterval())
 
-	sup := &supervisor.Supervisor{
-		Cameras:  cams,
-		Primary:  primary,
-		Fallback: fallback,
-		Decider:  &transport.Decider{},
-		Registry: registry,
+	// Absolute: the pipeline runs with its own working directory.
+	stateDir, err := filepath.Abs(cfg.StateDir)
+	if err != nil {
+		stateDir = cfg.StateDir
 	}
-
 	pipelineEnv := append(os.Environ(),
 		"NIGHTWATCH_DEVICE_TOKEN="+tok.DeviceToken,
 		"NIGHTWATCH_BACKEND_URL="+backend,
+		// The pipeline's persist-first event outbox lives here, beside the
+		// device token, so queued events survive a reboot.
+		"NIGHTWATCH_STATE_DIR="+stateDir,
 	)
 	// Only supervise the Python pipeline sidecar when it is actually
-	// installed. Existing agent deployments (and any agent running purely as
-	// a relay tunnel) have no pipeline directory, and unconditionally
-	// spawning a nonexistent interpreter would crash-loop forever.
+	// installed. An agent without the pipeline directory still serves live
+	// view; spawning a nonexistent interpreter would crash-loop forever.
 	pipelinePython := filepath.Join(cfg.PipelineDir, ".venv", "bin", "python3")
 	if pipelineInstalled(cfg.PipelineDir, pipelinePython) {
 		pipelineSup := pipeline.NewSupervisor(pipelinePython, cfg.PipelineDir, pipelineEnv)
@@ -304,15 +268,10 @@ func main() {
 			"pipeline_dir", cfg.PipelineDir, "python", pipelinePython)
 	}
 
-	// registry is populated by sup.Run (each camera's RTSP frames are pushed
-	// into its Publisher alongside the existing remote-transport send) —
-	// see supervisor.Supervisor.Registry. If a camera is never opened
-	// (transport down, RTSP unreachable), HandleOffer still fails cleanly
-	// and fast for it: control.Client.handleOffer replies immediately with
-	// an explicit {"error": ...} signal_answer, so the backend's
-	// request_signal raises straight away (no 10s timeout wait) and
-	// camera_webrtc_offer falls through to the relay-VM proxy path.
-	viewer := webrtcsignal.NewViewerServer(cfg.StreamTokenSecret, registry)
+	// An unknown camera fails fast: control.Client.handleOffer replies with
+	// an explicit {"error": ...} signal_answer, so the browser falls back to
+	// snapshot polling straight away.
+	viewer := webrtcsignal.NewViewerServerWithSource(cfg.StreamTokenSecret, sup)
 	controlClient := control.NewClient(backend, tok.DeviceToken, viewer)
 	go func() {
 		if err := controlClient.Run(ctx); err != nil && ctx.Err() == nil {
@@ -398,17 +357,6 @@ func ensurePubkey(dataDir string) string {
 	return pubB64
 }
 
-// stripRelayScheme removes grpc:// or grpcs:// scheme prefixes from a relay
-// URL so the result is a plain host:port suitable for gRPC dialing.
-func stripRelayScheme(addr string) string {
-	for _, prefix := range []string{"grpcs://", "grpc://"} {
-		if strings.HasPrefix(addr, prefix) {
-			return addr[len(prefix):]
-		}
-	}
-	return addr
-}
-
 // loadOrCreateDeviceID reads a persistent device UUID from dataDir/device_id,
 // generating and saving a new one on first run.
 func loadOrCreateDeviceID(dataDir string) string {
@@ -422,6 +370,17 @@ func loadOrCreateDeviceID(dataDir string) string {
 	id := uuid.New().String()
 	_ = os.WriteFile(path, []byte(id), 0600)
 	return id
+}
+
+// assignmentsInterval is how often the agent re-reads its camera placement.
+// The request is a cheap 304 when nothing changed.
+func assignmentsInterval() time.Duration {
+	if raw := os.Getenv("AGENT_ASSIGNMENTS_INTERVAL"); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			return d
+		}
+	}
+	return 30 * time.Second
 }
 
 // loadCamerasFromEnv parses AGENT_CAMERAS of the form

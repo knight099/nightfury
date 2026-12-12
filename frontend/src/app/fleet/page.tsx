@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { StatusDot } from "@/components/shared/status-dot";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { FleetAgent, FleetCamera, FleetResponse } from "@/types";
+import { QueryError } from "@/components/shared/query-error";
 
 /**
  * Fleet view — how many cameras this site can actually analyse, and which ones
@@ -27,7 +28,7 @@ export default function FleetPage() {
 
   const activeSiteId = siteId ?? sites?.[0]?.id ?? null;
 
-  const { data: fleet, isLoading } = useQuery({
+  const { data: fleet, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["fleet", activeSiteId],
     queryFn: () => api.getSiteFleet(activeSiteId as string),
     enabled: !!activeSiteId,
@@ -80,7 +81,9 @@ export default function FleetPage() {
         </select>
       </header>
 
-      {isLoading || !fleet ? (
+      {isError ? (
+        <QueryError error={error} onRetry={refetch} what="fleet" />
+      ) : isLoading || !fleet ? (
         <Skeleton className="h-64 w-full" />
       ) : (
         <>
@@ -264,6 +267,9 @@ function AgentCard({
         />
       </div>
 
+      {backlogText(agent) && (
+        <p className="mt-2 text-xs text-amber-400">{backlogText(agent)}</p>
+      )}
       {agent.load_reason && (
         <p className="mt-2 text-xs text-amber-400">{agent.load_reason}</p>
       )}
@@ -294,6 +300,14 @@ function AgentCard({
       )}
     </article>
   );
+}
+
+function backlogText(agent: FleetAgent): string | null {
+  if (!agent.event_backlog) return null;
+  const age = agent.event_backlog_oldest_seconds;
+  const ago =
+    age == null ? "" : age < 120 ? ` (oldest ${age}s)` : age < 7200 ? ` (oldest ${Math.round(age / 60)}m)` : ` (oldest ${Math.round(age / 3600)}h)`;
+  return `${agent.event_backlog} event${agent.event_backlog === 1 ? "" : "s"} waiting to upload${ago}`;
 }
 
 function LoadBadge({ agent }: { agent: FleetAgent }) {

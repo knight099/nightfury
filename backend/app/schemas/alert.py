@@ -1,7 +1,11 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+RuleMode = Literal["live", "shadow"]
 
 
 class CreateAlertRuleRequest(BaseModel):
@@ -19,6 +23,7 @@ class CreateAlertRuleRequest(BaseModel):
     # Ordered rungs: [{after_seconds, channels, contacts}]. Empty = notify
     # once and never chase, which is the existing behaviour.
     escalation: list[dict] = []
+    mode: RuleMode = "live"
 
 
 class UpdateAlertRuleRequest(BaseModel):
@@ -34,6 +39,7 @@ class UpdateAlertRuleRequest(BaseModel):
     webhook_url: str | None = None
     cooldown_seconds: int | None = None
     enabled: bool | None = None
+    mode: RuleMode | None = None
 
 
 class AlertRuleResponse(BaseModel):
@@ -52,11 +58,14 @@ class AlertRuleResponse(BaseModel):
     cooldown_seconds: int
     escalation: list[dict] = []
     enabled: bool
+    mode: str = "live"
+    schema_version: int = 1
+    # Shadow rules only: how many events it matched in the last 7 days.
+    shadow_matches_7d: int | None = None
     created_at: datetime
     deleted_at: datetime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AlertHistoryResponse(BaseModel):
@@ -68,8 +77,7 @@ class AlertHistoryResponse(BaseModel):
     status: str
     sent_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TestNotificationResponse(BaseModel):

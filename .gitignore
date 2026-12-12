@@ -57,6 +57,7 @@ backend/alembic/versions/__pycache__/
 
 # Agent local secrets / build output
 agent/state/
+agent/pipeline/state/
 agent/nightwatch-agent
 
 # Private keys / secrets
@@ -68,3 +69,9 @@ agent/nightwatch-agent
 
 # Superpowers SDD scratch (ledger, briefs, review packages)
 .superpowers/
+
+# Built binaries (release artifacts come from CI)
+agent/agent
+agent/nightwatch-agent
+relay/nightwatch-relay
+dump.rdb

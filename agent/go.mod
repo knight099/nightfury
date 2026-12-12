@@ -2,21 +2,14 @@ module github.com/nightwatch/agent
 
 go 1.26.3
 
-replace github.com/nightwatch/proto/gen/go/tunnelpb => ../proto/gen/go/tunnelpb
-
-replace github.com/nightwatch/relay => ../relay
-
 require (
 	github.com/bluenviron/gortsplib/v5 v5.5.3
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
-	github.com/nightwatch/proto/gen/go/tunnelpb v0.0.0-00010101000000-000000000000
-	github.com/nightwatch/relay v0.0.0-00010101000000-000000000000
 	github.com/pion/rtp v1.10.2
 	github.com/pion/webrtc/v4 v4.2.13
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/stretchr/testify v1.11.1
-	google.golang.org/grpc v1.81.1
 )
 
 require (
@@ -41,9 +34,6 @@ require (
 	golang.org/x/crypto v0.51.0 // indirect
 	golang.org/x/net v0.54.0 // indirect
 	golang.org/x/sys v0.44.0 // indirect
-	golang.org/x/text v0.37.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260226221140-a57be14db171 // indirect
-	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

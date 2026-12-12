@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/store";
 import { useChatContextStore } from "@/lib/chatContext";
 import { JourneyCard } from "@/components/map/JourneyCard";
+import { AppearanceMatchesCard } from "@/components/reid/AppearanceMatchesCard";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Page, Card, ErrorBox, Btn, BackLink, Pill, inputClass } from "@/components/v2/ui";
 import type { Event } from "@/types";
@@ -75,6 +76,18 @@ export default function EventDetailPageV2() {
     onSuccess: invalidate,
   });
 
+  const { data: sirenData } = useQuery({
+    queryKey: ["event-sirens", id],
+    queryFn: () => api.getEventSirens(id as string),
+    enabled: !!id && canFeedback,
+    retry: false,
+  });
+  const sirens = sirenData?.sirens ?? [];
+
+  const sirenMutation = useMutation({
+    mutationFn: (output: string) => api.soundSiren(id as string, output),
+  });
+
   if (isLoading) {
     return (
       <Page>
@@ -133,6 +146,7 @@ export default function EventDetailPageV2() {
           connected camera. Journeys are adjacency + timing, never re-ID. */}
       <div className="mb-4">
         <JourneyCard eventId={event.id} />
+        <AppearanceMatchesCard eventId={event.id} />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -202,6 +216,33 @@ export default function EventDetailPageV2() {
             )}
           </Section>
 
+          {canFeedback && sirens.length > 0 && (
+            <Section label="Respond">
+              <div className="flex flex-wrap gap-1.5">
+                {sirens.map((name) => (
+                  <Btn
+                    key={name}
+                    variant="danger"
+                    onClick={() => sirenMutation.mutate(name)}
+                    disabled={sirenMutation.isPending}
+                  >
+                    Sound siren: {name}
+                  </Btn>
+                ))}
+              </div>
+              {sirenMutation.isSuccess && (
+                <p className="text-[11.5px] text-[oklch(72%_0.01_265)] mt-2">
+                  Sent to the edge box.
+                </p>
+              )}
+              {sirenMutation.isError && (
+                <p className="text-[11.5px] text-[oklch(70.4%_0.191_22.216)] mt-2">
+                  {(sirenMutation.error as Error).message}
+                </p>
+              )}
+            </Section>
+          )}
+
           <Section label="Camera">
             <p className="text-[11.5px] font-mono text-[oklch(72%_0.01_265)] break-all">
               {event.camera_id}
@@ -213,6 +254,12 @@ export default function EventDetailPageV2() {
             <p className="text-[11.5px] text-[oklch(55%_0.01_265)] mt-1">
               Raw confidence: {event.confidence.toFixed(4)}
             </p>
+            {event.verification && (
+              <p className="text-[11.5px] text-[oklch(72%_0.01_265)] mt-1">
+                Gemini check before call/siren: {event.verification}
+                {event.verification_reason ? ` (${event.verification_reason})` : ""}
+              </p>
+            )}
           </Section>
 
           <Section label="Detection feedback">

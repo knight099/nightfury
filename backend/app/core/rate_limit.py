@@ -72,6 +72,7 @@ async def check_rate_limit(
 # Each entry: (method or "*", path, limit, window_seconds, scope)
 # scope: "ip" -> key by client IP, "session" -> key by bearer-token tail
 _ROUTE_RULES: list[tuple[str, str, int, int, str]] = [
+    ("POST", "/api/assistant/message", 20, 60, "session"),
     ("POST", "/api/auth/login", 10, 60, "ip"),
     ("POST", "/api/auth/signup", 5, 3600, "ip"),
     ("POST", "/api/agents/pair", 20, 3600, "ip"),
@@ -88,15 +89,34 @@ _ROUTE_RULES: list[tuple[str, str, int, int, str]] = [
     ("POST", "/api/devices/provision", 30, 3600, "ip"),
 ]
 
+# Routes whose limit is the security control itself (credential and pairing
+# code guessing). When Redis is unreachable these refuse with 503 instead of
+# running unlimited; everything else still fails open.
+_FAIL_CLOSED_PATHS = frozenset({
+    "/api/auth/login",
+    "/api/devices/claim",
+    "/api/devices/provision",
+    "/api/agents/pair",
+})
+
 # Catch-all for authenticated API traffic.
 _AUTHENTICATED_API_LIMIT = 120
 _AUTHENTICATED_API_WINDOW = 60
 
 
 def _client_ip(request: Request) -> str:
+    """Client IP for rate limiting, resistant to X-Forwarded-For spoofing.
+
+    Clients can put anything at the left of X-Forwarded-For; only the entries
+    appended by our own proxies are trustworthy. With N trusted hops the
+    real client is the Nth entry from the right.
+    """
+    hops = settings.trusted_proxy_hops
     fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()
+    if fwd and hops > 0:
+        parts = [p.strip() for p in fwd.split(",") if p.strip()]
+        if parts:
+            return parts[-hops] if len(parts) >= hops else parts[0]
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
@@ -167,10 +187,19 @@ def _resolve_rules(request: Request) -> list[Tuple[str, int, int]]:
     return rules
 
 
+def _unavailable() -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "temporarily unavailable, try again shortly"},
+        headers={"Retry-After": "5"},
+    )
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Enforce per-route Redis sliding-window rate limits.
 
-    Fails open: any error talking to Redis is logged and the request proceeds.
+    Fails open on Redis errors (logged), except on ``_FAIL_CLOSED_PATHS``,
+    which answer 503 rather than run without their brute-force limit.
     """
 
     async def dispatch(self, request: Request, call_next):
@@ -181,6 +210,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not rules:
             return await call_next(request)
 
+        fail_closed = request.url.path in _FAIL_CLOSED_PATHS
+
         try:
             redis_client = await get_redis()
         except Exception:
@@ -189,6 +220,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 "rate_limit_check_failed request_id=%s (redis unavailable)",
                 request_id, exc_info=True,
             )
+            if fail_closed:
+                return _unavailable()
             return await call_next(request)
 
         # Every applicable rule must pass — a route-specific rule and the
@@ -204,6 +237,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                     "rate_limit_check_failed request_id=%s key=%s", request_id, key,
                     exc_info=True,
                 )
+                if fail_closed:
+                    return _unavailable()
                 continue
 
             if not allowed:

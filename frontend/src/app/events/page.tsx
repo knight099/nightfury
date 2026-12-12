@@ -10,6 +10,7 @@ import { Check, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuthStore } from "@/lib/store";
 import { useEventsSocket } from "@/lib/useEventsSocket";
 import type { Event, PaginatedResponse } from "@/types";
+import { QueryError } from "@/components/shared/query-error";
 
 export default function EventsPage() {
   const queryClient = useQueryClient();
@@ -22,7 +23,7 @@ export default function EventsPage() {
   // needs attention, not to browse everything that ever happened.
   const [status, setStatus] = useState("open");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["events", page, eventType, severity, status],
     queryFn: () =>
       api.getEvents({
@@ -125,6 +126,7 @@ export default function EventsPage() {
 
       {/* Event List */}
       <div className="bg-[#111111] rounded-lg border border-[#2A2A2A] overflow-hidden">
+        {isError && <div className="p-3"><QueryError error={error} onRetry={refetch} what="events" /></div>}
         {isLoading && (
           <div className="p-3 space-y-2">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -132,7 +134,7 @@ export default function EventsPage() {
             ))}
           </div>
         )}
-        {!isLoading && events.length === 0 && (
+        {!isLoading && !isError && events.length === 0 && (
           <div className="p-10 text-center">
             <p className="text-sm text-[#A3A3A3]">Nothing here yet.</p>
             <p className="mt-1 text-xs text-[#666666]">

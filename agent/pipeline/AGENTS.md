@@ -1,22 +1,23 @@
 # Nightwatch Worker — Agent Rules
 
 ## What's Already Built
-- 12 source files implementing the full stream-to-event pipeline
+- The full stream-to-event pipeline, supervised as a child process by the Go agent on the edge box
 - Stream ingest: FFmpeg subprocess decoding to 720p raw frames, RTSP pull + RTMP push, auto-reconnect
 - Motion detection: frame differencing gate (saves ~80% of Gemini API cost)
 - Frame sampling: adaptive IDLE/ACTIVE state machine with deduplication
 - Gemini Vision: async client with circuit breaker, structured JSON parsing, confidence filtering
-- Event packaging: annotated snapshots (WebP), 10s H.264 clips, GCS upload, backend POST
+- OpenAI (ChatGPT) vision as second provider: `vision_router.py` orders providers by `VISION_PROVIDERS` (default `gemini,openai`) and falls back only when one could not answer. On an edge box OpenAI calls go through the backend (`/api/edge/vision/openai`); no OpenAI key on the device
+- Event packaging: annotated snapshots (WebP), 10s H.264 clips, written to the persist-first disk outbox (`event_outbox.py`), then GCS upload and backend POST with `client_event_id`, retried until the backend has it
 - Supervisor: multi-camera management, health reporting, auto-restart dead workers
-- 10 unit tests passing (motion detector, ring buffer, prompt builder)
-- NOT yet done: nginx-rtmp config, SQLite offline queue, integration tests, GCE deployment
+- Unit tests in `tests/` (run `python -m pytest -q`; also run in CI)
+- NOT yet done: integration tests against real NVR hardware
 
 ## What This Service Does
 Processes camera streams: decodes video → detects motion → calls Gemini Vision AI → packages events (snapshot + clip) → uploads to GCS → posts to backend API.
 
 ## Tech Stack
 - Python 3.11+, asyncio, FFmpeg (subprocess), OpenCV, google-genai SDK, httpx
-- Runs on GCE VMs or any Linux/Mac machine with FFmpeg
+- Runs on the customer's edge box beside the Go agent (any Linux machine with FFmpeg)
 
 ## Key Decisions Already Made — Don't Change
 - FFmpeg subprocess for stream decoding (not OpenCV VideoCapture — unreliable for RTSP)
@@ -24,8 +25,8 @@ Processes camera streams: decodes video → detects motion → calls Gemini Visi
 - Ring buffer is a simple deque of numpy arrays (not disk-based)
 - One CameraWorker per camera (isolated asyncio task, not process)
 - Supervisor manages all workers + handles restarts
-- Camera configs from JSON file (not pulled from backend API in MVP)
-- Circuit breaker on Gemini: 10 failures → 30s pause
+- Camera configs from `GET /internal/assignments` (device token); `cameras.json` only as a cold-start fallback
+- Circuit breaker on each vision provider: 10 failures → 30s pause
 - Gemini auth: Vertex AI ADC primary; falls back to `GEMINI_API_KEY` (AI Studio) on auth failure if set
 
 ## Pipeline Order (Never Reorder)

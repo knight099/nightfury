@@ -6,10 +6,11 @@ import os
 from config import config
 from models import CameraConfig
 from camera_worker import CameraWorker
-from capacity import CapacityTracker
-from gemini_client import GeminiClient
+from capacity import CapacityTracker, SystemLoad
+from vision_router import VisionRouter
 from api_client import ApiClient
-from mjpeg_server import MJPEGServer
+from event_outbox import OutboxSender, get_outbox
+from gcs_uploader import GCSUploader
 
 logger = logging.getLogger(__name__)
 
@@ -69,11 +70,11 @@ class WorkerSupervisor:
     def __init__(self):
         self.workers: dict[str, CameraWorker] = {}  # camera_id → worker
         self.api_client = ApiClient()  # used by supervisor for assignments; also brokers Gemini tokens
-        self.gemini = GeminiClient(self.api_client)  # shared across all workers
-        self.mjpeg_server = MJPEGServer(lambda cid: self.workers.get(cid))
+        self.gemini = VisionRouter(self.api_client)  # Gemini and/or OpenAI, shared across all workers
         # config.max_cameras is now a ceiling an operator can set, not the
         # capacity itself — the box measures what it can actually run.
         self.capacity = CapacityTracker(config.max_cameras)
+        self.system_load = SystemLoad()
         # Cameras the backend assigned that this box could not start. Reported
         # every heartbeat so the backend can mark them unassigned and place
         # them elsewhere. Never silently dropped.
@@ -94,10 +95,9 @@ class WorkerSupervisor:
         for cam_config in cameras:
             await self._start_worker(cam_config)
 
-        await self.mjpeg_server.start()
-
         reconcile_task = asyncio.create_task(self._reconcile_loop())
         setup_task = asyncio.create_task(self._setup_loop())
+        outbox_task = asyncio.create_task(self._outbox_loop())
         try:
             while True:
                 await asyncio.sleep(config.health_report_interval)
@@ -109,17 +109,33 @@ class WorkerSupervisor:
                 await reconcile_task
             except (asyncio.CancelledError, Exception):
                 pass
-            setup_task.cancel()
-            try:
-                await setup_task
-            except (asyncio.CancelledError, Exception):
-                pass
-            await self.mjpeg_server.stop()
+            for task in (setup_task, outbox_task):
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
             await self._stop_all()
             try:
                 await self.api_client.close()
             except Exception as e:
                 logger.debug(f"api_client close error: {e}")
+
+    async def _outbox_loop(self):
+        """Deliver persisted events the immediate attempt could not."""
+        try:
+            outbox = get_outbox()
+            await outbox.import_legacy(config.legacy_offline_queue_path)
+        except Exception as e:
+            logger.error(f"event outbox unavailable: {e}")
+            return
+        sender = OutboxSender(outbox, self.api_client, GCSUploader(self.api_client))
+        while True:
+            try:
+                await sender.drain()
+            except Exception as e:
+                logger.warning(f"outbox drain failed: {e}")
+            await asyncio.sleep(config.outbox_drain_interval_seconds)
 
     async def _cold_start_configs(self) -> list[CameraConfig]:
         """Try backend first, fall back to cameras.json on failure."""
@@ -249,15 +265,18 @@ class WorkerSupervisor:
                     frames.append(buf.tobytes())
             await asyncio.sleep(interval)
 
+        # Measured tokens go back with the result, so the backend can replace
+        # the flat estimate it charged at dispatch with the real cost.
+        usage: dict = {}
         try:
-            proposal = await analyze_scene(self.gemini, frames, name, width, height)
+            proposal = await analyze_scene(self.gemini, frames, name, width, height, usage_out=usage)
         except SceneAnalysisError as exc:
-            await self.api_client.post_setup_result(camera_id, {"error": str(exc)})
+            await self.api_client.post_setup_result(camera_id, {"error": str(exc), "usage": usage or None})
             return
 
         await self.api_client.post_setup_result(
             camera_id,
-            {"proposal": proposal, "frame_width": width, "frame_height": height},
+            {"proposal": proposal, "frame_width": width, "frame_height": height, "usage": usage or None},
         )
         logger.info(f"[{name}] setup proposal submitted")
 
@@ -318,6 +337,13 @@ class WorkerSupervisor:
         for camera_id in list(self.workers.keys()):
             await self._stop_worker(camera_id)
 
+    async def _event_backlog(self) -> dict | None:
+        try:
+            return await get_outbox().stats()
+        except Exception as e:
+            logger.debug(f"outbox stats failed: {e}")
+            return None
+
     async def _health_check(self):
         """Check worker health, revise capacity, and send ONE batched heartbeat."""
         dead_workers = []
@@ -355,6 +381,8 @@ class WorkerSupervisor:
             load_state=load_state,
             load_reason=load_reason,
             rejected_cameras=sorted(self.rejected),
+            event_backlog=await self._event_backlog(),
+            system=self.system_load.read(),
         )
 
         # Restart dead workers

@@ -115,10 +115,6 @@ class FootfallCounter:
             self._last_totals[name] = current
         return out
 
-    @property
-    def active_tracks(self) -> int:
-        return len(self._bytetrack.tracked_tracks)
-
 
 def lines_from_config(raw: list) -> list[CountingLine]:
     """Build counting lines from a camera's config, skipping malformed ones.

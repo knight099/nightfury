@@ -3,10 +3,7 @@ package webrtcsignal
 import (
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,28 +30,28 @@ const DefaultMaxSessions = 6
 
 // ViewerServer handles browser-facing WebRTC signaling.
 type ViewerServer struct {
-	secret   string // STREAM_TOKEN_SECRET shared with backend
-	registry *republish.Registry
+	secret string // STREAM_TOKEN_SECRET shared with backend
+	// source starts a camera's RTSP pull on demand and stops it when the
+	// last viewer leaves.
+	source StreamSource
 
 	maxSessions int
 	mu          sync.Mutex
 	active      int
 }
 
-func NewViewerServer(secret string, reg *republish.Registry) *ViewerServer {
-	return &ViewerServer{secret: secret, registry: reg, maxSessions: DefaultMaxSessions}
+// StreamSource hands out a camera's frame buffer for one viewer, starting
+// the pull if needed. release must be called once when the viewer leaves.
+type StreamSource interface {
+	// quality is "sub" (grids, phones) or "main" (full screen).
+	Acquire(cameraID, quality string) (pub *republish.Publisher, release func(), err error)
+	Known(cameraID string) bool
 }
 
-// SetMaxSessions overrides the concurrent-session cap. A value <= 0 restores
-// the default rather than disabling the limit — "unlimited" is not a state
-// this box can safely be in.
-func (s *ViewerServer) SetMaxSessions(n int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if n <= 0 {
-		n = DefaultMaxSessions
-	}
-	s.maxSessions = n
+// NewViewerServerWithSource serves cameras from src, pulling each one only
+// while it is being watched.
+func NewViewerServerWithSource(secret string, src StreamSource) *ViewerServer {
+	return &ViewerServer{secret: secret, source: src, maxSessions: DefaultMaxSessions}
 }
 
 // acquireSession reserves a slot, or reports that the box is full.
@@ -77,23 +74,6 @@ func (s *ViewerServer) releaseSession() {
 	}
 }
 
-// ActiveSessions reports current live-view load, for heartbeat/telemetry.
-func (s *ViewerServer) ActiveSessions() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.active
-}
-
-type viewRequest struct {
-	CameraID  string `json:"camera_id"`
-	ViewToken string `json:"view_token"`
-	Offer     string `json:"offer"`
-}
-
-type viewResponse struct {
-	Answer string `json:"answer"`
-}
-
 // verifyToken validates the HMAC token produced by the backend's
 // sign_stream_token() helper: "<expires_at_unix>.<hex_hmac_sha256>".
 func (s *ViewerServer) verifyToken(cameraID, token string) bool {
@@ -113,69 +93,6 @@ func (s *ViewerServer) verifyToken(cameraID, token string) bool {
 	_, _ = mac.Write([]byte(msg))
 	expected := fmt.Sprintf("%x", mac.Sum(nil))
 	return hmac.Equal([]byte(expected), []byte(parts[1]))
-}
-
-func (s *ViewerServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-	if r.Method == http.MethodOptions {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req viewRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad json", http.StatusBadRequest)
-		return
-	}
-
-	answer, err := s.HandleOffer(req.CameraID, req.ViewToken, webrtc.SessionDescription{
-		Type: webrtc.SDPTypeOffer,
-		SDP:  req.Offer,
-	})
-	if err != nil {
-		switch {
-		case errors.Is(err, ErrInvalidToken):
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-		case errors.Is(err, ErrMissingSecret):
-			// Server misconfiguration, not a caller problem — but we still
-			// refuse to serve the stream (fail closed).
-			http.Error(w, "view token secret not configured", http.StatusServiceUnavailable)
-		case errors.Is(err, ErrTooManySessions):
-			// 503 + Retry-After: this is a capacity condition, not a client
-			// mistake, and it clears on its own when a viewer disconnects.
-			w.Header().Set("Retry-After", "5")
-			http.Error(w, "too many live viewers on this appliance", http.StatusServiceUnavailable)
-		case errors.Is(err, ErrCameraNotFound):
-			http.Error(w, "camera not on relay", http.StatusNotFound)
-		case errors.Is(err, ErrBadOffer):
-			// Malformed/incompatible remote SDP offer is a client error,
-			// matching the original ServeHTTP's 400 for this stage.
-			http.Error(w, err.Error(), http.StatusBadRequest)
-		case errors.Is(err, ErrCodecRegistration):
-			http.Error(w, "codec registration failed", http.StatusInternalServerError)
-		case errors.Is(err, ErrPeerConnectionInit):
-			http.Error(w, "peer connection failed", http.StatusInternalServerError)
-		case errors.Is(err, ErrTrackCreate):
-			http.Error(w, "track create failed", http.StatusInternalServerError)
-		case errors.Is(err, ErrAddTrack):
-			http.Error(w, "add track failed", http.StatusInternalServerError)
-		case errors.Is(err, ErrCreateAnswer):
-			http.Error(w, "create answer failed", http.StatusInternalServerError)
-		case errors.Is(err, ErrSetLocal):
-			http.Error(w, "set local failed", http.StatusInternalServerError)
-		default:
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		}
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(viewResponse{Answer: answer.SDP})
 }
 
 // viewerPump drains Annex-B H.264 frames from the publisher ring and writes

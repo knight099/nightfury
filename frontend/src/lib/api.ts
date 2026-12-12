@@ -1,6 +1,10 @@
 import type {
+  AppearanceMatches,
+  OpsMetrics,
+  Analytics,
   AgentSummary,
   AlertRule,
+  NotifyContact,
   Camera,
   ChannelsResponse,
   ChatMessage,
@@ -41,6 +45,9 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://nightfury-backend.v
  * existing `catch (e) { e instanceof Error ? e.message : ... }` caller keeps
  * working unchanged.
  */
+/** Live view: NVR sub-stream for grids and phones, main stream for full screen. */
+export type LiveQuality = "main" | "sub";
+
 export class ApiError extends Error {
   status: number;
 
@@ -63,6 +70,31 @@ type CreateCameraRequest = {
   idle_fps?: number;
   active_fps?: number;
 };
+
+export type QuickActionView = {
+  event_id: string;
+  event_type: string;
+  severity: string;
+  description: string | null;
+  timestamp: string;
+  camera_name: string | null;
+  status: string;
+  feedback: string | null;
+  snapshot_url: string | null;
+  sirens: string[];
+};
+
+async function quickRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(body.detail || `HTTP ${res.status}`, res.status);
+  }
+  return res.json();
+}
 
 class ApiClient {
   private token: string | null = null;
@@ -139,8 +171,9 @@ class ApiClient {
     });
   }
 
-  async updateCamera(id: string, data: Partial<Camera>) {
-    return this.request<Camera>(`/api/cameras/${id}`, {
+  async updateCamera(id: string, data: Partial<Camera>, expectedAgentId?: string) {
+    const scope = expectedAgentId ? `?expected_agent_id=${encodeURIComponent(expectedAgentId)}` : "";
+    return this.request<Camera>(`/api/cameras/${id}${scope}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     });
@@ -181,15 +214,20 @@ class ApiClient {
     return res.json();
   }
 
-  async getCameraStreamUrl(cameraId: string): Promise<{ url: string; expires_at: number }> {
-    return this.request(`/api/cameras/${cameraId}/stream-url`);
-  }
-
-  async cameraWebRTCOffer(cameraId: string, offer: string): Promise<{ answer: string }> {
+  async cameraWebRTCOffer(cameraId: string, offer: string, quality: LiveQuality = "main"): Promise<{ answer: string }> {
     return this.request<{ answer: string }>(`/api/cameras/${cameraId}/webrtc-offer`, {
       method: "POST",
-      body: JSON.stringify({ offer }),
+      body: JSON.stringify({ offer, quality }),
     });
+  }
+
+  async getAnalytics(days = 30, siteId?: string): Promise<Analytics> {
+    const site = siteId ? `&site_id=${siteId}` : "";
+    return this.request<Analytics>(`/api/analytics?days=${days}${site}`);
+  }
+
+  async getOpsMetrics(days = 7): Promise<OpsMetrics> {
+    return this.request<OpsMetrics>(`/api/metrics/ops?days=${days}`);
   }
 
   async getIceServers(): Promise<{ iceServers: RTCIceServer[] }> {
@@ -224,6 +262,30 @@ class ApiClient {
     return this.request<{ status: string }>(`/api/events/${id}/feedback`, {
       method: "POST",
       body: JSON.stringify({ feedback, label }),
+    });
+  }
+
+  async getEventSirens(id: string) {
+    return this.request<{ sirens: string[] }>(`/api/events/${id}/sirens`);
+  }
+
+  async soundSiren(id: string, output: string) {
+    return this.request<{ status: string }>(`/api/events/${id}/siren`, {
+      method: "POST",
+      body: JSON.stringify({ output }),
+    });
+  }
+
+  // One-tap response links from alert messages. No login: the token is the
+  // credential, so these never send the Authorization header.
+  async getQuickAction(token: string) {
+    return quickRequest<QuickActionView>(`/api/quick/${encodeURIComponent(token)}`);
+  }
+
+  async doQuickAction(token: string, action: "acknowledge" | "false_alarm" | "siren", output?: string) {
+    return quickRequest<QuickActionView>(`/api/quick/${encodeURIComponent(token)}`, {
+      method: "POST",
+      body: JSON.stringify({ action, output }),
     });
   }
 
@@ -285,6 +347,22 @@ class ApiClient {
   async getEventJourney(eventId: string, windowMinutes?: number) {
     const qs = windowMinutes ? `?window_minutes=${windowMinutes}` : "";
     return this.request<Journey>(`/api/events/${eventId}/journey${qs}`);
+  }
+
+  async getAppearanceMatches(eventId: string, windowMinutes?: number) {
+    const qs = windowMinutes ? `?window_minutes=${windowMinutes}` : "";
+    return this.request<AppearanceMatches>(`/api/events/${eventId}/appearance-matches${qs}`);
+  }
+
+  async getReidSetting() {
+    return this.request<{ enabled: boolean; caveat: string }>("/api/settings/org/reid");
+  }
+
+  async setReidSetting(enabled: boolean) {
+    return this.request<{ enabled: boolean; caveat: string }>("/api/settings/org/reid", {
+      method: "PUT",
+      body: JSON.stringify({ enabled }),
+    });
   }
 
   // ─── Fleet ───────────────────────────────────────────────────────────────
@@ -525,6 +603,7 @@ class ApiClient {
 
   // Chat
   async chatSend(body: {
+    agent_id?: string;
     message: string;
     conversation_id?: string;
     camera_id?: string | null;
@@ -658,6 +737,13 @@ class ApiClient {
   async approveSetupProposal(proposalId: string) {
     return this.request<unknown>(`/api/setup-proposals/${proposalId}/approve`, {
       method: "POST",
+    });
+  }
+
+  async applySuggestedAlert(proposalId: string, contacts: NotifyContact[]) {
+    return this.request<AlertRule>(`/api/setup-proposals/${proposalId}/apply-alert`, {
+      method: "POST",
+      body: JSON.stringify({ notify_contacts: contacts }),
     });
   }
 

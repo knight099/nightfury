@@ -1,9 +1,11 @@
+import asyncio
 import logging
 import uuid
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
+from app.core.bus import EVENTS_CHANNEL, bus
 from app.core.database import async_session_factory
 from app.core.dependencies import permitted_site_ids
 from app.core.sessions import session_manager
@@ -12,6 +14,9 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# How often an open feed re-checks its session and site access.
+RECHECK_SECONDS = 60
 
 
 class Subscriber:
@@ -78,8 +83,25 @@ ws_manager = ConnectionManager()
 
 
 async def broadcast_to_org(org_id: str, payload: dict) -> None:
-    """Module-level helper to broadcast a payload to all WS clients of an org."""
+    """Broadcast a payload to every dashboard socket of an org, on every
+    backend instance.
+
+    With the Redis bus running, the payload is published once and each
+    instance (this one included) delivers to its own sockets. Without it
+    (Redis down, tests, single process), delivery is local only.
+    """
+    if bus.running and await bus.publish(EVENTS_CHANNEL, {"org_id": org_id, "data": payload}):
+        return
     await ws_manager.broadcast_to_org(org_id, payload)
+
+
+async def _deliver_from_bus(body: dict) -> None:
+    org_id, data = body.get("org_id"), body.get("data")
+    if isinstance(org_id, str) and isinstance(data, dict):
+        await ws_manager.broadcast_to_org(org_id, data)
+
+
+bus.on("events", _deliver_from_bus)
 
 
 async def _load_site_scope(user_id: str) -> list[uuid.UUID] | None:
@@ -96,6 +118,10 @@ async def _load_site_scope(user_id: str) -> list[uuid.UUID] | None:
         if user is None:
             return []  # Unknown user: deliver nothing.
         return permitted_site_ids(user)
+
+
+def _as_set(site_ids):
+    return None if site_ids is None else {str(s) for s in site_ids}
 
 
 @router.websocket("/ws/events")
@@ -129,8 +155,32 @@ async def websocket_events(
             return
 
     await ws_manager.connect(websocket, effective_org, site_ids)
+
+    async def recheck() -> None:
+        # The session was checked once at connect; logout, a forced logout,
+        # expiry or a change of site access must also end the live feed.
+        while True:
+            await asyncio.sleep(RECHECK_SECONDS)
+            current = await session_manager.validate_session(token, ip, user_agent, touch=False)
+            if not current:
+                await websocket.close(code=4001, reason="Session ended")
+                return
+            if role != "super_admin":
+                try:
+                    scope = await _load_site_scope(session.get("user_id", ""))
+                except Exception:  # noqa: BLE001
+                    continue  # transient DB error: keep the old scope, retry next round
+                if _as_set(scope) != _as_set(site_ids):
+                    # Client reconnects and is subscribed with the new scope.
+                    await websocket.close(code=4003, reason="Access changed")
+                    return
+
+    checker = asyncio.create_task(recheck())
     try:
         while True:
             await websocket.receive_text()
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, RuntimeError):
+        pass  # RuntimeError: receive after the checker closed the socket
+    finally:
+        checker.cancel()
         ws_manager.disconnect(websocket, effective_org)

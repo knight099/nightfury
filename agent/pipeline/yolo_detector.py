@@ -1,11 +1,12 @@
 import logging
+import threading
 from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
 
 from config import config
-from models import BoundingBox, CameraConfig, DetectedEvent
+from models import EDGE_ONLY_EVENT_TYPES, BoundingBox, CameraConfig, DetectedEvent
 from sv_vendor import Detections, PolygonZone, Position
 
 logger = logging.getLogger(__name__)
@@ -138,7 +139,7 @@ def decide(
     None. A None result from YoloDetector.detect() means inference errored and
     must be handled by the caller (escalate to Gemini) before decide() is
     ever invoked."""
-    enabled = set(camera_config.enabled_events)
+    enabled = set(camera_config.enabled_events) - EDGE_ONLY_EVENT_TYPES
     if not enabled.issubset(FASTPATH_EVENT_TYPES):
         return Decision(action="escalate")
 
@@ -170,6 +171,7 @@ def _build_events(qualifying: list) -> list:
             for c in group
         ]
         events.append(DetectedEvent(
+            ai_model="yolo26n",
             event_type=event_type,
             confidence=confidence,
             severity="low",
@@ -193,6 +195,7 @@ def _build_events(qualifying: list) -> list:
             else f"{count} people detected in {zone_name} zone"
         )
         events.append(DetectedEvent(
+            ai_model="yolo26n",
             event_type="intrusion",
             confidence=confidence,
             severity="medium",
@@ -216,33 +219,6 @@ COCO_CLASSES = [
     "remote", "keyboard", "cell phone", "microwave", "oven", "toaster", "sink", "refrigerator",
     "book", "clock", "vase", "scissors", "teddy bear", "hair drier", "toothbrush",
 ]
-
-def to_sv_detections(detections: list["YoloDetection"]) -> "Detections":
-    """Adapt this module's postprocessed YOLO output into Detections.
-
-    Purely a data reshape — no re-inference, no re-NMS (NMS already ran in
-    _postprocess via cv2.dnn.NMSBoxes). class_id is looked up positionally
-    against COCO_CLASSES so it round-trips through Detections.data
-    without needing a second class-name map downstream.
-    """
-    if not detections:
-        return Detections.empty()
-    xyxy = np.array(
-        [[d.bbox.x1, d.bbox.y1, d.bbox.x2, d.bbox.y2] for d in detections],
-        dtype=np.float32,
-    )
-    confidence = np.array([d.confidence for d in detections], dtype=np.float32)
-    class_id = np.array(
-        [COCO_CLASSES.index(d.coco_class) if d.coco_class in COCO_CLASSES else -1 for d in detections],
-        dtype=int,
-    )
-    return Detections(
-        xyxy=xyxy,
-        confidence=confidence,
-        class_id=class_id,
-        data={"coco_class": np.array([d.coco_class for d in detections])},
-    )
-
 
 YOLO_SCORE_THRESHOLD = 0.25
 
@@ -285,14 +261,6 @@ class YoloDetector:
         except Exception as e:
             logger.warning(f"YOLO inference failed: {e}")
             return None
-
-    def detect_sv(self, frame) -> "Detections | None":
-        """Detections view of detect(frame) — same fail-soft contract:
-        None means inference errored (escalate), not "nothing found"."""
-        detections = self.detect(frame)
-        if detections is None:
-            return None
-        return to_sv_detections(detections)
 
     def _letterbox(self, frame, size: int):
         h, w = frame.shape[:2]
@@ -338,3 +306,22 @@ class YoloDetector:
                 bbox=BoundingBox(x1=int(fx1), y1=int(fy1), x2=int(fx2), y2=int(fy2), label=coco_class),
             ))
         return detections
+
+
+_shared_lock = threading.Lock()
+_shared: "YoloDetector | None" = None
+
+
+def shared_yolo() -> "YoloDetector":
+    """One YOLO model per box, shared by every camera.
+
+    The detector holds no per-camera state and onnxruntime's
+    InferenceSession.run is thread-safe, so N cameras need one copy of the
+    weights in RAM, not N.
+    """
+    global _shared
+    with _shared_lock:
+        if _shared is None:
+            _shared = YoloDetector()
+        return _shared
+

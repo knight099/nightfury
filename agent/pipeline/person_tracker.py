@@ -64,6 +64,11 @@ class PersonTracker:
         self._sequence_states: dict[int, object] = {}
         self._sequence_states_last_seen: dict[int, float] = {}
 
+    def reset_sequences(self) -> None:
+        """Forget progress when the operator changes the meaning of a step."""
+        self._sequence_states.clear()
+        self._sequence_states_last_seen.clear()
+
     def update(self, poses: list[PersonPose], now: float) -> list[Track]:
         if not poses:
             self._bytetrack.update_with_detections(Detections.empty())

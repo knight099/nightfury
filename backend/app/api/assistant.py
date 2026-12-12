@@ -48,13 +48,12 @@ logger = logging.getLogger(__name__)
 # Defensive import: the google-genai package (or the API key) may be absent
 # in some environments (see gemini.py's own graceful-degradation comment).
 # An ImportError here at module load would take down the whole API, so we
-# fall back to a tuple of no types — `isinstance(exc, ())` is always False,
-# which just means the upstream-error branch below never matches and any
-# genai-raised error falls through to the generic 500 path, same as today.
+# catch only the adapter runtime error if the optional SDK is absent.
 try:
     from google.genai.errors import APIError as GenaiAPIError  # type: ignore
+    ASSISTANT_ERRORS = (RuntimeError, GenaiAPIError)
 except ImportError:  # pragma: no cover - package not installed in this env
-    GenaiAPIError = ()  # type: ignore[assignment]
+    ASSISTANT_ERRORS = (RuntimeError,)
 
 router = APIRouter(prefix="/api/assistant", tags=["assistant"])
 
@@ -173,9 +172,7 @@ async def post_message(
             status_code=429,
             detail="Daily AI budget reached for your organisation.",
         )
-    except RuntimeError as exc:  # Gemini unavailable / empty response
-        raise HTTPException(status_code=503, detail=str(exc))
-    except GenaiAPIError as exc:
+    except ASSISTANT_ERRORS as exc:
         # Upstream google-genai failure (e.g. Gemini's OWN quota exhausted,
         # a ClientError with status 429, or a ServerError). This is NOT the
         # org's spend cap, so it must never be reported as 429 — the
@@ -183,7 +180,7 @@ async def post_message(
         # AI budget is reached," which would be false here. 503 ("assistant
         # temporarily unavailable") is accurate for any upstream failure and
         # still triggers the same fallback-dashboard behavior as RuntimeError.
-        logger.warning("assistant: upstream Gemini error: %s", exc)
+        logger.warning("assistant: upstream error: %s", type(exc).__name__)
         raise HTTPException(
             status_code=503,
             detail="Assistant is temporarily unavailable. Please try again shortly.",
@@ -204,7 +201,12 @@ async def post_message(
     if result.proposal_ids:
         prop_rows = (
             await db.execute(
-                select(Proposal).where(Proposal.id.in_(result.proposal_ids))
+                select(Proposal).where(
+                    Proposal.id.in_(result.proposal_ids),
+                    Proposal.org_id == current.org_id,
+                    Proposal.user_id == current.id,
+                    Proposal.conversation_id == conversation_id,
+                )
             )
         ).scalars().all()
         proposals = [ProposalResponse.model_validate(p) for p in prop_rows]

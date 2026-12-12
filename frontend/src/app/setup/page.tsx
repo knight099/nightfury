@@ -10,6 +10,60 @@ import type { SetupProposal, SetupReviewGroup } from "@/types";
 
 const BATCH_CAP = 50;
 
+interface Suggestion {
+  event_types?: string[];
+  min_severity?: string;
+}
+
+function SuggestedAlert({ proposal, onDone }: { proposal: SetupProposal; onDone: () => void }) {
+  const [phone, setPhone] = useState("");
+  const [channel, setChannel] = useState<"whatsapp" | "sms" | "call">("whatsapp");
+  const suggestion = proposal.proposal?.suggested_alert as Suggestion | null | undefined;
+  const created = typeof proposal.proposal?.alert_rule_id === "string";
+  const apply = useMutation({
+    mutationFn: () => api.applySuggestedAlert(proposal.id, [{ type: channel, value: phone.trim() }]),
+    onSuccess: onDone,
+  });
+
+  if (!suggestion?.event_types?.length) return null;
+  const summary = `${suggestion.event_types.join(", ")} · ${suggestion.min_severity ?? "medium"}+`;
+
+  if (created) {
+    return <p className="mt-2 text-xs text-[#4ADE80]">Suggested alert created ({summary})</p>;
+  }
+  if (proposal.status !== "approved") {
+    return <p className="mt-2 text-xs text-[#666666]">Suggested alert: {summary} — approve the camera first</p>;
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-[#A3A3A3]">Suggested alert: {summary}</span>
+      <select
+        value={channel}
+        onChange={(e) => setChannel(e.target.value as "whatsapp" | "sms" | "call")}
+        className="rounded border border-[#2A2A2A] bg-[#1F1F1F] px-2 py-1 text-[#F5F5F5]"
+      >
+        <option value="whatsapp">WhatsApp</option>
+        <option value="sms">SMS</option>
+        <option value="call">Phone call</option>
+      </select>
+      <input
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        placeholder="+91 98765 43210"
+        className="w-40 rounded border border-[#2A2A2A] bg-[#1F1F1F] px-2 py-1 text-[#F5F5F5] focus:border-[#1E90FF]"
+      />
+      <button
+        onClick={() => apply.mutate()}
+        disabled={!phone.trim() || apply.isPending}
+        className="rounded border border-[#1E90FF]/50 px-2 py-1 text-[#1E90FF] transition-colors hover:bg-[#1E90FF]/10 disabled:opacity-40"
+      >
+        {apply.isPending ? "Creating…" : "Create this alert"}
+      </button>
+      {apply.isError && <span className="text-amber-400">{(apply.error as Error).message}</span>}
+    </div>
+  );
+}
+
 /**
  * Agentic camera setup — pick a batch, let the agent propose, review by group.
  *
@@ -208,6 +262,7 @@ export default function SetupPage() {
                       <p className="mt-1 text-xs text-[#666666]">{p.rationale}</p>
                     )}
                     {p.error && <p className="mt-1 text-xs text-amber-400">{p.error}</p>}
+                    <SuggestedAlert proposal={p} onDone={() => qc.invalidateQueries({ queryKey: ["setup-run", runId] })} />
                   </li>
                 ))}
               </ul>

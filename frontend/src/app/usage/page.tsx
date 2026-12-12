@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/store";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { QueryError } from "@/components/shared/query-error";
 
 interface UsageEntry {
   timestamp: string;
@@ -74,7 +75,7 @@ export default function UsagePage() {
   const [tab, setTab] = useState<"mine" | "org">("mine");
   const [orgDays, setOrgDays] = useState(30);
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["test-camera-usage"],
     queryFn: () => api.request<UsageResponse>("/api/test-camera/usage"),
   });
@@ -177,7 +178,9 @@ export default function UsagePage() {
               <span className="text-xs text-[#666666]">Last 100 calls (Redis)</span>
             </div>
 
-            {isLoading ? (
+            {isError ? (
+              <div className="p-4"><QueryError error={error} onRetry={refetch} what="usage" /></div>
+            ) : isLoading ? (
               <div className="p-4 space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-8 rounded-md" />)}</div>
             ) : history.length === 0 ? (
               <div className="p-6 text-center text-sm text-[#666666]">No usage yet. Try the <a href="/test-camera" className="text-[#1E90FF] hover:underline">Test Camera</a>.</div>

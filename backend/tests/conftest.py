@@ -1,4 +1,13 @@
 import asyncio
+import os
+
+# Real-looking secrets so Settings' placeholder guard passes without DEBUG
+# (DEBUG would turn on SQL echo for the whole suite).
+os.environ.setdefault("SECRET_KEY", "test-secret-key-0123456789abcdef")
+os.environ.setdefault("WORKER_API_KEY", "test-worker-key-0123456789abcdef")
+os.environ.setdefault("STREAM_TOKEN_SECRET", "test-stream-secret-0123456789ab")
+# Tests drive the dispatcher directly; no background delivery against the dev DB.
+os.environ.setdefault("ACTION_WORKER_ENABLED", "false")
 import uuid
 from typing import AsyncGenerator
 
@@ -76,18 +85,19 @@ async def _reset_redis_pool():
     the pool in one test become unusable in the next. Recreating the pool per
     test keeps every test isolated.
     """
-    import redis.asyncio as redis_async
-
     from app.core import redis as redis_module
 
-    redis_module.redis_pool = redis_async.ConnectionPool.from_url(
-        settings.redis_url, decode_responses=True
-    )
+    # The pool lives in app.core.redis._redis_pool and is created lazily by
+    # _get_pool(); clearing it makes this test build a pool on its own loop.
+    redis_module._redis_pool = None
     yield
-    try:
-        await redis_module.redis_pool.disconnect(inuse_connections=True)
-    except Exception:
-        pass
+    pool = redis_module._redis_pool
+    redis_module._redis_pool = None
+    if pool is not None:
+        try:
+            await pool.disconnect(inuse_connections=True)
+        except Exception:
+            pass
 
 
 @pytest_asyncio.fixture

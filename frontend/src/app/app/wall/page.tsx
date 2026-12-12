@@ -151,6 +151,7 @@ function WallTile({ camera }: { camera: Camera }) {
       {visible && !error && (
         <WebRTCPlayer
           cameraId={camera.id}
+          quality="sub"
           className="h-full w-full object-cover"
           onError={(reason) => setError(reason || "Live view unavailable")}
         />

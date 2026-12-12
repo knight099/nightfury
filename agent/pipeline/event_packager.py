@@ -9,8 +9,10 @@ import numpy as np
 
 from config import config
 from gcs_uploader import GCSUploader
-from api_client import ApiClient
+from api_client import EVENT_SCHEMA_VERSION, ApiClient
+from event_outbox import EventOutbox, OutboxSender, get_outbox
 from models import CameraConfig, DetectedEvent
+from reid import get_describer
 from ring_buffer import RingBuffer
 
 logger = logging.getLogger(__name__)
@@ -19,9 +21,11 @@ logger = logging.getLogger(__name__)
 class EventPackager:
     """Packages detected events: annotate snapshot, cut clip, upload, post to API."""
 
-    def __init__(self, gcs: GCSUploader, api: ApiClient):
+    def __init__(self, gcs: GCSUploader, api: ApiClient, outbox: EventOutbox | None = None):
         self.gcs = gcs
         self.api = api
+        self.outbox = outbox or get_outbox()
+        self.sender = OutboxSender(self.outbox, api, gcs)
 
     async def package_and_send(
         self,
@@ -30,32 +34,26 @@ class EventPackager:
         ring_buffer: RingBuffer,
         camera_config: CameraConfig,
     ) -> str | None:
-        """Process event end-to-end. Returns event_id if successful."""
+        """Persist the event to the outbox, then try to deliver it now.
+
+        Returns the event_id once the event is safely on disk, whether or not
+        the backend has it yet — an undelivered event is retried by the
+        supervisor's drain loop, never lost to a failed upload or POST.
+        Returns None only if the event could not even be written locally.
+        """
         event_id = str(uuid.uuid4())
         timestamp = datetime.now(timezone.utc)
         date_path = timestamp.strftime("%Y/%m/%d")
         base_path = f"{camera_config.org_id}/{date_path}/{camera_config.camera_id}/{event_id}"
 
-        # 1. Annotate snapshot
         annotated = self._annotate_frame(frame, event)
-        _, snapshot_bytes = cv2.imencode(".webp", annotated, [cv2.IMWRITE_WEBP_QUALITY, 85])
-
-        # 2. Cut clip from ring buffer
+        ok, snapshot = cv2.imencode(".webp", annotated, [cv2.IMWRITE_WEBP_QUALITY, 85])
         clip_bytes = await self._cut_clip(ring_buffer)
 
-        # 3. Upload to GCS
-        snapshot_url = await self.gcs.upload(
-            f"{base_path}/snapshot.webp", snapshot_bytes.tobytes(), "image/webp"
-        )
-        clip_url = None
-        if clip_bytes:
-            clip_url = await self.gcs.upload(
-                f"{base_path}/clip.mp4", clip_bytes, "video/mp4"
-            )
-
-        # 4. Post to backend API
-        success = await self.api.post_event({
+        payload = {
             "camera_id": camera_config.camera_id,
+            "client_event_id": event_id,
+            "schema_version": EVENT_SCHEMA_VERSION,
             "timestamp": timestamp.isoformat(),
             "event_type": event.event_type,
             "confidence": event.confidence,
@@ -65,18 +63,33 @@ class EventPackager:
                 {"x1": bb.x1, "y1": bb.y1, "x2": bb.x2, "y2": bb.y2, "label": bb.label}
                 for bb in event.bounding_boxes
             ],
-            "snapshot_url": snapshot_url,
-            "clip_url": clip_url,
-            "ai_model": config.gemini_model,
-        })
+            "snapshot_url": None,
+            "clip_url": None,
+            "ai_model": event.ai_model or config.gemini_model,
+        }
+        if camera_config.reid:
+            # From the clean frame, before the boxes are drawn on it.
+            appearance = get_describer().describe(frame, event.bounding_boxes)
+            if appearance:
+                payload["appearance"] = appearance
+        try:
+            await self.outbox.put(
+                event_id, camera_config.camera_id, base_path, payload,
+                snapshot.tobytes() if ok else None, clip_bytes,
+            )
+        except Exception as e:
+            logger.error(f"[{camera_config.name}] could not persist event locally: {e}")
+            return None
 
-        if success:
+        result = await self.sender.deliver(event_id)
+        if result == "sent":
             logger.info(
                 f"[{camera_config.name}] Event posted: {event.event_type} "
                 f"({event.confidence:.0%}) — {event.description}"
             )
-            return event_id
-        return None
+        elif result == "retry":
+            logger.info(f"[{camera_config.name}] Event {event_id} queued in outbox for retry")
+        return event_id
 
     def _annotate_frame(self, frame: np.ndarray, event: DetectedEvent) -> np.ndarray:
         """Draw bounding boxes and labels on frame."""
@@ -104,7 +117,7 @@ class EventPackager:
 
     async def _cut_clip(self, ring_buffer: RingBuffer) -> bytes | None:
         """Extract ~10s clip from ring buffer, encode as H.264 MP4."""
-        frames = ring_buffer.get_window(seconds_before=5, seconds_after=5)
+        frames = ring_buffer.get_window(seconds_before=5)
         if len(frames) < 20:
             return None
 

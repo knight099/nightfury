@@ -200,58 +200,23 @@ async def test_delete_camera(auth_client, db_session, test_org):
 
 
 @pytest.mark.asyncio
-async def test_stream_url_returns_signed_url(auth_client, db_session, test_org):
-    site = _make_site(test_org.id)
-    db_session.add(site)
-    await db_session.flush()
-
-    cam = Camera(
-        org_id=test_org.id,
-        site_id=site.id,
-        name="Stream Cam",
-        ingest_mode="rtsp_pull",
-        rtsp_url="rtsp://example/x",
-    )
-    db_session.add(cam)
-    await db_session.flush()
-
-    resp = await auth_client.get(f"/api/cameras/{cam.id}/stream-url")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert "url" in body
-    assert "expires_at" in body
-    assert str(cam.id) in body["url"]
-    assert "token=" in body["url"]
-
-
-@pytest.mark.asyncio
-async def test_stream_url_other_org_404(auth_client, db_session, test_org):
-    other_org = __import__("app.models.organization", fromlist=["Organization"]).Organization(
-        name="Other", slug=f"other-{uuid.uuid4().hex[:6]}"
-    )
-    db_session.add(other_org)
-    await db_session.flush()
-
-    other_site = _make_site(other_org.id)
-    db_session.add(other_site)
-    await db_session.flush()
-
-    other_cam = Camera(
-        org_id=other_org.id,
-        site_id=other_site.id,
-        name="Their Cam",
-        ingest_mode="rtsp_pull",
-        rtsp_url="rtsp://example/z",
-    )
-    db_session.add(other_cam)
-    await db_session.flush()
-
-    resp = await auth_client.get(f"/api/cameras/{other_cam.id}/stream-url")
-    assert resp.status_code == 404
-
-
-@pytest.mark.asyncio
 async def test_cameras_unauthenticated(client):
     # Required Authorization header missing → 422 Unprocessable Entity
     resp = await client.get("/api/cameras")
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_camera_without_edge_box_is_flagged_not_analysed(auth_client, db_session, test_org):
+    from app.models.site import Site
+    site = Site(org_id=test_org.id, name="No box here")
+    db_session.add(site)
+    await db_session.flush()
+    resp = await auth_client.post("/api/cameras", json={
+        "name": "Gate", "site_id": str(site.id), "ingest_mode": "rtsp_pull",
+        "rtsp_url": "rtsp://10.0.0.9/stream",
+    })
+    assert resp.status_code in (200, 201), resp.text
+    cam = resp.json().get("camera", resp.json())
+    assert cam["agent_id"] is None
+    assert cam["analysed"] is False

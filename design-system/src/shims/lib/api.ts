@@ -41,10 +41,6 @@ class MockApiClient {
     return delay<{ url: string; updated_at: string } | null>(null);
   }
 
-  async getCameraStreamUrl(_cameraId: string) {
-    return delay({ url: "", expires_at: Date.now() + 15 * 60 * 1000 });
-  }
-
   async cameraWebRTCOffer(_cameraId: string, _offer: string) {
     return delay({ answer: "" });
   }

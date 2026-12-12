@@ -4,10 +4,11 @@ import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { QueryError } from "@/components/shared/query-error";
 
 export default function DigestDetailPage() {
   const params = useParams<{ id: string }>();
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["digest", params.id],
     queryFn: () => api.getDigest(params.id!),
     enabled: !!params.id,
@@ -15,7 +16,7 @@ export default function DigestDetailPage() {
 
   if (isLoading) return <div className="space-y-3"><Skeleton className="h-8 w-1/3 rounded-md" /><Skeleton className="h-48 rounded-lg" /></div>;
   if (error)
-    return <p className="text-[#EF4444]">{(error as Error).message}</p>;
+    return <QueryError error={error} onRetry={refetch} what="this digest" />;
   if (!data) return null;
 
   const p = data.payload;
