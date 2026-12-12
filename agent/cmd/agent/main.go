@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-
 	"github.com/google/uuid"
 
 	"github.com/nightwatch/agent/internal/config"
@@ -234,20 +233,12 @@ func main() {
 	go discovery.RunReporter(ctx, backend, tok.DeviceToken, interval)
 	go discovery.RunResolver(ctx, backend, tok.DeviceToken, 10*time.Second)
 
-	cams := loadCamerasFromEnv()
-	if len(cams) == 0 {
-		slog.Warn("no cameras configured (AGENT_CAMERAS env var empty)")
-	}
-
-	// registry holds a short in-memory buffer of recent frames per camera so
-	// a live-view WebRTC viewer can be served directly from this process
-	// (see supervisor.Supervisor.Registry / webrtcsignal.HandleOffer).
+	// Live view serves every camera the backend placed on this box (which is
+	// how wizard-added cameras arrive), plus optional AGENT_CAMERAS for local
+	// testing. Each camera's RTSP pull opens only while someone is watching.
 	registry := republish.NewRegistry()
-
-	sup := &supervisor.Supervisor{
-		Cameras:  cams,
-		Registry: registry,
-	}
+	sup := supervisor.New(loadCamerasFromEnv(), registry)
+	go sup.PollAssignments(ctx, backend, tok.DeviceToken, assignmentsInterval())
 
 	pipelineEnv := append(os.Environ(),
 		"NIGHTWATCH_DEVICE_TOKEN="+tok.DeviceToken,
@@ -269,13 +260,10 @@ func main() {
 			"pipeline_dir", cfg.PipelineDir, "python", pipelinePython)
 	}
 
-	// registry is populated by sup.Run (each camera's RTSP frames are pushed
-	// into its Publisher). If a camera never opens (RTSP unreachable),
-	// HandleOffer still fails cleanly and fast: control.Client.handleOffer
-	// replies immediately with an explicit {"error": ...} signal_answer, so
-	// the backend's request_signal raises straight away and the browser
-	// falls back to snapshot polling.
-	viewer := webrtcsignal.NewViewerServer(cfg.StreamTokenSecret, registry)
+	// An unknown camera fails fast: control.Client.handleOffer replies with
+	// an explicit {"error": ...} signal_answer, so the browser falls back to
+	// snapshot polling straight away.
+	viewer := webrtcsignal.NewViewerServerWithSource(cfg.StreamTokenSecret, sup)
 	controlClient := control.NewClient(backend, tok.DeviceToken, viewer)
 	go func() {
 		if err := controlClient.Run(ctx); err != nil && ctx.Err() == nil {
@@ -374,6 +362,17 @@ func loadOrCreateDeviceID(dataDir string) string {
 	id := uuid.New().String()
 	_ = os.WriteFile(path, []byte(id), 0600)
 	return id
+}
+
+// assignmentsInterval is how often the agent re-reads its camera placement.
+// The request is a cheap 304 when nothing changed.
+func assignmentsInterval() time.Duration {
+	if raw := os.Getenv("AGENT_ASSIGNMENTS_INTERVAL"); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			return d
+		}
+	}
+	return 30 * time.Second
 }
 
 // loadCamerasFromEnv parses AGENT_CAMERAS of the form

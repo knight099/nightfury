@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/nightwatch/agent/internal/republish"
 	"github.com/pion/webrtc/v4"
 )
 
@@ -62,21 +63,48 @@ func (s *ViewerServer) HandleOffer(cameraID, viewToken string, offer webrtc.Sess
 		return webrtc.SessionDescription{}, ErrInvalidToken
 	}
 
-	pub, ok := s.registry.Get(cameraID)
-	if !ok {
+	if s.source != nil {
+		if !s.source.Known(cameraID) {
+			return webrtc.SessionDescription{}, ErrCameraNotFound
+		}
+	} else if _, ok := s.registry.Get(cameraID); !ok {
 		return webrtc.SessionDescription{}, ErrCameraNotFound
 	}
 
-	// Reserve a slot before building anything expensive. Acquired after auth
-	// so an unauthenticated caller cannot exhaust the cap.
+	// Reserve a slot before building anything expensive (including opening
+	// an RTSP pull). Acquired after auth so an unauthenticated caller cannot
+	// exhaust the cap.
 	if !s.acquireSession() {
 		return webrtc.SessionDescription{}, ErrTooManySessions
 	}
+
+	var pub *republish.Publisher
+	releaseStream := func() {}
+	if s.source != nil {
+		p, rel, err := s.source.Acquire(cameraID)
+		if err != nil {
+			s.releaseSession()
+			return webrtc.SessionDescription{}, ErrCameraNotFound
+		}
+		pub, releaseStream = p, rel
+	} else {
+		p, ok := s.registry.Get(cameraID)
+		if !ok {
+			s.releaseSession()
+			return webrtc.SessionDescription{}, ErrCameraNotFound
+		}
+		pub = p
+	}
+	releaseAll := func() {
+		releaseStream()
+		s.releaseSession()
+	}
+
 	released := false
 	releaseOnce := func() {
 		if !released {
 			released = true
-			s.releaseSession()
+			releaseAll()
 		}
 	}
 	// Any failure between here and handing the slot to viewerPump must give
@@ -142,7 +170,7 @@ func (s *ViewerServer) HandleOffer(cameraID, viewToken string, offer webrtc.Sess
 	// Ownership of the slot transfers to the pump; mark it handed off so the
 	// deferred cleanup above does not release it while the stream is live.
 	released = true
-	go viewerPump(pc, videoTrack, pub, s.releaseSession)
+	go viewerPump(pc, videoTrack, pub, releaseAll)
 
 	return *pc.LocalDescription(), nil
 }

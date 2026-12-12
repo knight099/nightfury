@@ -5,7 +5,7 @@ import secrets
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.agent_control import SignalError, registry as control_registry
@@ -30,7 +30,7 @@ from app.schemas.camera import (
     WebRTCAnswerResponse,
     WebRTCOfferRequest,
 )
-from app.services.camera_placement import reconcile_site
+from app.services.camera_placement import bump_assignment_version, reconcile_site
 from app.services.digest.spend_tracker import SpendTracker
 from app.services.gcs import gcs_blob_updated_at
 from app.services.snapshot_urls import signed_latest_frame_url
@@ -197,12 +197,9 @@ async def update_camera(
 
     for field, value in updates.items():
         setattr(camera, field, value)
-    if updates and camera.agent_id:
+    if updates:
         # Invalidate If-None-Match so the next assignment poll applies edits.
-        await db.execute(
-            update(Agent).where(Agent.id == camera.agent_id)
-            .values(assignment_version=Agent.assignment_version + 1)
-        )
+        await bump_assignment_version(db, camera.agent_id)
     await db.flush()
     return CameraResponse.model_validate(camera)
 
@@ -247,6 +244,10 @@ async def restore_camera(
     if camera.deleted_at is None:
         raise HTTPException(status_code=400, detail="Camera is not deleted")
     await soft_delete_service.restore_camera(camera, db)
+    await reconcile_site(db, camera.org_id, camera.site_id)
+    await bump_assignment_version(db, camera.agent_id)
+    await db.flush()
+    await db.refresh(camera)
     return CameraResponse.model_validate(camera)
 
 

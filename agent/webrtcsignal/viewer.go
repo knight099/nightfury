@@ -35,6 +35,10 @@ const DefaultMaxSessions = 6
 type ViewerServer struct {
 	secret   string // STREAM_TOKEN_SECRET shared with backend
 	registry *republish.Registry
+	// source, when set, starts a camera's RTSP pull on demand and stops it
+	// when the last viewer leaves. Without it, cameras must already be
+	// streaming into registry.
+	source StreamSource
 
 	maxSessions int
 	mu          sync.Mutex
@@ -43,6 +47,19 @@ type ViewerServer struct {
 
 func NewViewerServer(secret string, reg *republish.Registry) *ViewerServer {
 	return &ViewerServer{secret: secret, registry: reg, maxSessions: DefaultMaxSessions}
+}
+
+// StreamSource hands out a camera's frame buffer for one viewer, starting
+// the pull if needed. release must be called once when the viewer leaves.
+type StreamSource interface {
+	Acquire(cameraID string) (pub *republish.Publisher, release func(), err error)
+	Known(cameraID string) bool
+}
+
+// NewViewerServerWithSource serves cameras from src, pulling each one only
+// while it is being watched.
+func NewViewerServerWithSource(secret string, src StreamSource) *ViewerServer {
+	return &ViewerServer{secret: secret, source: src, maxSessions: DefaultMaxSessions}
 }
 
 // SetMaxSessions overrides the concurrent-session cap. A value <= 0 restores

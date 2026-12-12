@@ -212,7 +212,8 @@ Design + gap analysis: `docs/superpowers/plans/2026-08-18-mall-scale-architectur
 - Stored as raw per-heartbeat buckets, never a running total
 
 ### Edge Detection Architecture (COMPLETE — the only deployment model)
-- Agent (`agent/`) is self-contained: supervises the detection pipeline (`agent/pipeline/`) as a restarting child process, pulls each camera's RTSP into an in-memory buffer (`internal/supervisor`, `internal/republish/registry.go`) and answers live view with its embedded WebRTC stack (`agent/webrtcsignal/`)
+- Agent (`agent/`) is self-contained: supervises the detection pipeline (`agent/pipeline/`) as a restarting child process and answers live view with its embedded WebRTC stack (`agent/webrtcsignal/`). Live view serves every camera the backend placed on the box (`internal/supervisor/assignments.go` polls `GET /internal/assignments` with the device token every `AGENT_ASSIGNMENTS_INTERVAL`, default 30s, 304 when unchanged), plus optional `AGENT_CAMERAS` for local testing. A camera's RTSP pull opens only while someone is watching and closes 30s after the last viewer leaves, so the box holds one NVR session per camera (the pipeline's) most of the time. Each viewer gets its own frame buffer fed by that one pull
+- `assignment_version` is the assignments ETag: anything an edge box must act on (wizard camera, resolved RTSP URL, camera edit, setup approval, restore) calls `camera_placement.bump_assignment_version`, or boxes keep getting 304
 - Persistent control WebSocket (`WS /api/agents/me/control`, device-token auth) carries merged agent+pipeline heartbeat and WebRTC signaling direct from agent to backend
 - `backend/app/api/edge_uploads.py` — org-scoped signed GCS upload URLs for the pipeline sidecar (no service-account key on customer hardware)
 - `backend/app/services/gemini_broker.py` + `backend/app/api/edge_credentials.py` — short-lived (≤30min) Vertex AI token broker, lazy + fail-safe

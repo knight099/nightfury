@@ -34,6 +34,7 @@ from app.schemas.camera_setup import (
 )
 from app.services.camera_setup.grouping import group_proposals
 from app.services.digest.spend_tracker import SpendTracker
+from app.services.camera_placement import bump_assignment_version
 
 router = APIRouter(prefix="/api", tags=["camera-setup"])
 
@@ -338,6 +339,7 @@ async def approve_proposal(
         raise HTTPException(status_code=404, detail="Camera not found")
 
     _apply(camera, row.proposal)
+    await bump_assignment_version(db, camera.agent_id)
     row.status = "approved"
     row.approved_by = user.id
     row.approved_at = datetime.now(timezone.utc)
@@ -403,6 +405,7 @@ async def approve_group(
         if camera is None:
             continue
         _apply(camera, row.proposal)
+        await bump_assignment_version(db, camera.agent_id)
         row.status = "approved"
         row.approved_by = user.id
         row.approved_at = now

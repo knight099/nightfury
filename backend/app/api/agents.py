@@ -74,6 +74,7 @@ from app.services.onboarding_status_service import (
 from app.services.agent_scope import visible_agent as _load_agent_for_user
 from app.services.pairing_service import PairingService
 from app.services.snapshot_urls import signed_latest_frame_url
+from app.services.camera_placement import bump_assignment_version
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
 
@@ -566,6 +567,7 @@ async def register_camera(
     )
     db.add(camera)
     await db.flush()
+    await bump_assignment_version(db, agent.id)
 
     if payload.onvif_xaddr:
         await _enqueue_resolve_job(
@@ -620,6 +622,7 @@ async def post_resolve_result(
     if payload.rtsp_url:
         camera.rtsp_url = payload.rtsp_url
         camera.status = "offline"
+        await bump_assignment_version(db, agent.id)
     else:
         camera.status = "error"
     await db.flush()
