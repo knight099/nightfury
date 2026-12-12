@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, ScanLine } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { when } from "@/lib/when";
 import { api } from "@/lib/api";
 import type { Camera } from "@/types";
 
@@ -30,9 +31,8 @@ export function HomeCameraTile({ camera }: { camera: Camera }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img loading="lazy" alt="" src={frame.url} onError={() => setBroken(frame.url)} />
         ) : (
-          <div className="grid justify-items-center gap-2 text-xs text-slate-400">
-            <ScanLine size={32} strokeWidth={1.25} />
-            {isLoading ? "Loading snapshot…" : "No snapshot"}
+          <div className="text-xs text-slate-500">
+            {isLoading ? "Loading picture…" : online ? "No picture yet" : "No picture"}
           </div>
         )}
         <span className="nw-state" data-tone={missing ? "amber" : online ? "green" : "red"}>
@@ -46,8 +46,10 @@ export function HomeCameraTile({ camera }: { camera: Camera }) {
             {missing
               ? "Needs an edge box"
               : preview && frame
-                ? "Snapshot · " + new Date(frame.updated_at).toLocaleString()
-                : "View camera details"}
+                ? "Picture from " + when(frame.updated_at)
+                : online
+                  ? "Waiting for a picture"
+                  : "Not sending video"}
           </small>
         </div>
         <ArrowUpRight size={16} className="shrink-0" />

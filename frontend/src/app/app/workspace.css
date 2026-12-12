@@ -158,12 +158,9 @@
   font-size: clamp(30px, 3vw, 42px);
 }
 .nw-kicker {
-  font:
-    600 11px var(--font-jetbrains-mono),
-    monospace;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  margin-bottom: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 6px;
 }
 .nw-btn,
 .nw-input,
@@ -227,8 +224,7 @@
   background: radial-gradient(circle at 10% 45%, #153633, #111e26 27%, #141b26 66%);
   border-color: #2a4046;
 }
-.nw-hero:before,
-.nw-preview:before {
+.nw-hero:before {
   content: "";
   position: absolute;
   inset: 0;
