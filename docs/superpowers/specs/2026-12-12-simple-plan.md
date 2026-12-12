@@ -63,7 +63,11 @@ Plus one optional step: **if not acknowledged in X minutes, do the next action.*
 | Change | Why |
 |---|---|
 | Add `actions` list to alert rules; rename to agents in the UI | reuse what exists |
-| Run actions from a Redis queue with retry (Redis is already there) | today alerts run inside the event request with no retry |
+| Run actions from a Postgres jobs table written in the same transaction as the event, with retry | today alerts run inside the event request with no retry; nothing lost or doubled |
+| Pull each camera once on the edge box, shared by detection + live view (evaluate go2rtc) | NVRs limit concurrent streams |
+| Shadow mode: a new agent runs silently and shows "would have alerted N times" before going live | fewer false alarms at launch |
+| Postgres row-level security on tenant tables | backstop for forgotten org/site filters |
+| Version field on edge protocol, event schema, agent row | devices in the field keep working |
 | Group events into one incident per zone per 2 min | stops alert spam |
 | One shared YOLO model per edge box instead of one per camera | less RAM/CPU |
 | Run YOLO on the camera's low-res sub-stream | less CPU |
