@@ -7,7 +7,7 @@ from config import config
 from models import CameraConfig
 from camera_worker import CameraWorker
 from capacity import CapacityTracker
-from gemini_client import GeminiClient
+from vision_router import VisionRouter
 from api_client import ApiClient
 from mjpeg_server import MJPEGServer
 
@@ -69,7 +69,7 @@ class WorkerSupervisor:
     def __init__(self):
         self.workers: dict[str, CameraWorker] = {}  # camera_id → worker
         self.api_client = ApiClient()  # used by supervisor for assignments; also brokers Gemini tokens
-        self.gemini = GeminiClient(self.api_client)  # shared across all workers
+        self.gemini = VisionRouter(self.api_client)  # Gemini and/or OpenAI, shared across all workers
         self.mjpeg_server = MJPEGServer(lambda cid: self.workers.get(cid))
         # config.max_cameras is now a ceiling an operator can set, not the
         # capacity itself — the box measures what it can actually run.

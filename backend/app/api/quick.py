@@ -14,6 +14,14 @@ from app.models.event import Event
 from app.services import action_dispatcher, event_actions, quick_actions
 from app.services.gcs import sign_gcs_url
 
+
+def _browser_url(uri: str | None) -> str | None:
+    """Signed URL, or None when signing is unavailable — never a raw gs:// path."""
+    if not uri:
+        return None
+    signed = sign_gcs_url(uri, expires_in=900)
+    return None if signed.startswith("gs://") else signed
+
 router = APIRouter(prefix="/api/quick", tags=["quick-actions"])
 
 
@@ -44,7 +52,7 @@ async def _view(event: Event, db: AsyncSession) -> dict:
         "camera_name": camera.name if camera else None,
         "status": event.status,
         "feedback": event.feedback,
-        "snapshot_url": sign_gcs_url(event.snapshot_url) if event.snapshot_url else None,
+        "snapshot_url": _browser_url(event.snapshot_url),
         "sirens": await event_actions.siren_outputs(db, event.org_id),
     }
 

@@ -26,6 +26,18 @@ class Config(BaseSettings):
     gemini_vertex_location: str = "us-central1"
     gemini_api_key: str = ""
 
+    # Vision provider order for escalated frames: comma-separated, tried in
+    # order, the next one only when the previous could not answer (error,
+    # timeout, circuit open — never merely "no events"). Values: gemini, openai.
+    vision_providers: str = "gemini,openai"
+    # OpenAI (ChatGPT) vision. On an edge box (device token present) calls go
+    # through the backend's /api/edge/vision/openai and these are ignored:
+    # no static OpenAI key on customer hardware. Worker-VM mode only.
+    openai_api_key: str = ""
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_vision_model: str = "gpt-4.1-mini"
+    openai_timeout_seconds: int = 20
+
     # Stream
     ffmpeg_path: str = "ffmpeg"
     frame_width: int = 1280

@@ -171,6 +171,7 @@ def _build_events(qualifying: list) -> list:
             for c in group
         ]
         events.append(DetectedEvent(
+            ai_model="yolo26n",
             event_type=event_type,
             confidence=confidence,
             severity="low",
@@ -194,6 +195,7 @@ def _build_events(qualifying: list) -> list:
             else f"{count} people detected in {zone_name} zone"
         )
         events.append(DetectedEvent(
+            ai_model="yolo26n",
             event_type="intrusion",
             confidence=confidence,
             severity="medium",

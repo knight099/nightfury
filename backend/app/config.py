@@ -124,6 +124,19 @@ class Settings(BaseSettings):
     # cloud worker.
     gemini_vertex_project: str = "gebra-ai"
     gemini_vertex_location: str = "us-central1"
+    # OpenAI (ChatGPT) vision, an alternative/fallback to Gemini for frame
+    # analysis. Edge boxes never hold this key: they call
+    # /api/edge/vision/openai with their device token and the backend makes
+    # the call. openai_base_url also accepts any OpenAI-compatible endpoint
+    # (Azure OpenAI, a local gateway).
+    openai_api_key: str = ""
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_vision_model: str = "gpt-4.1-mini"
+    openai_timeout_seconds: float = 20.0
+    # Per edge box per UTC day. The pipeline's own per-camera cap
+    # (GEMINI_DAILY_CAP_PER_CAMERA) applies first; this is the server-side
+    # backstop against a misbehaving or stolen box.
+    openai_edge_daily_cap_per_agent: int = 5000
     ollama_api_key: str = ""
     ollama_base_url: str = "https://ollama.com"
     # qwen3.5 is vision-capable but requires a paid Ollama Cloud plan; gemma4

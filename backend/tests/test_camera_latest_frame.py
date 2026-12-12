@@ -32,11 +32,12 @@ async def test_latest_frame_happy_path(auth_client, db_session, test_org, monkey
     camera = await _seed_camera(db_session, test_org)
     fixed = datetime(2026, 5, 29, 12, 0, 0, tzinfo=timezone.utc)
 
+    monkeypatch.setattr("app.api.cameras.gcs_blob_updated_at", lambda uri: fixed)
     monkeypatch.setattr(
-        "app.api.cameras.gcs_blob_updated_at", lambda uri: fixed
+        "app.services.snapshot_urls.gcs_blob_updated_at", lambda uri: fixed
     )
     monkeypatch.setattr(
-        "app.api.cameras.sign_gcs_url",
+        "app.services.snapshot_urls.sign_gcs_url",
         lambda uri, expires_in=None: f"https://signed.example/{uri}?ttl={expires_in}",
     )
 
@@ -55,7 +56,7 @@ async def test_latest_frame_missing_blob_returns_404(
     auth_client, db_session, test_org, monkeypatch
 ):
     camera = await _seed_camera(db_session, test_org)
-    monkeypatch.setattr("app.api.cameras.gcs_blob_updated_at", lambda uri: None)
+    monkeypatch.setattr("app.services.snapshot_urls.gcs_blob_updated_at", lambda uri: None)
 
     resp = await auth_client.get(f"/api/cameras/{camera.id}/latest-frame")
     assert resp.status_code == 404
@@ -65,7 +66,7 @@ async def test_latest_frame_missing_blob_returns_404(
 @pytest.mark.asyncio
 async def test_latest_frame_camera_not_found(auth_client, monkeypatch):
     monkeypatch.setattr(
-        "app.api.cameras.gcs_blob_updated_at",
+        "app.services.snapshot_urls.gcs_blob_updated_at",
         lambda uri: datetime.now(timezone.utc),
     )
     missing_id = uuid.uuid4()
@@ -86,7 +87,7 @@ async def test_latest_frame_other_org_camera_not_found(
 
     camera = await _seed_camera(db_session, other_org)
     monkeypatch.setattr(
-        "app.api.cameras.gcs_blob_updated_at",
+        "app.services.snapshot_urls.gcs_blob_updated_at",
         lambda uri: datetime.now(timezone.utc),
     )
 

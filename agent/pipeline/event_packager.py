@@ -67,7 +67,7 @@ class EventPackager:
             ],
             "snapshot_url": snapshot_url,
             "clip_url": clip_url,
-            "ai_model": config.gemini_model,
+            "ai_model": event.ai_model or config.gemini_model,
         })
 
         if success:

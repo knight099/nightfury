@@ -73,3 +73,4 @@ agent/nightwatch-agent
 agent/agent
 agent/nightwatch-agent
 relay/nightwatch-relay
+dump.rdb

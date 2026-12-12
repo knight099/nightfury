@@ -51,6 +51,13 @@ class GeminiClient:
         self.circuit_open_until: float = 0
         self.total_calls = 0
         self.total_errors = 0
+        # True when the most recent analyze_frame() could not get an answer
+        # (as opposed to answering "no events"); VisionRouter uses it to fall
+        # back to the next provider.
+        self.last_failed = False
+
+    def available(self) -> bool:
+        return time.time() >= self.circuit_open_until
 
     def _build_client(self):
         """Build the Gemini client.
@@ -120,6 +127,7 @@ class GeminiClient:
     ) -> list[DetectedEvent]:
         """Send frame to Gemini, parse structured response, filter by config."""
 
+        self.last_failed = True
         if time.time() < self.circuit_open_until:
             return []
 
@@ -145,6 +153,7 @@ class GeminiClient:
                     timeout=config.gemini_timeout_seconds,
                 )
                 self.failure_count = 0
+                self.last_failed = False
                 return self._parse_response(response, camera_config)
 
             except asyncio.TimeoutError:
@@ -163,6 +172,7 @@ class GeminiClient:
                             timeout=config.gemini_timeout_seconds,
                         )
                         self.failure_count = 0
+                        self.last_failed = False
                         return self._parse_response(response, camera_config)
                     except Exception as e2:
                         logger.error(f"[{camera_config.name}] Gemini error after fallback: {e2}")
@@ -236,45 +246,7 @@ class GeminiClient:
         return response.text
 
     def _parse_response(self, text: str, camera_config: CameraConfig) -> list[DetectedEvent]:
-        """Parse JSON response, filter by camera's enabled events and sensitivity."""
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError:
-            logger.warning(f"[{camera_config.name}] Malformed Gemini JSON response")
-            return []
-
-        threshold = CONFIDENCE_THRESHOLDS.get(camera_config.sensitivity, 0.70)
-        events = []
-
-        for event_data in data.get("events", []):
-            event_type = event_data.get("event_type", "")
-            confidence = event_data.get("confidence", 0)
-
-            if event_type not in camera_config.enabled_events:
-                continue
-            if confidence < threshold:
-                continue
-
-            bboxes = []
-            for bb in event_data.get("bounding_boxes", []):
-                bboxes.append(BoundingBox(
-                    x1=bb.get("x1", 0),
-                    y1=bb.get("y1", 0),
-                    x2=bb.get("x2", 0),
-                    y2=bb.get("y2", 0),
-                    label=bb.get("label", ""),
-                ))
-
-            events.append(DetectedEvent(
-                event_type=event_type,
-                confidence=confidence,
-                severity=event_data.get("severity", "low"),
-                description=event_data.get("description", ""),
-                bounding_boxes=bboxes,
-                zone=event_data.get("zone"),
-            ))
-
-        return events
+        return parse_events(text, camera_config, self.model)
 
     def _record_failure(self):
         self.failure_count += 1
@@ -291,3 +263,49 @@ class GeminiClient:
             "total_errors": self.total_errors,
             "circuit_open": time.time() < self.circuit_open_until,
         }
+
+
+def parse_events(text: str, camera_config: CameraConfig, ai_model: str | None = None) -> list[DetectedEvent]:
+    """Parse a provider's JSON reply, filter by the camera's enabled events and sensitivity.
+
+    Shared by every vision provider so they all honour the same contract.
+    """
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        logger.warning(f"[{camera_config.name}] Malformed vision-model JSON response")
+        return []
+
+    threshold = CONFIDENCE_THRESHOLDS.get(camera_config.sensitivity, 0.70)
+    events = []
+
+    for event_data in data.get("events", []):
+        event_type = event_data.get("event_type", "")
+        confidence = event_data.get("confidence", 0)
+
+        if event_type not in camera_config.enabled_events:
+            continue
+        if confidence < threshold:
+            continue
+
+        bboxes = []
+        for bb in event_data.get("bounding_boxes", []):
+            bboxes.append(BoundingBox(
+                x1=bb.get("x1", 0),
+                y1=bb.get("y1", 0),
+                x2=bb.get("x2", 0),
+                y2=bb.get("y2", 0),
+                label=bb.get("label", ""),
+            ))
+
+        events.append(DetectedEvent(
+            event_type=event_type,
+            confidence=confidence,
+            severity=event_data.get("severity", "low"),
+            description=event_data.get("description", ""),
+            bounding_boxes=bboxes,
+            zone=event_data.get("zone"),
+            ai_model=ai_model,
+        ))
+
+    return events

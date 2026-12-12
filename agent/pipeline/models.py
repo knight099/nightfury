@@ -61,6 +61,9 @@ class DetectedEvent:
     description: str
     bounding_boxes: list[BoundingBox] = field(default_factory=list)
     zone: str | None = None
+    # Which model produced this event (e.g. "gemini-2.5-flash", "gpt-4.1-mini").
+    # None = not a vision-model event; the packager falls back to its default.
+    ai_model: str | None = None
 
 
 @dataclass

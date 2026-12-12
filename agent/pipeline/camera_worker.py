@@ -12,7 +12,7 @@ from ring_buffer import RingBuffer
 from motion_detector import MotionDetector
 from footfall import FootfallCounter, lines_from_config
 from frame_sampler import FrameSampler
-from gemini_client import GeminiClient
+from vision_router import VisionRouter
 from event_packager import EventPackager
 from gcs_uploader import GCSUploader
 from api_client import ApiClient
@@ -31,7 +31,7 @@ class CameraWorker:
     Runs in its own asyncio task: ingest → buffer → motion → sample → AI → package.
     """
 
-    def __init__(self, camera_config: CameraConfig, gemini: GeminiClient):
+    def __init__(self, camera_config: CameraConfig, gemini: VisionRouter):
         self.camera_config = camera_config
         self.stream = StreamIngest(camera_config)
         self.ring_buffer = RingBuffer()

@@ -1,0 +1,131 @@
+"""OpenAI (ChatGPT) vision client with the same interface as GeminiClient.
+
+Edge box (device token present): the frame is sent to the backend's
+/api/edge/vision/openai, which holds the OpenAI key. OpenAI has no
+short-lived token like the Vertex broker, and policy is no static secrets
+on customer hardware, so the key is never read from the environment here.
+
+Worker-VM mode (no device token): calls OpenAI directly with OPENAI_API_KEY.
+"""
+
+import asyncio
+import base64
+import logging
+import time
+
+import httpx
+
+from config import config
+from gemini_client import parse_events
+from models import CameraConfig, DetectedEvent
+from prompt_builder import PromptBuilder
+
+logger = logging.getLogger(__name__)
+
+
+class OpenAIUnavailable(Exception):
+    pass
+
+
+class OpenAIVisionClient:
+    name = "openai"
+
+    def __init__(self, api_client: "ApiClient"):
+        self.api_client = api_client
+        self.prompt_builder = PromptBuilder()
+        self.semaphore = asyncio.Semaphore(config.gemini_max_concurrent)
+        self.failure_count = 0
+        self.circuit_open_until: float = 0
+        self.total_calls = 0
+        self.total_errors = 0
+        self.last_failed = False
+
+    @property
+    def via_backend(self) -> bool:
+        return bool(config.device_token)
+
+    def configured(self) -> bool:
+        if self.via_backend:
+            return True
+        if config.openai_api_key:
+            return True
+        return False
+
+    def available(self) -> bool:
+        return self.configured() and time.time() >= self.circuit_open_until
+
+    async def _complete(self, prompt: str, images: list[bytes], json_mode: bool) -> str:
+        if self.via_backend:
+            resp = await self.api_client.client.post(
+                "/api/edge/vision/openai",
+                json={
+                    "prompt": prompt,
+                    "images": [base64.b64encode(i).decode() for i in images],
+                    "json_mode": json_mode,
+                },
+                timeout=config.openai_timeout_seconds + 5,
+            )
+            if resp.status_code != 200:
+                raise OpenAIUnavailable(f"backend returned {resp.status_code}")
+            return resp.json().get("text") or ""
+
+        if not config.openai_api_key:
+            raise OpenAIUnavailable("OPENAI_API_KEY not set")
+        content: list[dict] = [{"type": "text", "text": prompt}]
+        for img in images:
+            content.append({
+                "type": "image_url",
+                "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(img).decode()},
+            })
+        body: dict = {"model": config.openai_vision_model, "messages": [{"role": "user", "content": content}]}
+        if json_mode:
+            body["response_format"] = {"type": "json_object"}
+        async with httpx.AsyncClient(timeout=config.openai_timeout_seconds) as client:
+            resp = await client.post(
+                f"{config.openai_base_url.rstrip('/')}/chat/completions",
+                headers={"Authorization": f"Bearer {config.openai_api_key}"},
+                json=body,
+            )
+        if resp.status_code != 200:
+            raise OpenAIUnavailable(f"OpenAI returned {resp.status_code}")
+        return resp.json()["choices"][0]["message"]["content"] or ""
+
+    async def analyze_frame(self, frame_jpeg: bytes, camera_config: CameraConfig) -> list[DetectedEvent]:
+        self.last_failed = True
+        if not self.available():
+            return []
+        prompt = self.prompt_builder.build(camera_config)
+        async with self.semaphore:
+            self.total_calls += 1
+            try:
+                text = await asyncio.wait_for(
+                    self._complete(prompt, [frame_jpeg], json_mode=True),
+                    timeout=config.openai_timeout_seconds + 10,
+                )
+            except Exception as e:  # noqa: BLE001
+                logger.error(f"[{camera_config.name}] OpenAI vision error: {e}")
+                self._record_failure()
+                return []
+        self.failure_count = 0
+        self.last_failed = False
+        return parse_events(text, camera_config, config.openai_vision_model)
+
+    async def generate_text_with_images(self, prompt: str, images: list[bytes]) -> str:
+        """Setup-time scene analysis. Bypasses the breaker; raises on error."""
+        return await self._complete(prompt, images, json_mode=False)
+
+    def _record_failure(self):
+        self.failure_count += 1
+        self.total_errors += 1
+        if self.failure_count > 10:
+            self.circuit_open_until = time.time() + 30
+            self.failure_count = 0
+            logger.warning("Circuit breaker OPEN — pausing OpenAI calls for 30s")
+
+    @property
+    def stats(self) -> dict:
+        return {
+            "total_calls": self.total_calls,
+            "total_errors": self.total_errors,
+            "circuit_open": time.time() < self.circuit_open_until,
+        }
