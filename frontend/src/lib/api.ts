@@ -1,4 +1,5 @@
 import type {
+  AppearanceMatches,
   OpsMetrics,
   Analytics,
   AgentSummary,
@@ -346,6 +347,22 @@ class ApiClient {
   async getEventJourney(eventId: string, windowMinutes?: number) {
     const qs = windowMinutes ? `?window_minutes=${windowMinutes}` : "";
     return this.request<Journey>(`/api/events/${eventId}/journey${qs}`);
+  }
+
+  async getAppearanceMatches(eventId: string, windowMinutes?: number) {
+    const qs = windowMinutes ? `?window_minutes=${windowMinutes}` : "";
+    return this.request<AppearanceMatches>(`/api/events/${eventId}/appearance-matches${qs}`);
+  }
+
+  async getReidSetting() {
+    return this.request<{ enabled: boolean; caveat: string }>("/api/settings/org/reid");
+  }
+
+  async setReidSetting(enabled: boolean) {
+    return this.request<{ enabled: boolean; caveat: string }>("/api/settings/org/reid", {
+      method: "PUT",
+      body: JSON.stringify({ enabled }),
+    });
   }
 
   // ─── Fleet ───────────────────────────────────────────────────────────────

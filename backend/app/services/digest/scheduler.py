@@ -67,6 +67,13 @@ def compute_evening_window(
 
 
 async def _run_for_org(org_id, kind: str):
+    from datetime import datetime, timezone
+
+    from app.core.bus import run_once
+
+    # Every backend instance schedules the same cron; one sends the digest.
+    if not await run_once(f"digest:{org_id}:{kind}:{datetime.now(timezone.utc):%Y%m%d%H}", 6 * 3600):
+        return
     async with async_session_factory() as db:
         org = (
             await db.execute(

@@ -298,7 +298,7 @@ async def camera_webrtc_offer(
     view_token, _ = sign_stream_token(str(camera_id), ttl_seconds=300)
 
     agent_id = camera.agent_id
-    if agent_id and control_registry.get(agent_id) is not None:
+    if agent_id and await control_registry.is_connected(agent_id):
         try:
             signal_result = await control_registry.request_signal(
                 agent_id,

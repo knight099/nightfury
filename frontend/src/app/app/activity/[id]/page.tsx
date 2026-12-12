@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/store";
 import { useChatContextStore } from "@/lib/chatContext";
 import { JourneyCard } from "@/components/map/JourneyCard";
+import { AppearanceMatchesCard } from "@/components/reid/AppearanceMatchesCard";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Page, Card, ErrorBox, Btn, BackLink, Pill, inputClass } from "@/components/v2/ui";
 import type { Event } from "@/types";
@@ -145,6 +146,7 @@ export default function EventDetailPageV2() {
           connected camera. Journeys are adjacency + timing, never re-ID. */}
       <div className="mb-4">
         <JourneyCard eventId={event.id} />
+        <AppearanceMatchesCard eventId={event.id} />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { ReidSettingCard } from "@/components/reid/ReidSettingCard";
 import {
   Building2,
   Grid3x3,
@@ -281,6 +282,7 @@ export default function SettingsPageV2() {
           )}
         </div>
       )}
+      {tab === "Workspace" && owner && <ReidSettingCard />}
     </div>
   );
 }

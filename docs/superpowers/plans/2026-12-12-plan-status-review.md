@@ -55,7 +55,7 @@ Plans covered:
 | 12 | **App DB role without BYPASSRLS on Neon/Vercel.** `neondb_owner` has `rolbypassrls = true`, so RLS is skipped in the current deployment. Run `backend/scripts/runtime_role.sql` as the owner, point Vercel's `DATABASE_URL` at `nightwatch_runtime`, then set `REQUIRE_TENANT_RLS=true` (see `docs/workspace-rollout.md`) | Turns RLS on for real | ops |
 | 13 | ✅ **Done** (migration `d8e0f2a4b6c8`). Analytics page, full-text search, skeletons and error boundaries, person down (unvalidated heuristic), crowd/occupancy estimates, foveation Phase 0 harness (gate not yet run), RLS on users/agents/ai_usage/chat_messages/audit_log, measured spend for setup runs and the call/siren check, read-time vision re-pricing, templates keyed by type, `place_unplaced` after migrations, tunable journey/setup knobs, replay regression-set export | Closes the "Not built" and "Known gaps" lists except 11 and 12 | — |
 
-Later, only when a second backend instance is needed: Redis pub/sub for WebSocket fan-out and agent command routing (A2, full fix).
+✅ **Done:** Redis pub/sub for WebSocket fan-out and agent command routing (A2, full fix): `app/core/bus.py`, owner keys per box, `run_once` for scheduled jobs. ✅ **Done:** opt-in cross-camera re-identification by appearance (`services/reid.py`, `agent/pipeline/reid.py`).
 
 ## 3. Not needed now: drop or defer
 

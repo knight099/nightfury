@@ -23,6 +23,7 @@ from app.models.organization import Organization
 from app.schemas.assignment import Assignment, AssignmentsResponse
 from app.schemas.event import CreateEventRequest, EventResponse
 from app.schemas.heartbeat import HeartbeatRequest
+from app.services import reid
 from app.services import action_dispatcher
 from app.services.alert_service import alert_service
 from app.services.camera_placement import reconcile_site
@@ -139,6 +140,14 @@ async def ingest_event(
             raise
         return {"event_id": str(existing), "alerts_triggered": 0, "duplicate": True}
 
+    if body.appearance:
+        org = await db.get(Organization, camera.org_id)
+        if reid.reid_enabled(org):
+            sightings = reid.sightings_from_payload(event, body.appearance)
+            if sightings:
+                db.add_all(sightings)
+                await db.flush()
+
     alerts_triggered = await alert_service.evaluate_event(event, db)
     if alerts_triggered and settings.action_worker_enabled:
         # Deliver right after the response instead of waiting for the next
@@ -187,7 +196,7 @@ async def list_assignments(
     principal = getattr(request.state, "internal_principal", None) or {}
 
     stmt = (
-        select(Camera, Organization.timezone)
+        select(Camera, Organization.timezone, Organization.settings)
         .join(Organization, Camera.org_id == Organization.id)
         .where(
             Camera.ingest_mode.in_(["rtsp_pull", "rtmp_push"]),
@@ -238,8 +247,9 @@ async def list_assignments(
             idle_fps=camera.idle_fps,
             active_fps=camera.active_fps,
             timezone=tz or "UTC",
+            reid=bool((org_settings or {}).get(reid.SETTINGS_KEY)),
         )
-        for camera, tz in rows
+        for camera, tz, org_settings in rows
     ]
     return AssignmentsResponse(
         assignments=assignments, assignment_version=assignment_version

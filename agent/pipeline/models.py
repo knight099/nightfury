@@ -46,6 +46,8 @@ class CameraConfig:
     timezone: str = "Asia/Kolkata"
     idle_fps: float = 1.0
     active_fps: float = 5.0
+    # Org has cross-camera re-identification on: describe people per event.
+    reid: bool = False
 
     @classmethod
     def from_assignment(cls, a: dict) -> "CameraConfig":
@@ -66,6 +68,7 @@ class CameraConfig:
             timezone=a.get("timezone", "UTC"),
             idle_fps=float(a.get("idle_fps", 1.0)),
             active_fps=float(a.get("active_fps", 5.0)),
+            reid=bool(a.get("reid", False)),
         )
 
 

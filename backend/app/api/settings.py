@@ -461,3 +461,54 @@ async def set_retention(
     await db.flush()
 
     return {"retention_days": retention_days_for(org)}
+
+
+class ReidRequest(BaseModel):
+    enabled: bool
+
+
+@router.get("/org/reid")
+async def get_reid(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from app.services import reid
+
+    org = await _get_org_or_404(db, user)
+    return {"enabled": reid.reid_enabled(org), "caveat": reid.CAVEAT}
+
+
+@router.put("/org/reid")
+async def set_reid(
+    body: ReidRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Turn cross-camera re-identification on or off for the org.
+
+    On: every edge box of the org starts describing people in event frames
+    (its next assignments poll). Off: boxes stop, and every stored appearance
+    vector of the org is deleted at once rather than left to age out.
+    """
+    from sqlalchemy import delete, update
+
+    from app.models.agent import Agent
+    from app.models.person_sighting import PersonSighting
+    from app.services import reid
+
+    require_role(user, "owner")
+    org = await _get_org_or_404(db, user)
+    updated = dict(org.settings or {})
+    if body.enabled:
+        updated[reid.SETTINGS_KEY] = True
+    else:
+        updated.pop(reid.SETTINGS_KEY, None)
+        await db.execute(delete(PersonSighting).where(PersonSighting.org_id == org.id))
+    org.settings = updated
+    # Boxes learn the change from their assignments, which are cached by ETag.
+    await db.execute(
+        update(Agent).where(Agent.org_id == org.id)
+        .values(assignment_version=Agent.assignment_version + 1)
+    )
+    await db.flush()
+    return {"enabled": reid.reid_enabled(org), "caveat": reid.CAVEAT}

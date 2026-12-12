@@ -532,3 +532,27 @@ export interface Analytics {
   occupancy: { day: string; peak: number }[];
   estimate_caveat: string;
 }
+
+export interface AppearanceMatch {
+  event_id: string;
+  camera_id: string;
+  camera_name: string;
+  timestamp: string;
+  score: number;
+  strength: "strong" | "possible";
+  event_type: string;
+  severity: string;
+  snapshot_url: string | null;
+  same_camera: boolean;
+  adjacent: boolean;
+}
+
+export interface AppearanceMatches {
+  enabled: boolean;
+  people: number;
+  window_minutes: number;
+  min_score: number;
+  matches: AppearanceMatch[];
+  trail: { event_id: string; camera_id: string; camera_name: string; timestamp: string; score: number | null; seed: boolean }[];
+  caveat: string;
+}

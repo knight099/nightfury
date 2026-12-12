@@ -21,6 +21,8 @@ class Assignment(BaseModel):
     idle_fps: float
     active_fps: float
     timezone: str = "UTC"
+    # Describe people in event frames for cross-camera re-identification.
+    reid: bool = False
 
 
 class AssignmentsResponse(BaseModel):

@@ -12,6 +12,7 @@ from gcs_uploader import GCSUploader
 from api_client import EVENT_SCHEMA_VERSION, ApiClient
 from event_outbox import EventOutbox, OutboxSender, get_outbox
 from models import CameraConfig, DetectedEvent
+from reid import get_describer
 from ring_buffer import RingBuffer
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,11 @@ class EventPackager:
             "clip_url": None,
             "ai_model": event.ai_model or config.gemini_model,
         }
+        if camera_config.reid:
+            # From the clean frame, before the boxes are drawn on it.
+            appearance = get_describer().describe(frame, event.bounding_boxes)
+            if appearance:
+                payload["appearance"] = appearance
         try:
             await self.outbox.put(
                 event_id, camera_config.camera_id, base_path, payload,

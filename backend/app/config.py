@@ -189,6 +189,10 @@ class Settings(BaseSettings):
     # Cross-camera journeys: how long after an event an adjacent camera's
     # event still counts as the same visitor, and how many cameras one
     # journey may span.
+    # Cross-camera re-identification (appearance similarity, opt-in per org).
+    reid_window_minutes: int = 60
+    reid_min_score: float = 0.88
+    reid_strong_score: float = 0.93
     journey_window_minutes: int = 10
     journey_max_chain: int = 5
     # Agentic setup: frames sampled per camera and over how long. Travels

@@ -91,7 +91,7 @@ cd agent && BACKEND_URL=http://localhost:8080 ./nightwatch-agent
 ### Infrastructure overview
 | Service  | Host                          | Notes                                      |
 |----------|-------------------------------|--------------------------------------------|
-| Backend  | Vercel (serverless) or Cloud Run | `POSTGRES_URL`, `REDIS_URL` from Supabase/Upstash; also brokers GCS upload URLs, short-lived Vertex AI tokens and OpenAI vision calls for edge boxes. Run with `--workers 1` (the action dispatcher and scheduler live in-process) |
+| Backend  | Vercel (serverless) or Cloud Run | `POSTGRES_URL`, `REDIS_URL` from Supabase/Upstash; also brokers GCS upload URLs, short-lived Vertex AI tokens and OpenAI vision calls for edge boxes. Runs as several instances: dashboard broadcasts and box control requests cross instances on Redis pub/sub (`app/core/bus.py`), scheduled sweeps and digests run once per tick (`run_once`), the action dispatcher claims rows with SKIP LOCKED |
 | Agent (edge box) | Customer's LAN device | Outbound-only (control WebSocket + HTTPS), no inbound ports needed. Runs `agent/pipeline/` (detection) + `agent/webrtcsignal/` (live view) in-process |
 | coturn   | Small VM, public IP          | TURN fallback for live view when direct WebRTC P2P fails (symmetric NAT/CGNAT); see `deploy/coturn/` |
 | Frontend | Vercel                       | Static Next.js build                       |
@@ -171,7 +171,7 @@ The backend has one dependency list, `pyproject.toml` + `uv.lock`; the Dockerfil
 
 ## Current Project Status (What's Done)
 
-### Backend (117 API paths, 22 tables, 31 migrations)
+### Backend (119 API paths, 23 tables, 32 migrations)
 - FastAPI + SQLAlchemy 2.0 async + PostgreSQL + Redis
 - Auth: username/password, Argon2id hashing, AES-256-GCM encrypted Redis sessions, brute-force lockout, session binding (IP+UA), idle/absolute expiry
 - Multi-tenant isolation on every query: `org_id` filter **plus** `scope_to_sites(...)` for per-site restriction (`users.sites_access`). Both halves are required — see Cross-Service Rules
@@ -210,13 +210,19 @@ Design + gap analysis: `docs/superpowers/plans/2026-08-18-mall-scale-architectur
 
 ### Cross-camera journeys (COMPLETE)
 - Operator-drawn adjacency (`camera_connections`) plus event timing correlates activity across cameras into a path
-- **Not** person re-identification: no embeddings, no biometrics, no visual matching. The summary sentence is templated, never model-generated, so the "may or may not be the same person" caveat cannot drift into a certainty
+- Journeys themselves use no appearance at all; the summary sentence is templated, never model-generated, so the "may or may not be the same person" caveat cannot drift into a certainty. Appearance matching is the separate, opt-in re-identification feature below
 - Design: `docs/superpowers/specs/2026-08-13-camera-map-journeys-design.md`
 
 ### Footfall counting (COMPLETE — estimates only)
 - Operator draws a counting line; directional crossings are counted off the YOLO person detections the gate already produces (no extra inference)
 - Built on tracking **without** re-identification, so it over-counts on occlusion and under-counts in crowds. Honest as relative trend, dishonest as absolute counts — the API returns `estimate: true` plus a caveat string so a client cannot render it as a turnstile figure by omission
 - Stored as raw per-heartbeat buckets, never a running total
+
+### Cross-camera re-identification (COMPLETE — opt-in, appearance similarity)
+- Off by default per org (`organizations.settings['reid_enabled']`; owner switch on `/app/settings` → Workspace, `PUT /api/settings/org/reid`). Switching it bumps every box's `assignment_version` (assignments carry `reid`); switching off deletes every stored vector of the org
+- The box (`agent/pipeline/reid.py`) describes each person box in an event frame, on CPU, per event: `stripes-v1` = six body stripes × (hue/saturation colour, brightness, gradient texture), centre-weighted, Hellinger, L2. `REID_MODEL_PATH` swaps in any OSNet-style ONNX re-ID model (256×128 input). Vectors ride the event payload as `appearance`
+- Backend stores them in `person_sightings` (RLS by org and site, ON DELETE CASCADE with the event, so retention covers them) only for orgs with it on. `GET /api/events/{id}/appearance-matches` compares by cosine against the same descriptor at the same site within `REID_WINDOW_MINUTES` (60) either side: matches ≥ `REID_MIN_SCORE` (0.88), "strong" ≥ `REID_STRONG_SCORE` (0.93), plus a trail of the best match per camera. Shown on the event page beside the snapshots
+- **Similarity, not identity**: people dressed alike score high, a changed jacket scores low, infrared night frames carry no colour (stripes-v1 cannot separate same-brightness clothing at night). Thresholds were set on synthetic crops; an ONNX model needs its own thresholds. Every response carries the caveat
 
 ### Edge Detection Architecture (COMPLETE — the only deployment model)
 - Agent (`agent/`) is self-contained: supervises the detection pipeline (`agent/pipeline/`) as a restarting child process and answers live view with its embedded WebRTC stack (`agent/webrtcsignal/`). Live view serves every camera the backend placed on the box (`internal/supervisor/assignments.go` polls `GET /internal/assignments` with the device token every `AGENT_ASSIGNMENTS_INTERVAL`, default 30s, 304 when unchanged), plus optional `AGENT_CAMERAS` for local testing. A camera's RTSP pull opens only while someone is watching and closes 30s after the last viewer leaves, so the box holds one NVR session per camera (the pipeline's) most of the time. Each viewer gets its own frame buffer fed by that one pull. Live view asks for a quality: the video wall uses the NVR sub-stream, phone-sized screens default to it, and full screen uses the main stream. The agent derives the sub-stream URL with the same rules as the pipeline (`internal/supervisor/substream.go`, Hikvision `…01`→`…02`, Dahua/CP Plus `subtype=0`→`1`, Uniview `video1`→`video2`), keeps one pull per camera per quality, and falls back to the main stream for good when the sub-stream gives no video
@@ -267,6 +273,7 @@ section above and is not repeated here.
 - **No end-to-end test against a real camera** (CP Plus RTSP → pipeline → backend → frontend). This is Task 9 of the guided-onboarding-wizard plan — single Docker image packaging the agent + pipeline sidecar, then a timed walk-through on real CP Plus/Hikvision/Dahua hardware. Still the highest-value pre-pilot check
 - **Production must connect as an ordinary Postgres role** for RLS to do anything (see Closed below). Vercel/Cloud Run `POSTGRES_URL` still has to be switched to such a role by someone with owner access
 - **Person-down and crowd alerts are unvalidated heuristics** (see Closed below). Do not sell them as certified fall detection or a people counter
+- **Re-identification thresholds are untested on real footage**: set on synthetic crops. Tune `REID_MIN_SCORE` / `REID_STRONG_SCORE` on pilot data, and check the region's privacy rules before an org turns it on
 
 ### Closed 2026-12 (for context)
 - Setup runs charge the org/site daily AI budget at dispatch (`start_setup_run`, 429 when spent)
@@ -295,7 +302,6 @@ section above and is not repeated here.
 - **Foveation Phase 0**: `agent/pipeline/foveate.py` (warp with exact inverse, uniform, crop, fixation choice) and `agent/pipeline/tools/foveation_eval.py` (four arms at matched pixel budget, night-footage decision gate; reads the regression-set export directly). Not wired into the pipeline
 
 ### Not built
-- **Cross-camera person re-identification.** Deliberately out of scope — see `docs/superpowers/specs/2026-08-01-remind-reid-integration-design.md` for why (GPU-dependent, more privacy-sensitive, and journeys deliberately avoid identity claims)
 - **Foveated sampling wired into the Gemini escalation path.** Phase 0 tooling exists (see Closed) but the gate in `docs/superpowers/specs/2026-08-20-foveated-sampling-design.md` has not been run: it needs labelled night footage and a Gemini key. Do not wire `foveate.py` into `camera_worker.py` before the gate says `proceed`; if crop wins, delete the warp instead
 
 ### Operational follow-ups
@@ -391,7 +397,7 @@ OpenAI, and small signaling messages ever reach cloud infra.
 ### Security Principles
 - Zero plaintext secrets in code — always environment variables
 - All camera credentials in config files, never in database directly
-- Video NEVER leaves customer premises to cloud compute — only event snapshots + 10s clips go to cloud storage. Motion/YOLO-escalated frames go straight from the pipeline sidecar to Vertex (Gemini); when OpenAI is used they pass through Backend's `/api/edge/vision/openai` because the OpenAI key cannot live on the box. Single frames only, never a stream.
+- Video NEVER leaves customer premises to cloud compute — only event snapshots + 10s clips go to cloud storage. Motion/YOLO-escalated frames go straight from the pipeline sidecar to Vertex (Gemini); when OpenAI is used they pass through Backend's `/api/edge/vision/openai` because the OpenAI key cannot live on the box. Single frames only, never a stream. With re-identification on, each event also carries one small appearance vector per person (clothing description, no face, no image).
 - No standing static secrets on customer-owned hardware — edge boxes get short-lived, device-token-brokered credentials (Vertex AI tokens, signed GCS upload URLs) instead of a service-account key or static Gemini key
 - Multi-tenant isolation: every query filters by org_id (except super_admin)
 - Rate limiting on all public endpoints (Redis-backed)

@@ -353,6 +353,39 @@ async def regression_set(
     return {"count": len(lines), "items": lines}
 
 
+@router.get("/{event_id}/appearance-matches")
+async def appearance_matches(
+    event_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    window_minutes: int | None = Query(None, ge=1, le=24 * 60),
+    min_score: float | None = Query(None, ge=0.5, le=0.999),
+):
+    """People in other events at this site who look like someone in this one.
+
+    Cross-camera re-identification by appearance (see services/reid.py):
+    scores are similarity, not identity. ``enabled`` false means the org has
+    re-identification off and no vectors exist.
+    """
+    from app.models.organization import Organization
+    from app.services import reid
+
+    event = (await db.execute(_event_query(user).where(Event.id == event_id))).scalar_one_or_none()
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    org = await db.get(Organization, event.org_id)
+    result = await reid.appearance_matches(
+        db, user, event,
+        window_minutes or settings.reid_window_minutes,
+        min_score if min_score is not None else settings.reid_min_score,
+    )
+    snaps = await asyncio.gather(*[_signed_or_data_uri(m["snapshot_url"]) for m in result["matches"]])
+    for m, snap in zip(result["matches"], snaps):
+        m["snapshot_url"] = snap
+    result["enabled"] = reid.reid_enabled(org)
+    return result
+
+
 @router.get("/{event_id}", response_model=EventResponse)
 async def get_event(
     event_id: uuid.UUID,

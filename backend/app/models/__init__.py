@@ -8,6 +8,7 @@ from app.models.camera_setup import CameraSetupProposal, SetupRun
 from app.models.edge_ai_usage import EdgeAIUsage
 from app.models.footfall_count import FootfallCount
 from app.models.occupancy_count import OccupancyCount
+from app.models.person_sighting import PersonSighting
 from app.models.event import Event
 from app.models.alert_rule import AlertRule
 from app.models.alert_history import AlertHistory
@@ -32,6 +33,7 @@ __all__ = [
     "SetupRun",
     "Event",
     "OccupancyCount",
+    "PersonSighting",
     "AlertRule",
     "AlertHistory",
     "AIUsage",

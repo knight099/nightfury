@@ -55,6 +55,7 @@ ORG_TABLES = (
     "agents",
     "ai_usage",
     "chat_messages",
+    "person_sightings",
 )
 
 # Super-admin-only tables: invisible to and unwritable from any tenant-scoped
@@ -63,7 +64,7 @@ ORG_TABLES = (
 ADMIN_ONLY_TABLES = ("audit_log",)
 
 # Tables also restricted to the caller's sites, matching scope_to_sites().
-SITE_TABLES = {"events": "site_id", "cameras": "site_id", "sites": "id"}
+SITE_TABLES = {"events": "site_id", "cameras": "site_id", "sites": "id", "person_sightings": "site_id"}
 
 _ORG = f"NULLIF(current_setting('{ORG_SETTING}', true), '')"
 _SITES = f"NULLIF(current_setting('{SITES_SETTING}', true), '')"

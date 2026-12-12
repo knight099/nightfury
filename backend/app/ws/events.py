@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
+from app.core.bus import EVENTS_CHANNEL, bus
 from app.core.database import async_session_factory
 from app.core.dependencies import permitted_site_ids
 from app.core.sessions import session_manager
@@ -82,8 +83,25 @@ ws_manager = ConnectionManager()
 
 
 async def broadcast_to_org(org_id: str, payload: dict) -> None:
-    """Module-level helper to broadcast a payload to all WS clients of an org."""
+    """Broadcast a payload to every dashboard socket of an org, on every
+    backend instance.
+
+    With the Redis bus running, the payload is published once and each
+    instance (this one included) delivers to its own sockets. Without it
+    (Redis down, tests, single process), delivery is local only.
+    """
+    if bus.running and await bus.publish(EVENTS_CHANNEL, {"org_id": org_id, "data": payload}):
+        return
     await ws_manager.broadcast_to_org(org_id, payload)
+
+
+async def _deliver_from_bus(body: dict) -> None:
+    org_id, data = body.get("org_id"), body.get("data")
+    if isinstance(org_id, str) and isinstance(data, dict):
+        await ws_manager.broadcast_to_org(org_id, data)
+
+
+bus.on("events", _deliver_from_bus)
 
 
 async def _load_site_scope(user_id: str) -> list[uuid.UUID] | None:

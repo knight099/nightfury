@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app.config import settings
+from app.core.bus import bus, run_once
 from app.core.database import async_session_factory, engine
 from app.core.middleware import ImpersonationAuditMiddleware, RequestIDMiddleware, TimingMiddleware
 from app.core.rate_limit import RateLimitMiddleware
@@ -117,6 +118,15 @@ async def seed_super_admin():
         logger.info(f"Super admin created: {settings.super_admin_username}")
 
 
+def _once(name: str, ttl_seconds: int, job):
+    """Every instance runs the scheduler; only one runs each tick's sweep."""
+    async def run():
+        if await run_once(name, ttl_seconds):
+            await job()
+    run.__name__ = f"once_{name}"
+    return run
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
@@ -140,6 +150,10 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("seed_super_admin failed — continuing startup")
 
+    # Cross-instance pub/sub: dashboard broadcasts and edge-box control
+    # requests reach whichever instance holds the socket.
+    await bus.start()
+
     scheduler = None
     if APSCHEDULER_AVAILABLE:
         try:
@@ -152,7 +166,7 @@ async def lifespan(app: FastAPI):
                 # faster than the sweep runs, so sub-minute rungs would be a
                 # promise the scheduler cannot keep.
                 scheduler.add_job(
-                    run_escalation_sweep,
+                    _once("escalation_sweep", 50, run_escalation_sweep),
                     "interval",
                     minutes=1,
                     id="alert_escalation_sweep",
@@ -163,7 +177,7 @@ async def lifespan(app: FastAPI):
                 # is noticed promptly; the 5-minute staleness threshold inside
                 # the sweep — not this interval — is what prevents flapping.
                 scheduler.add_job(
-                    run_fleet_health_sweep,
+                    _once("fleet_health_sweep", 50, run_fleet_health_sweep),
                     "interval",
                     minutes=1,
                     id="fleet_health_sweep",
@@ -174,7 +188,7 @@ async def lifespan(app: FastAPI):
                 # rows, so it should not compete with the evening digest run
                 # or with normal daytime traffic.
                 scheduler.add_job(
-                    run_retention_sweep,
+                    _once("retention_sweep", 3600, run_retention_sweep),
                     "cron",
                     hour=3,
                     minute=30,
@@ -199,6 +213,7 @@ async def lifespan(app: FastAPI):
         except Exception:
             action_task.cancel()
     # Shutdown
+    await bus.stop()
     if scheduler is not None:
         try:
             scheduler.shutdown(wait=False)

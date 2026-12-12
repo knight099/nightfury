@@ -21,6 +21,10 @@ class CreateEventRequest(BaseModel):
     client_event_id: str | None = Field(default=None, max_length=64)
     # Payload format; absent = 0 (sent before versioning). See core/edge_protocol.
     schema_version: int = 0
+    # Per-person appearance vectors for re-identification ({bbox, model,
+    # vector}); stored only when the org has it on. Loose on purpose: one bad
+    # entry is skipped, it must not 422 the event.
+    appearance: list | None = None
 
 
 class EventResponse(BaseModel):
