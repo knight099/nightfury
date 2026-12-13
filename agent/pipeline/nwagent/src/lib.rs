@@ -16,7 +16,7 @@ pub mod spec;
 mod python;
 
 pub use compile::{compile, validate, verify_plan, Issue, Plan};
-pub use host::{describe, frame_observation, AgentEvent, AgentHost};
+pub use host::{describe, frame_observation, frame_observation_full, AgentEvent, AgentHost, Demand};
 pub use runtime::{Detection, Emission, Engine, Observation, Payload};
 pub use spec::AgentSpec;
 

@@ -94,6 +94,29 @@ impl Supervisor {
         }
     }
 
+    /// Per-agent state, with a warning naming any skill its plan needs that
+    /// this box has no model for (the agent still runs on what it has).
+    fn agent_reports(&self) -> Vec<Value> {
+        let mut base = vec!["track", "object_detect"];
+        if self.ctx.pose.is_some() {
+            base.push("pose");
+        }
+        base.push("reid");
+        let have = self.ctx.skills.available(&base);
+        let mut out = self.ctx.agents.report();
+        for r in out.iter_mut() {
+            let missing: Vec<String> = r
+                .get("skills")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).filter(|s| !have.iter().any(|h| h == s)).map(str::to_string).collect())
+                .unwrap_or_default();
+            if !missing.is_empty() {
+                r["warning"] = json!(format!("this box has no model for: {}", missing.join(", ")));
+            }
+        }
+        out
+    }
+
     fn sync_agents(&self) {
         let (started, stopped) = self.ctx.agents.sync(&self.ctx.api.agent_plans());
         for id in started {
@@ -256,8 +279,9 @@ impl Supervisor {
         let outbox = self.ctx.outbox.clone();
         let backlog = tokio::task::spawn_blocking(move || outbox.stats()).await.ok();
         let system = self.system.lock().unwrap().read();
-        let agents = self.ctx.agents.report();
-        self.ctx.api.send_heartbeat(cams, cap, source, state, reason, rejected.clone(), backlog, system, agents).await;
+        let agents = self.agent_reports();
+        let extra = json!({"edge_skills": self.ctx.skills.status(), "verify": self.ctx.broker.stats_json()});
+        self.ctx.api.send_heartbeat(cams, cap, source, state, reason, rejected.clone(), backlog, system, agents, extra).await;
 
         for id in &dead {
             let w = self.workers.lock().await.remove(id);

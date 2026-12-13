@@ -292,7 +292,9 @@ async def record_report(db, agent: Agent, reports: list[dict]) -> None:
             dep.last_error = str(err)[:500]
         elif reported_hash == dep.plan_hash:
             dep.state = "running"
-            dep.last_error = None
+            # Running, but the box lacks a model one of its skills needs.
+            warn = rep.get("warning")
+            dep.last_error = str(warn)[:500] if warn else None
         dep.emitted = int(rep.get("emitted") or 0)
         dep.muted = int(rep.get("muted") or 0)
         dep.reported_at = now

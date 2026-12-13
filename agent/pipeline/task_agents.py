@@ -47,6 +47,21 @@ class TaskAgents:
     def wants(self, camera_id: str) -> bool:
         return self.host is not None and self.host.wants(camera_id)
 
+    def demand(self, camera_id: str) -> dict:
+        """What the running agents need from this camera (skills, classes,
+        prompts, min_fps, record_s); empty when none."""
+        if self.host is None:
+            return {"skills": [], "classes": [], "prompts": [], "min_fps": 0.0, "record_s": 0.0, "open_classes": []}
+        return json.loads(self.host.demand(camera_id))
+
+    def observe_full(self, camera_id: str, width: int, height: int, dets, tracks, objects, texts, scene):
+        """dets: [(class, conf, (x1, y1, x2, y2))]; returns (raw events, detections as seen by the engine)."""
+        if self.host is None:
+            return [], []
+        out = json.loads(self.host.observe_frame_full(camera_id, int(time.time() * 1000), width, height,
+                                                      dets, tracks, objects, texts, scene))
+        return out["events"], out["detections"] or []
+
     def observe_frame(self, camera_id: str, width: int, height: int, detections, tracks) -> list[DetectedEvent]:
         """detections: YoloDetection list; tracks: PersonTracker tracks (may be empty)."""
         if self.host is None:
@@ -65,10 +80,11 @@ class TaskAgents:
         for agent_id, rule in self.host.tick(int(time.time() * 1000), cameras):
             logger.warning(f"Task agent {agent_id}: rule {rule} fired but none of its cameras runs here")
 
-    def take_pending(self, camera_id: str) -> list[DetectedEvent]:
+    def take_pending(self, camera_id: str) -> list[dict]:
+        """Raw events (emission + metadata) queued by the tick for this camera."""
         if self.host is None:
             return []
-        return to_events(self.host.take_pending(camera_id))
+        return json.loads(self.host.take_pending(camera_id))
 
     def report(self) -> list[dict]:
         if self.host is None:
@@ -76,22 +92,49 @@ class TaskAgents:
         return json.loads(self.host.report())
 
 
-def to_events(raw: str) -> list[DetectedEvent]:
-    events = []
-    for item in json.loads(raw):
-        e = item["emission"]
-        events.append(
-            DetectedEvent(
-                event_type=e["event_type"],
-                confidence=float(e["confidence"]),
-                severity=e["severity"],
-                description=item["description"],
-                bounding_boxes=[],
-                ai_model=f"agent:{e['agent']}",
-                metadata=item["metadata"],
-            )
-        )
-    return events
+def to_event(item: dict, boxes: list[BoundingBox] | None = None) -> DetectedEvent:
+    e = item["emission"]
+    return DetectedEvent(
+        event_type=e["event_type"],
+        confidence=float(e["confidence"]),
+        severity=e["severity"],
+        description=item["description"],
+        bounding_boxes=boxes or [],
+        ai_model=f"agent:{e['agent']}",
+        metadata=dict(item["metadata"]),
+    )
+
+
+def to_events(raw) -> list[DetectedEvent]:
+    return [to_event(item) for item in (json.loads(raw) if isinstance(raw, str) else raw)]
+
+
+class ObjectTracker:
+    """Every-class tracker for agents that need tracks (Rust ByteTrack when
+    nwframe is installed, the vendored one otherwise)."""
+
+    def __init__(self) -> None:
+        from nwaccel import rust
+        nw = rust()
+        self._rust = nw.Tracker(frame_rate=5, smooth_length=3) if nw is not None else None
+        if self._rust is None:
+            from sv_vendor import ByteTrack
+            self._bt = ByteTrack(frame_rate=5)
+
+    def update(self, boxes: list[tuple[float, float, float, float]]) -> list[tuple[int, tuple[float, float, float, float]]]:
+        import numpy as np
+        xyxy = np.array(boxes, dtype=np.float64).reshape(-1, 4)
+        if self._rust is not None:
+            out, _, ids = self._rust.update(xyxy, np.ones(len(boxes)), smooth=bool(boxes))
+            return [(int(i), tuple(float(v) for v in b)) for b, i in zip(out, ids)]
+        from sv_vendor import Detections
+        if not boxes:
+            self._bt.update_with_detections(Detections.empty())
+            return []
+        det = Detections(xyxy=xyxy.astype(np.float32), confidence=np.ones(len(boxes), dtype=np.float32),
+                         class_id=np.zeros(len(boxes), dtype=int))
+        t = self._bt.update_with_detections(det)
+        return [(int(i), tuple(float(v) for v in b)) for b, i in zip(t.xyxy, t.tracker_id)]
 
 
 _shared: TaskAgents | None = None

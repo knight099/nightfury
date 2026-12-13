@@ -432,7 +432,82 @@ fn stripes_vector<'py>(py: Python<'py>, crop: PyReadonlyArray3<'py, u8>) -> PyRe
     Ok(Array1::from_vec(v).into_pyarray(py))
 }
 
+/// Plate reading on vehicle boxes (see `skills.rs`).
+#[pyclass(frozen)]
+struct PlateReader {
+    inner: crate::skills::PlateReader,
+}
+
+#[pymethods]
+impl PlateReader {
+    #[new]
+    #[pyo3(signature = (ocr_model, alphabet, pad="_", detector_model=None, provider="cpu"))]
+    fn new(ocr_model: &str, alphabet: &str, pad: &str, detector_model: Option<&str>, provider: &str) -> PyResult<Self> {
+        check_provider(provider)?;
+        let pad = pad.chars().next().unwrap_or('_');
+        crate::skills::PlateReader::open(detector_model, ocr_model, alphabet, pad, provider).map(|inner| PlateReader { inner }).map_err(err)
+    }
+
+    /// One reading per box: ``(text, confidence)`` or None.
+    fn read(&self, py: Python<'_>, frame: PyReadonlyArray3<'_, u8>, boxes: Vec<(f64, f64, f64, f64)>) -> PyResult<Vec<Option<(String, f32)>>> {
+        let f = FrameRef::new(&frame)?;
+        let b: Vec<[f64; 4]> = boxes.into_iter().map(|x| [x.0, x.1, x.2, x.3]).collect();
+        Ok(py.detach(|| self.inner.read(f.bytes(), f.w, f.h, &b)))
+    }
+}
+
+/// Open-vocabulary detector with its own class names.
+#[pyclass(frozen)]
+struct OpenVocab {
+    inner: crate::skills::OpenVocab,
+}
+
+#[pymethods]
+impl OpenVocab {
+    #[new]
+    #[pyo3(signature = (model, classes, provider="cpu"))]
+    fn new(model: &str, classes: Vec<String>, provider: &str) -> PyResult<Self> {
+        check_provider(provider)?;
+        crate::skills::OpenVocab::open(model, classes, provider).map(|inner| OpenVocab { inner }).map_err(err)
+    }
+
+    fn knows(&self, class_name: &str) -> bool {
+        self.inner.knows(class_name)
+    }
+
+    /// ``[(class, confidence, (x1, y1, x2, y2))]`` of the wanted classes.
+    fn detect(&self, py: Python<'_>, frame: PyReadonlyArray3<'_, u8>, wanted: Vec<String>) -> PyResult<Vec<(String, f32, (f32, f32, f32, f32))>> {
+        let f = FrameRef::new(&frame)?;
+        let rows = py.detach(|| self.inner.detect(f.bytes(), f.w, f.h, &wanted)).map_err(err)?;
+        Ok(rows.into_iter().map(|(c, p, b)| (c, p, (b[0], b[1], b[2], b[3]))).collect())
+    }
+}
+
+/// Scene / text-prompt similarity.
+#[pyclass(frozen)]
+struct SceneEmbedder {
+    inner: crate::skills::SceneEmbedder,
+}
+
+#[pymethods]
+impl SceneEmbedder {
+    #[new]
+    #[pyo3(signature = (model, prompts_json, provider="cpu"))]
+    fn new(model: &str, prompts_json: &str, provider: &str) -> PyResult<Self> {
+        check_provider(provider)?;
+        crate::skills::SceneEmbedder::open(model, prompts_json, provider).map(|inner| SceneEmbedder { inner }).map_err(err)
+    }
+
+    fn score(&self, py: Python<'_>, frame: PyReadonlyArray3<'_, u8>, wanted: Vec<String>) -> PyResult<std::collections::BTreeMap<String, f64>> {
+        let f = FrameRef::new(&frame)?;
+        py.detach(|| self.inner.score(f.bytes(), f.w, f.h, &wanted)).map_err(err)
+    }
+}
+
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PlateReader>()?;
+    m.add_class::<OpenVocab>()?;
+    m.add_class::<SceneEmbedder>()?;
     m.add_function(wrap_pyfunction!(init_onnxruntime, m)?)?;
     m.add_class::<Detector>()?;
     m.add_class::<Embedder>()?;

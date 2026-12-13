@@ -1,13 +1,14 @@
 import asyncio
 import dataclasses
 import logging
+import os
 import time
 
 import cv2
 import numpy as np
 
 from config import config
-from models import CameraConfig, scale_zones
+from models import BoundingBox, CameraConfig, scale_zones
 from stream_ingest import StreamIngest
 from frame_source import make_source
 from footfall import FootfallCounter, lines_from_config
@@ -18,7 +19,10 @@ from event_packager import EventPackager
 from gcs_uploader import GCSUploader
 from api_client import ApiClient
 from yolo_detector import decide, shared_yolo
-from task_agents import shared_agents
+from task_agents import ObjectTracker, shared_agents, to_event
+from edge_skills import shared_skills
+from escalation_broker import shared_broker
+import segment_recorder
 from pose_detector import shared_pose
 from person_tracker import PersonTracker
 from sequence_engine import SequenceState, advance, build_detected_event
@@ -44,6 +48,14 @@ class CameraWorker:
         self.gemini = gemini
         self.yolo = shared_yolo()
         self.agents = shared_agents()
+        self.skills = shared_skills()
+        self.broker = shared_broker()
+        self.objects = None  # ObjectTracker, made when an agent needs tracks
+        self.recorder: segment_recorder.Recorder | None = None
+        self._demand_at = 0.0
+        self._rates: tuple[float, float] | None = None
+        self.agent_events = 0
+        self.agent_verify_rejected = 0
         # Footfall runs off the YOLO person detections the gate already
         # produces — no extra inference, so a camera with counting lines costs
         # no more per frame than one without.
@@ -138,10 +150,11 @@ class CameraWorker:
                 cfg = self._pixel_config(frame)
 
                 watch_down = "person_down" in self.camera_config.enabled_events
-                agents_here = self.agents.wants(self.camera_config.camera_id)
+                demand = self.agents.demand(self.camera_config.camera_id)
+                agents_here = bool(demand["skills"])
                 agent_tracks = []
                 if config.pose_enabled and self.pose.available and (
-                    self.camera_config.step_sequence or watch_down or agents_here
+                    self.camera_config.step_sequence or watch_down or "pose" in demand["skills"]
                 ):
                     self.pose_calls += 1
                     poses = await asyncio.to_thread(self.pose.detect, frame)
@@ -185,14 +198,7 @@ class CameraWorker:
                         )
                     else:
                         if agents_here:
-                            h, w = frame.shape[:2]
-                            for event in self.agents.observe_frame(
-                                self.camera_config.camera_id, w, h, yolo_detections, agent_tracks
-                            ):
-                                self.events_detected += 1
-                                await self.packager.package_and_send(
-                                    event, frame, self.ring_buffer, self.camera_config
-                                )
+                            await self._observe_agents(demand, frame, yolo_detections, agent_tracks)
                         # Count crossings BEFORE decide() branches: the "drop"
                         # path returns early, and footfall must still be
                         # counted on a frame that produced no event.
@@ -260,9 +266,115 @@ class CameraWorker:
 
     async def _drain_agent_ticks(self, frame) -> None:
         """Task-agent emissions the supervisor's tick queued for this camera."""
-        for event in self.agents.take_pending(self.camera_config.camera_id):
-            self.events_detected += 1
-            await self.packager.package_and_send(event, frame, self.ring_buffer, self.camera_config)
+        self._apply_demand()
+        for item in self.agents.take_pending(self.camera_config.camera_id):
+            await self._emit_agent(item, frame, [])
+
+    async def _observe_agents(self, demand: dict, frame, yolo_detections, pose_tracks) -> None:
+        """Only the skills the agents here need, then one observation (same
+        steps as nwpipe's observe_agents)."""
+        h, w = frame.shape[:2]
+        cid = self.camera_config.camera_id
+        dets = [(d.coco_class, float(d.confidence), (float(d.bbox.x1), float(d.bbox.y1), float(d.bbox.x2), float(d.bbox.y2)))
+                for d in yolo_detections]
+        skills = set(demand["skills"])
+        ov = self.skills.open_vocab
+        if ov is not None and "open_vocab" in skills:
+            wanted = [c for c in demand["open_classes"] if ov.knows(c)]
+            if wanted:
+                try:
+                    found = await asyncio.to_thread(ov.detect, frame, wanted)
+                    dets += [(c, float(p), tuple(float(v) for v in b)) for c, p, b in found]
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"[{self.camera_config.name}] open-vocabulary detector failed: {e}")
+        objects = []
+        if "track" in skills:
+            if self.objects is None:
+                self.objects = ObjectTracker()
+            objects = self.objects.update([d[2] for d in dets])
+        texts: list = []
+        if self.skills.plates is not None and "plate_ocr" in skills:
+            idx = [i for i, d in enumerate(dets) if d[0] in ("car", "truck", "bus", "motorcycle")]
+            if idx:
+                reads = await asyncio.to_thread(self.skills.plates.read, frame, [dets[i][2] for i in idx])
+                texts = [None] * len(dets)
+                for i, r in zip(idx, reads):
+                    texts[i] = r[0] if r else None
+        scene = {}
+        if self.skills.scene is not None and "scene_embed" in skills and demand["prompts"]:
+            try:
+                scene = await asyncio.to_thread(self.skills.scene.score, frame, list(demand["prompts"]))
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"[{self.camera_config.name}] scene embedder failed: {e}")
+        tracks = [(int(t.track_id), (t.pose.bbox.x1, t.pose.bbox.y1, t.pose.bbox.x2, t.pose.bbox.y2), str(t.pose.label))
+                  for t in pose_tracks]
+        events, seen = self.agents.observe_full(cid, w, h, dets, tracks, objects, texts, scene)
+        for item in events:
+            await self._emit_agent(item, frame, seen)
+
+    async def _emit_agent(self, item: dict, frame, seen: list[dict]) -> None:
+        """Boxes of the named tracks, the broker's verdict when asked ("no"
+        drops it), a recorder clip when the rule's window is longer than the ring."""
+        e = item["emission"]
+        tracks = set(e.get("track_ids") or [])
+        boxes = [
+            BoundingBox(x1=int(d["bbox"][0]), y1=int(d["bbox"][1]), x2=int(d["bbox"][2]), y2=int(d["bbox"][3]), label=d["class"])
+            for d in seen if d.get("track_id") in tracks
+        ]
+        event = to_event(item, boxes)
+        if e.get("verify"):
+            v = await self.broker.verify(self.gemini, self.camera_config.camera_id, item["agent_id"], e, e["verify"], frame,
+                                         [(b.x1, b.y1, b.x2, b.y2) for b in boxes])
+            event.metadata["verification"] = v.to_json()
+            if v.rejects:
+                self.agent_verify_rejected += 1
+                logger.info(f"[{self.camera_config.name}] task agent {e['agent']} rule {e['rule_id']}: cloud check said no ({v.reason}); dropped")
+                return
+        self.agent_events += 1
+        self.events_detected += 1
+        rec = self.recorder if self.recorder is not None and self.recorder.running else None
+        if rec is not None and e["pre_ms"] + e["post_ms"] > 6000:
+            asyncio.create_task(self._send_with_recording(rec, event, frame, e))
+            return
+        await self.packager.package_and_send(event, frame, self.ring_buffer, self.camera_config)
+
+    async def _send_with_recording(self, rec, event, frame, e: dict) -> None:
+        ts = e["ts_ms"] / 1000.0
+        ready = ts + e["post_ms"] / 1000.0 + rec.segment_seconds + 1.0
+        await asyncio.sleep(max(0.0, min(600.0, ready - time.time())))
+        clip = await rec.cut(ts - e["pre_ms"] / 1000.0, ts + e["post_ms"] / 1000.0)
+        await self.packager.package_and_send(event, frame, self.ring_buffer, self.camera_config, clip_override=clip)
+
+    def _apply_demand(self) -> None:
+        """Demand scheduler + recorder, at most every 5 s."""
+        now = time.time()
+        if now - self._demand_at < 5.0:
+            return
+        self._demand_at = now
+        cam = self.camera_config
+        d = self.agents.demand(cam.camera_id)
+        idle = max(cam.idle_fps or config.idle_fps, min(d["min_fps"], 30.0))
+        rates = (idle, max(cam.active_fps or config.active_fps, idle))
+        if rates != self._rates:
+            self._rates = rates
+            setter = getattr(self.source, "set_rates", None)
+            if setter is not None:
+                setter(*rates)
+        mode = segment_recorder.mode()
+        want = (mode == "on" or (mode == "demand" and d["record_s"] > 6.0)) and bool(cam.rtsp_url)
+        if want and self.recorder is None:
+            self.recorder = segment_recorder.Recorder(
+                config.nightwatch_state_dir, cam.camera_id, config.ffmpeg_path, int(float(os.environ.get("SEGMENT_SECONDS", 10))),
+                max(float(os.environ.get("SEGMENT_KEEP_MINUTES", 10)), d["record_s"] / 30.0),
+                int(float(os.environ.get("SEGMENT_MAX_MB", 512))))
+            logger.info(f"[{cam.name}] segment recorder on (kept on this box only)")
+        elif not want and self.recorder is not None:
+            self.recorder.clear()
+            self.recorder = None
+            logger.info(f"[{cam.name}] segment recorder off; recording deleted")
+        if self.recorder is not None:
+            self.recorder.ensure(cam.rtsp_url)
+            self.recorder.prune(now)
 
     async def _latest_frame_loop(self):
         """Periodically encode and upload the most recent frame to GCS for live snapshot polling."""
@@ -368,6 +480,9 @@ class CameraWorker:
             "yolo_calls": self.yolo_calls,
             "yolo_gated_frames": self.yolo_gated_frames,
             "yolo_fastpath_events": self.yolo_fastpath_events,
+            "agent_events": self.agent_events,
+            "agent_verify_rejected": self.agent_verify_rejected,
+            "recording": bool(self.recorder is not None and self.recorder.running),
             "pose_calls": self.pose_calls,
             "sequence_events": self.sequence_events,
             "buffer_duration": self.ring_buffer.duration_seconds,

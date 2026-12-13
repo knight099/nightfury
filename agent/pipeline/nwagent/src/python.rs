@@ -121,6 +121,39 @@ impl Host {
         })
     }
 
+    /// Frame observation with object tracks ``[(id, box)]``, texts read per
+    /// detection (same order, None where nothing) and scene scores.
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    #[pyo3(signature = (source, ts_ms, width, height, dets, tracks, objects, texts, scene))]
+    fn observe_frame_full(
+        &self, py: Python<'_>, source: &str, ts_ms: i64, width: usize, height: usize,
+        dets: Vec<(String, f64, (f64, f64, f64, f64))>, tracks: Vec<(i64, (f64, f64, f64, f64), String)>,
+        objects: Vec<(i64, (f64, f64, f64, f64))>, texts: Vec<Option<String>>, scene: std::collections::BTreeMap<String, f64>,
+    ) -> String {
+        let d: Vec<(String, f64, [f64; 4])> = dets.into_iter().map(|(c, p, b)| (c, p, [b.0, b.1, b.2, b.3])).collect();
+        let t: Vec<(i64, [f64; 4], String)> = tracks.into_iter().map(|(i, b, l)| (i, [b.0, b.1, b.2, b.3], l)).collect();
+        let o: Vec<(i64, [f64; 4])> = objects.into_iter().map(|(i, b)| (i, [b.0, b.1, b.2, b.3])).collect();
+        py.detach(|| {
+            let obs = crate::host::frame_observation_full(source, ts_ms, width, height, &d, &t, &o, &texts, scene);
+            let dets_json = match &obs.payload {
+                crate::Payload::Frame { detections, .. } => serde_json::to_value(detections).unwrap_or_default(),
+                _ => serde_json::Value::Null,
+            };
+            let events: serde_json::Value = serde_json::from_str(&events_json(self.inner.observe(&obs))).unwrap_or_default();
+            serde_json::json!({"events": events, "detections": dets_json}).to_string()
+        })
+    }
+
+    /// What the running agents need from one source (JSON).
+    fn demand(&self, source: &str) -> String {
+        let d = self.inner.demand(source);
+        serde_json::json!({
+            "skills": d.skills, "classes": d.classes, "prompts": d.prompts, "min_fps": d.min_fps,
+            "verify": d.verify, "record_s": d.record_s, "open_classes": d.open_classes(),
+        })
+        .to_string()
+    }
+
     /// Any observation as JSON (audio, sensor). Returns the events as JSON.
     fn observe(&self, observation_json: &str) -> PyResult<String> {
         let obs: Observation = serde_json::from_str(observation_json).map_err(|e| PyValueError::new_err(e.to_string()))?;

@@ -4,11 +4,11 @@ use nwagent::runtime::{Detection, Engine, Observation, Payload};
 use nwagent::{compile_text, AgentSpec};
 
 fn det(class: &str, track: u64, bbox: [f64; 4]) -> Detection {
-    Detection { class: class.into(), confidence: 0.9, bbox, track_id: Some(track), pose: None }
+    Detection { class: class.into(), confidence: 0.9, bbox, track_id: Some(track), pose: None, text: None }
 }
 
 fn frame(src: &str, ts: i64, dets: Vec<Detection>) -> Observation {
-    Observation { source: src.into(), ts_ms: ts, payload: Payload::Frame { width: 1000.0, height: 1000.0, detections: dets } }
+    Observation { source: src.into(), ts_ms: ts, payload: Payload::Frame { width: 1000.0, height: 1000.0, detections: dets, scene: Default::default() } }
 }
 
 fn engine(yaml: &str) -> Engine {

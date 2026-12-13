@@ -41,6 +41,7 @@ struct State {
     ring: ClipRing,
     stats: Stats,
     load_factor: f64,
+    rates: Option<(f64, f64)>,
     eof: bool,
     stop: bool,
 }
@@ -129,14 +130,18 @@ fn run<R: Read>(shared: Arc<Shared>, mut src: R, cfg: LoopConfig) {
         }
         let started = Instant::now();
         let ts = now();
-        let lf = {
+        let (lf, rates) = {
             let st = shared.state.lock().unwrap();
             if st.stop {
                 break;
             }
-            st.load_factor
+            (st.load_factor, st.rates)
         };
         sampler.load_factor = lf;
+        if let Some((idle, active)) = rates {
+            sampler.idle_fps = idle;
+            sampler.active_fps = active;
+        }
         let (has_motion, ratio) = motion.detect(&buf, w, h);
         let keep = sampler.should_sample(&buf, w, h, has_motion, ts);
         let stored = match (ring_on, cfg.clip_format) {
@@ -186,6 +191,7 @@ impl FrameLoop {
                 ring: ClipRing::new(cfg.ring_frames, cfg.jpeg_quality),
                 stats: Stats::default(),
                 load_factor: 1.0,
+                rates: None,
                 eof: false,
                 stop: false,
             }),
@@ -239,6 +245,13 @@ impl FrameLoop {
 
     pub fn set_load_factor(&self, factor: f64) {
         self.shared.state.lock().unwrap().load_factor = factor.clamp(0.01, 1.0);
+    }
+
+    /// Change the sampling rates (idle, active fps) while running: the
+    /// demand scheduler raises them when a task agent needs more samples.
+    pub fn set_rates(&self, idle_fps: f64, active_fps: f64) {
+        let idle = idle_fps.clamp(0.05, 30.0);
+        self.shared.state.lock().unwrap().rates = Some((idle, active_fps.clamp(idle, 30.0)));
     }
 
     pub fn stats(&self) -> Stats {

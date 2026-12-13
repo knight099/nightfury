@@ -319,6 +319,30 @@ pub enum Condition {
         #[serde(default)]
         source: Option<String>,
     },
+    /// A licence plate read on a vehicle (plate_ocr): on the list
+    /// (watchlist), off the list (not allowed), or any plate. Fires once per
+    /// plate per `repeat_s`.
+    Plate {
+        #[serde(default)]
+        list: Vec<String>,
+        #[serde(default = "plate_mode")]
+        mode: PlateMode,
+        #[serde(default)]
+        source: Option<String>,
+        #[serde(default = "plate_repeat")]
+        repeat_s: f64,
+    },
+    /// The scene matches a text prompt (scene_embed: image/text embedding
+    /// similarity), held for `for_s`.
+    Scene {
+        prompt: String,
+        #[serde(default = "scene_min")]
+        min_score: f64,
+        #[serde(default)]
+        source: Option<String>,
+        #[serde(default)]
+        for_s: f64,
+    },
     /// Local time window.
     Schedule {
         between: String,
@@ -347,6 +371,31 @@ pub enum Condition {
     All(Vec<Condition>),
     Any(Vec<Condition>),
     Not(Box<Condition>),
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PlateMode {
+    OnList,
+    OffList,
+    Any,
+}
+
+fn plate_mode() -> PlateMode {
+    PlateMode::OnList
+}
+
+fn plate_repeat() -> f64 {
+    300.0
+}
+
+fn scene_min() -> f64 {
+    0.25
+}
+
+/// Plates compare as upper-case letters and digits only.
+pub fn normalise_plate(s: &str) -> String {
+    s.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_uppercase()).collect()
 }
 
 fn one_usize() -> usize {

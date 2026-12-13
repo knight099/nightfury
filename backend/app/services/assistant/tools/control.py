@@ -324,9 +324,12 @@ SPEC_HELP = (
     "{audio_event:{source, onset?, class?, min_db?}}, "
     "{sensor_threshold:{sensor, key, op: '>'|'<'|..., value, for_s?}}, "
     "{count_rate:{class, window_s, min?|max?}}, {schedule:{between:'22:00-06:00', days?}}, "
+    "{plate:{list:[plates], mode: on_list|off_list|any, repeat_s?}} (number-plate watchlist / "
+    "not-allowed vehicles), {scene:{prompt:'smoke or fire', min_score?, for_s?}}, "
     "{event:{name}}, {fuse:{all:[...], within_ms}}, {compare:{decision, evidence, within_s}}, "
     "{all:[...]}, {any:[...]}, {not:{...}}. Classes are detector labels: person, car, "
-    "truck, forklift, helmet, vest..."
+    "truck...; any other class (forklift, helmet, vest) needs the open-vocabulary model on "
+    "the box. A rule with verify asks a cloud model only within budget.verify_per_day."
 )
 
 GET_TASK_AGENTS_DECL = {

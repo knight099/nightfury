@@ -32,6 +32,16 @@ pub struct Ctx {
     pub outbox: Arc<Outbox>,
     pub sender: Arc<Sender>,
     pub agents: Arc<crate::agents::AgentHost>,
+    pub skills: Arc<crate::skills::Skills>,
+    pub broker: Arc<crate::broker::Broker>,
+}
+
+/// What `package` adds beyond the detection: agent metadata, and a clip cut
+/// from the segment recorder instead of the frame ring.
+#[derive(Default)]
+pub struct Extras {
+    pub metadata: Option<Value>,
+    pub clip: Option<Vec<u8>>,
 }
 
 #[derive(Default)]
@@ -45,6 +55,8 @@ struct Stats {
     yolo_fastpath_events: u64,
     pose_calls: u64,
     sequence_events: u64,
+    agent_events: u64,
+    agent_verify_rejected: u64,
     errors: Vec<String>,
     analysis_seconds: f64,
     window_start: f64,
@@ -59,6 +71,8 @@ struct Analysis {
     down: PersonDown,
     footfall: Footfall,
     occupancy: Option<Occupancy>,
+    /// Every-class tracker, run only when a task agent needs tracks.
+    objects: crate::tracking::Tracker,
     gemini_last: f64,
     gemini_day: String,
     gemini_today: u32,
@@ -70,6 +84,9 @@ pub struct Camera {
     stats: Mutex<Stats>,
     analysis: Mutex<Analysis>,
     frame_loop: Mutex<Option<FrameLoop>>,
+    recorder: Mutex<Option<Arc<crate::recorder::Recorder>>>,
+    /// (last check, rates applied) for the demand scheduler.
+    demand_seen: Mutex<(f64, Option<(f64, f64)>)>,
     load_factor: Mutex<f64>,
     running: AtomicBool,
     stop_tx: watch::Sender<bool>,
@@ -92,6 +109,7 @@ impl Camera {
             down: PersonDown::new(cfg.person_down_seconds, cfg.person_down_min_samples),
             footfall: Footfall::from_config(&cam.counting_lines),
             occupancy: Occupancy::for_camera(&cam),
+            objects: crate::tracking::Tracker::new(0.8, 30, 5),
             gemini_last: 0.0,
             gemini_day: String::new(),
             gemini_today: 0,
@@ -103,6 +121,8 @@ impl Camera {
             stats: Mutex::new(Stats { window_start: now(), ..Default::default() }),
             analysis: Mutex::new(analysis),
             frame_loop: Mutex::new(None),
+            recorder: Mutex::new(None),
+            demand_seen: Mutex::new((0.0, None)),
             load_factor: Mutex::new(1.0),
             running: AtomicBool::new(false),
             stop_tx,
@@ -231,6 +251,9 @@ impl Camera {
             "yolo_fastpath_events": s.yolo_fastpath_events,
             "pose_calls": s.pose_calls,
             "sequence_events": s.sequence_events,
+            "agent_events": s.agent_events,
+            "agent_verify_rejected": s.agent_verify_rejected,
+            "recording": self.recorder.lock().unwrap().as_ref().is_some_and(|r| r.running()),
             "buffer_duration": buffer,
             "sampler_state": sampler,
             "frame_loop": "rust",
@@ -373,9 +396,10 @@ impl Camera {
     async fn analyse(self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, zones: &[Zone], frame: Arc<Vec<u8>>, w: usize, h: usize) -> Result<(), String> {
         let cfg = self.ctx.cfg.clone();
         let watch_down = cam.enabled("person_down");
-        let agents_here = self.ctx.agents.wants(&cam.camera_id);
+        let demand = self.ctx.agents.demand(&cam.camera_id);
+        let agents_here = !demand.skills.is_empty();
         let mut agent_tracks: Vec<(i64, [f64; 4], String)> = Vec::new();
-        if let Some(pose) = self.ctx.pose.clone().filter(|_| cfg.pose_enabled && (!cam.step_sequence.is_empty() || watch_down || agents_here)) {
+        if let Some(pose) = self.ctx.pose.clone().filter(|_| cfg.pose_enabled && (!cam.step_sequence.is_empty() || watch_down || demand.has("pose"))) {
             self.stats.lock().unwrap().pose_calls += 1;
             let f = frame.clone();
             let poses = tokio::task::spawn_blocking(move || pose.poses(&f, w, h)).await.map_err(|e| e.to_string())?;
@@ -417,11 +441,7 @@ impl Camera {
                 Ok(dets) => {
                     if agents_here {
                         let d: Vec<(String, f64, [f64; 4])> = dets.iter().map(|d| (d.coco_class.clone(), d.confidence, d.bbox.xyxy())).collect();
-                        let obs = crate::agents::frame_observation(&cam.camera_id, now_ms(), w, h, &d, &agent_tracks);
-                        let fired = self.ctx.agents.observe(&obs);
-                        for e in fired {
-                            self.emit_agent(fl, cam, e, &frame, w, h).await;
-                        }
+                        self.observe_agents(fl, cam, &demand, d, &agent_tracks, &frame, w, h).await?;
                     }
                     let people: Vec<_> = dets.iter().filter(|d| d.coco_class == "person").map(|d| d.bbox.clone()).collect();
                     let crowd = {
@@ -463,25 +483,220 @@ impl Camera {
         Ok(())
     }
 
-    /// A task agent's emission: boxes of the tracks it names (all the frame's
-    /// boxes for a whole-scene rule), templated text, agent metadata.
-    async fn emit_agent(self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, ev: crate::agents::AgentEvent, frame: &Arc<Vec<u8>>, w: usize, h: usize) {
-        let e = &ev.emission;
+    /// The demand-driven part of a sample: only the skills the agents on this
+    /// camera need (open-vocabulary classes, object tracks, plates, scene
+    /// scores), then one observation into every agent that reads it.
+    #[allow(clippy::too_many_arguments)]
+    async fn observe_agents(
+        self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, demand: &crate::agents::Demand, mut d: Vec<(String, f64, [f64; 4])>,
+        pose_tracks: &[(i64, [f64; 4], String)], frame: &Arc<Vec<u8>>, w: usize, h: usize,
+    ) -> Result<(), String> {
+        let skills = self.ctx.skills.clone();
+        if let Some(ov) = skills.open_vocab.clone().filter(|_| demand.has("open_vocab")) {
+            let wanted: Vec<String> = demand.open_classes().into_iter().filter(|c| ov.knows(c)).collect();
+            if !wanted.is_empty() {
+                let f = frame.clone();
+                match tokio::task::spawn_blocking(move || ov.detect(&f, w, h, &wanted)).await.map_err(|e| e.to_string())? {
+                    Ok(found) => d.extend(found.into_iter().map(|(c, p, b)| (c, p as f64, [b[0] as f64, b[1] as f64, b[2] as f64, b[3] as f64]))),
+                    Err(e) => log::warn!("[{}] open-vocabulary detector failed: {e}", cam.name),
+                }
+            }
+        }
+        let objects: Vec<(i64, [f64; 4])> = if demand.has("track") {
+            let boxes: Vec<[f64; 4]> = d.iter().map(|x| x.2).collect();
+            self.analysis.lock().unwrap().objects.update(&boxes).into_iter().map(|(b, id)| (id, b)).collect()
+        } else {
+            Vec::new()
+        };
+        let mut texts: Vec<Option<String>> = Vec::new();
+        if let Some(pr) = skills.plates.clone().filter(|_| demand.has("plate_ocr")) {
+            let idx: Vec<usize> = d.iter().enumerate().filter(|(_, x)| ["car", "truck", "bus", "motorcycle"].contains(&x.0.as_str())).map(|(i, _)| i).collect();
+            if !idx.is_empty() {
+                let boxes: Vec<[f64; 4]> = idx.iter().map(|&i| d[i].2).collect();
+                let f = frame.clone();
+                let reads = tokio::task::spawn_blocking(move || pr.read(&f, w, h, &boxes)).await.map_err(|e| e.to_string())?;
+                texts = vec![None; d.len()];
+                for (i, r) in idx.into_iter().zip(reads) {
+                    texts[i] = r.map(|(t, _)| t);
+                }
+            }
+        }
+        let mut scene = std::collections::BTreeMap::new();
+        if let Some(se) = skills.scene.clone().filter(|_| demand.has("scene_embed") && !demand.prompts.is_empty()) {
+            let wanted: Vec<String> = demand.prompts.iter().cloned().collect();
+            let f = frame.clone();
+            match tokio::task::spawn_blocking(move || se.score(&f, w, h, &wanted)).await.map_err(|e| e.to_string())? {
+                Ok(sc) => scene = sc,
+                Err(e) => log::warn!("[{}] scene embedder failed: {e}", cam.name),
+            }
+        }
+        let obs = crate::agents::frame_observation_full(&cam.camera_id, now_ms(), w, h, &d, pose_tracks, &objects, &texts, scene);
+        let fired = self.ctx.agents.observe(&obs);
+        let dets = match &obs.payload {
+            nwagent::Payload::Frame { detections, .. } => detections.clone(),
+            _ => Vec::new(),
+        };
+        for e in fired {
+            self.emit_agent(fl, cam, e, frame, w, h, &dets).await;
+        }
+        Ok(())
+    }
+
+    /// A task agent's emission: boxes of the tracks it names, templated text,
+    /// agent metadata; the escalation broker's verdict when the rule asks for
+    /// one ("no" drops the event); a longer clip from the segment recorder
+    /// when the rule's window is longer than the frame ring.
+    #[allow(clippy::too_many_arguments)]
+    async fn emit_agent(
+        self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, ev: crate::agents::AgentEvent, frame: &Arc<Vec<u8>>, w: usize, h: usize,
+        dets: &[nwagent::Detection],
+    ) {
+        let e = ev.emission.clone();
+        let boxes: Vec<crate::models::BoundingBox> = dets
+            .iter()
+            .filter(|d| d.track_id.is_some_and(|t| e.track_ids.contains(&t)))
+            .map(|d| crate::models::BoundingBox::new(d.bbox[0] as i64, d.bbox[1] as i64, d.bbox[2] as i64, d.bbox[3] as i64, &d.class))
+            .collect();
+        let mut metadata = ev.metadata();
+        if let Some(q) = e.verify.clone() {
+            let v = self.verify(cam, &ev, &q, frame, w, h, &boxes).await;
+            metadata["verification"] = v.to_json();
+            if v.rejects() {
+                self.stats.lock().unwrap().agent_verify_rejected += 1;
+                log::info!("[{}] task agent {} rule {}: cloud check said no ({}); dropped", cam.name, e.agent, e.rule_id, v.reason);
+                return;
+            }
+        }
+        self.stats.lock().unwrap().agent_events += 1;
         let event = DetectedEvent {
             event_type: e.event_type.clone(),
             confidence: e.confidence,
             severity: e.severity.clone(),
-            description: crate::agents::describe(e),
-            bounding_boxes: Vec::new(),
+            description: crate::agents::describe(&e),
+            bounding_boxes: boxes,
             zone: None,
             ai_model: Some(format!("agent:{}", e.agent)),
         };
-        let extra = ev.metadata();
-        self.emit_with(fl, cam, event, frame, w, h, Some(extra)).await;
+        let recorder = self.recorder.lock().unwrap().clone().filter(|r| r.running());
+        let window_ms = e.pre_ms + e.post_ms;
+        match recorder {
+            Some(rec) if window_ms > 6_000 => {
+                // Wait until the window has been written (plus one segment so
+                // the file holding its end is closed), then cut it.
+                let me = self.clone();
+                let (fl, cam, frame) = (fl.clone(), cam.clone(), frame.clone());
+                tokio::spawn(async move {
+                    let ts = e.ts_ms as f64 / 1000.0;
+                    let ready = ts + e.post_ms as f64 / 1000.0 + rec.segment_seconds() as f64 + 1.0;
+                    let wait = (ready - now()).clamp(0.0, 600.0);
+                    tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+                    let clip = rec.cut(ts - e.pre_ms as f64 / 1000.0, ts + e.post_ms as f64 / 1000.0).await;
+                    me.emit_with(&fl, &cam, event, &frame, w, h, Extras { metadata: Some(metadata), clip }).await;
+                });
+            }
+            _ => self.emit_with(fl, cam, event, frame, w, h, Extras { metadata: Some(metadata), clip: None }).await,
+        }
+    }
+
+    /// The escalation broker: cache, buckets, crops grid, provider cascade, metering.
+    #[allow(clippy::too_many_arguments)]
+    async fn verify(
+        self: &Arc<Self>, cam: &CameraConfig, ev: &crate::agents::AgentEvent, question: &str, frame: &Arc<Vec<u8>>, w: usize, h: usize,
+        boxes: &[crate::models::BoundingBox],
+    ) -> crate::broker::Verdict {
+        use crate::broker::{cache_key, grid, padded, parse_verdict, prompt, Gate, Verdict};
+        let e = &ev.emission;
+        let key = cache_key(&ev.agent_id, &e.rule_id, &cam.camera_id, &e.track_ids);
+        match self.ctx.broker.gate(&key, &ev.agent_id, now()) {
+            Gate::Cached(v) => return v,
+            Gate::Throttled => return Verdict::unverified("throttled on this box"),
+            Gate::Ask => {}
+        }
+        let regions: Vec<[usize; 4]> = boxes.iter().filter_map(|b| padded(b.xyxy(), w, h)).collect();
+        let f = frame.clone();
+        let images = tokio::task::spawn_blocking(move || {
+            let mut out = Vec::new();
+            if let Some((g, gw, gh)) = grid(&f, w, &regions, 256) {
+                out.push(nwframe::encode::jpeg(&g, gw, gh, 85));
+            }
+            out.push(nwframe::encode::jpeg(&f, w, h, 75));
+            out
+        })
+        .await
+        .unwrap_or_default();
+        if images.is_empty() {
+            return Verdict::unverified("no image");
+        }
+        let text = prompt(question, &e.agent, &e.rule_id, images.len() - 1);
+        let mut usage = crate::vision::SetupUsage::default();
+        let v = match self.ctx.router.text_with_images(&text, &images, &mut usage).await {
+            Ok(t) => {
+                let (answer, reason) = parse_verdict(&t);
+                Verdict { answer, reason, provider: usage.provider.clone(), model: usage.model.clone(), cached: false }
+            }
+            Err(_) => Verdict::unverified("no vision provider answered"),
+        };
+        if let Some(m) = &usage.model {
+            let provider = usage.provider.clone().unwrap_or_else(|| "gemini".into());
+            self.ctx.router.usage.record(&cam.camera_id, &provider, m, usage.input_tokens, usage.output_tokens);
+        }
+        self.ctx.broker.remember(&key, &v, now());
+        v
+    }
+
+    /// Demand scheduler + recorder, at most every 5 s: sampling rates raised
+    /// to what the agents here need; the segment recorder on while one of
+    /// them asks for a longer window (or always, or never: SEGMENT_RECORDER).
+    fn apply_demand(self: &Arc<Self>, fl: &FrameLoop) {
+        let t = now();
+        let cam = self.config.lock().unwrap().clone();
+        {
+            let mut seen = self.demand_seen.lock().unwrap();
+            if t - seen.0 < 5.0 {
+                return;
+            }
+            seen.0 = t;
+            let demand = self.ctx.agents.demand(&cam.camera_id);
+            let rates = demand.rates(cam.idle_fps, cam.active_fps);
+            if seen.1 != Some(rates) {
+                fl.set_rates(rates.0, rates.1);
+                if seen.1.is_some() || rates != (cam.idle_fps, cam.active_fps) {
+                    log::info!("[{}] sampling {:.1}/{:.1} fps (idle/active) for task agents", cam.name, rates.0, rates.1);
+                }
+                seen.1 = Some(rates);
+            }
+            let cfg = &self.ctx.cfg;
+            let want = match cfg.segment_recorder.as_str() {
+                "on" => true,
+                "off" => false,
+                _ => demand.record_s > 6.0,
+            } && cam.rtsp_url.is_some();
+            let mut rec = self.recorder.lock().unwrap();
+            match (want, rec.is_some()) {
+                (true, false) => {
+                    *rec = Some(Arc::new(crate::recorder::Recorder::new(
+                        &cfg.nightwatch_state_dir, &cam.camera_id, &cfg.ffmpeg_path, cfg.segment_seconds, cfg.segment_keep_minutes.max(demand.record_s / 60.0 * 2.0), cfg.segment_max_mb,
+                    )));
+                    log::info!("[{}] segment recorder on (kept on this box only)", cam.name);
+                }
+                (false, true) => {
+                    if let Some(r) = rec.take() {
+                        r.clear();
+                    }
+                    log::info!("[{}] segment recorder off; recording deleted", cam.name);
+                }
+                _ => {}
+            }
+            if let (Some(r), Some(url)) = (rec.as_ref(), cam.rtsp_url.as_deref()) {
+                r.ensure(url);
+                r.prune(t);
+            }
+        }
     }
 
     /// Emissions queued by the supervisor's tick for this camera.
     async fn drain_agent_ticks(self: &Arc<Self>, fl: &FrameLoop) {
+        self.apply_demand(fl);
         let cam = self.config.lock().unwrap().clone();
         let pending = self.ctx.agents.take_pending(&cam.camera_id);
         if pending.is_empty() {
@@ -490,17 +705,17 @@ impl Camera {
         let Some((_, frame)) = fl.latest() else { return };
         let (w, h) = (self.ctx.cfg.frame_width, self.ctx.cfg.frame_height);
         for e in pending {
-            self.emit_agent(fl, &cam, e, &frame, w, h).await;
+            self.emit_agent(fl, &cam, e, &frame, w, h, &[]).await;
         }
     }
 
     /// Persist the event to the outbox, then try to deliver it.
     async fn emit(self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, event: DetectedEvent, frame: &Arc<Vec<u8>>, w: usize, h: usize) {
-        self.emit_with(fl, cam, event, frame, w, h, None).await
+        self.emit_with(fl, cam, event, frame, w, h, Extras::default()).await
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn emit_with(self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, event: DetectedEvent, frame: &Arc<Vec<u8>>, w: usize, h: usize, extra: Option<Value>) {
+    async fn emit_with(self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, event: DetectedEvent, frame: &Arc<Vec<u8>>, w: usize, h: usize, extra: Extras) {
         self.stats.lock().unwrap().events_detected += 1;
         match package(&self.ctx, fl, cam, &event, frame.clone(), w, h, extra).await {
             Ok(id) => {
@@ -591,7 +806,7 @@ pub fn label(b: &crate::models::BoundingBox, confidence: f64) -> String {
 
 /// Snapshot, clip and payload into the outbox; returns the event id.
 #[allow(clippy::too_many_arguments)]
-pub async fn package(ctx: &Ctx, fl: &FrameLoop, cam: &CameraConfig, event: &DetectedEvent, frame: Arc<Vec<u8>>, w: usize, h: usize, extra: Option<Value>) -> Result<String, String> {
+pub async fn package(ctx: &Ctx, fl: &FrameLoop, cam: &CameraConfig, event: &DetectedEvent, frame: Arc<Vec<u8>>, w: usize, h: usize, extra: Extras) -> Result<String, String> {
     let event_id = uuid::Uuid::new_v4().to_string();
     let ts = chrono::Utc::now();
     let base = format!("{}/{}/{}/{}", cam.org_id, ts.format("%Y/%m/%d"), cam.camera_id, event_id);
@@ -606,10 +821,15 @@ pub async fn package(ctx: &Ctx, fl: &FrameLoop, cam: &CameraConfig, event: &Dete
     .await
     .map_err(|e| e.to_string())?;
 
-    let window = fl.window(5.0);
-    let count = window.len();
-    let args = clip_input_args(fl.clip_format, w, h, ctx.cfg.max_decode_fps);
-    let clip = encode_clip(&ctx.cfg.ffmpeg_path, args, window.concat(), count, &std::env::temp_dir()).await;
+    let clip = match extra.clip {
+        Some(c) => Some(c),
+        None => {
+            let window = fl.window(5.0);
+            let count = window.len();
+            let args = clip_input_args(fl.clip_format, w, h, ctx.cfg.max_decode_fps);
+            encode_clip(&ctx.cfg.ffmpeg_path, args, window.concat(), count, &std::env::temp_dir()).await
+        }
+    };
 
     let mut payload = json!({
         "camera_id": cam.camera_id,
@@ -625,7 +845,7 @@ pub async fn package(ctx: &Ctx, fl: &FrameLoop, cam: &CameraConfig, event: &Dete
         "clip_url": null,
         "ai_model": event.ai_model.clone().unwrap_or_else(|| ctx.cfg.gemini_model.clone()),
     });
-    if let Some(x) = extra {
+    if let Some(x) = extra.metadata {
         payload["metadata_extra"] = x;
     }
     if cam.reid {

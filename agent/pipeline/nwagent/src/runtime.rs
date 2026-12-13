@@ -11,7 +11,7 @@ use chrono::{Datelike, TimeZone, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 
 use crate::compile::Plan;
-use crate::spec::{Condition, Direction, Rule, ZoneEvent};
+use crate::spec::{Condition, Direction, PlateMode, Rule, ZoneEvent};
 
 // ─── Observations ───────────────────────────────────────────────────────────
 
@@ -25,6 +25,9 @@ pub struct Detection {
     pub track_id: Option<u64>,
     #[serde(default)]
     pub pose: Option<String>,
+    /// Text read on this box (plate_ocr).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -34,6 +37,9 @@ pub enum Payload {
         width: f64,
         height: f64,
         detections: Vec<Detection>,
+        /// prompt -> similarity (scene_embed).
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        scene: BTreeMap<String, f64>,
     },
     Audio {
         #[serde(default)]
@@ -75,6 +81,9 @@ pub struct Emission {
     /// allows it. The escalation broker decides how.
     pub verify: Option<String>,
     pub route: Option<String>,
+    /// Text that made the rule fire (plates).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<String>,
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -155,6 +164,7 @@ struct FrameState {
     height: f64,
     ts_ms: i64,
     detections: Vec<Detection>,
+    scene: BTreeMap<String, f64>,
 }
 
 /// Mutable state for one condition node (indexed in walk order).
@@ -169,6 +179,7 @@ struct Node {
     seq: HashMap<(String, u64), (usize, i64)>,
     seen_tracks: BTreeSet<(String, u64)>,
     window: VecDeque<i64>,
+    seen_text: HashMap<String, i64>,
     consumed: Option<i64>,
     pending: VecDeque<i64>,
     children: Vec<Option<i64>>,
@@ -211,6 +222,7 @@ struct Hit {
     conf: f64,
     tracks: Vec<u64>,
     sources: BTreeSet<String>,
+    texts: Vec<String>,
 }
 
 impl Hit {
@@ -260,8 +272,8 @@ impl Engine {
         let ts = obs.ts_ms;
         self.started_ms.get_or_insert(ts);
         match obs.payload {
-            Payload::Frame { width, height, detections } => {
-                self.frames.insert(obs.source.clone(), FrameState { width, height, ts_ms: ts, detections });
+            Payload::Frame { width, height, detections, scene } => {
+                self.frames.insert(obs.source.clone(), FrameState { width, height, ts_ms: ts, detections, scene });
             }
             Payload::Audio { onset, rms_db, classes } => {
                 self.audio.insert(obs.source.clone(), (ts, onset, rms_db, classes));
@@ -359,6 +371,7 @@ impl Engine {
             post_ms: (rec.post_s * 1000.0) as i64,
             verify,
             route: rule.route.clone(),
+            texts: hit.texts.clone(),
         })
     }
 
@@ -415,6 +428,56 @@ impl Engine {
 
     fn cond_inner(&self, c: &Condition, nodes: &mut [Node], me: usize, idx: &mut usize, now: i64, fresh: Option<&str>) -> Hit {
         match c {
+            Condition::Plate { list, mode, source, repeat_s } => {
+                let mut h = Hit::off();
+                let repeat = (*repeat_s * 1000.0) as i64;
+                nodes[me].seen_text.retain(|_, t| now - *t < repeat);
+                for s in self.targets(source) {
+                    if fresh.is_some_and(|x| x != s) {
+                        continue;
+                    }
+                    let Some(f) = self.frame(&s, now) else { continue };
+                    for d in &f.detections {
+                        let Some(raw) = &d.text else { continue };
+                        let plate = crate::spec::normalise_plate(raw);
+                        if plate.len() < 2 {
+                            continue;
+                        }
+                        let listed = list.iter().any(|p| crate::spec::normalise_plate(p) == plate);
+                        let wanted = match mode {
+                            PlateMode::OnList => listed,
+                            PlateMode::OffList => !listed,
+                            PlateMode::Any => true,
+                        };
+                        if !wanted || nodes[me].seen_text.contains_key(&plate) {
+                            continue;
+                        }
+                        nodes[me].seen_text.insert(plate.clone(), now);
+                        h.on = true;
+                        h.conf = h.conf.max(d.confidence);
+                        h.tracks.extend(d.track_id);
+                        h.sources.insert(s.clone());
+                        h.texts.push(plate);
+                    }
+                }
+                h
+            }
+            Condition::Scene { prompt, min_score, source, for_s } => {
+                let mut h = Hit::off();
+                let mut best: f64 = 0.0;
+                for s in self.targets(source) {
+                    let Some(f) = self.frame(&s, now) else { continue };
+                    if let Some(v) = f.scene.get(prompt) {
+                        if *v >= *min_score {
+                            h.sources.insert(s.clone());
+                        }
+                        best = best.max(*v);
+                    }
+                }
+                h.conf = best.clamp(0.0, 1.0);
+                h.on = Self::hold(&mut nodes[me], best >= *min_score, now, *for_s);
+                h
+            }
             Condition::Presence { class, source, zone, min_count, for_s } => {
                 let poly = zone.as_ref().and_then(|z| self.zone_poly(z));
                 let mut h = Hit::off();
@@ -821,6 +884,7 @@ impl Engine {
                         h.conf = h.conf.max(r.conf);
                         h.tracks.extend(r.tracks);
                         h.sources.extend(r.sources);
+                        h.texts.extend(r.texts);
                     }
                 }
                 let times: Vec<i64> = nodes[me].children.iter().flatten().copied().collect();
@@ -871,6 +935,7 @@ impl Engine {
                     h.conf = h.conf.max(r.conf);
                     h.tracks.extend(r.tracks);
                     h.sources.extend(r.sources);
+                    h.texts.extend(r.texts);
                 }
                 if !h.on {
                     return Hit::off();
@@ -886,6 +951,7 @@ impl Engine {
                         h.conf = h.conf.max(r.conf);
                         h.tracks.extend(r.tracks);
                         h.sources.extend(r.sources);
+                        h.texts.extend(r.texts);
                     }
                 }
                 h

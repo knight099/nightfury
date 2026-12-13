@@ -139,6 +139,18 @@ class WorkerSupervisor:
                 logger.warning(f"outbox drain failed: {e}")
             await asyncio.sleep(config.outbox_drain_interval_seconds)
 
+    def _agent_reports(self) -> list[dict]:
+        """Per-agent state, with a warning naming skills this box has no model for."""
+        from edge_skills import shared_skills
+        base = ["track", "object_detect", "reid"] + (["pose"] if config.pose_enabled else [])
+        have = set(shared_skills().available(base))
+        out = shared_agents().report()
+        for r in out:
+            missing = [s for s in r.get("skills") or [] if s not in have]
+            if missing and "error" not in r:
+                r["warning"] = "this box has no model for: " + ", ".join(missing)
+        return out
+
     async def _agent_tick_loop(self):
         """Once a second: time-driven task-agent rules (absence, schedules)."""
         while True:
@@ -398,7 +410,7 @@ class WorkerSupervisor:
             rejected_cameras=sorted(self.rejected),
             event_backlog=await self._event_backlog(),
             system=self.system_load.read(),
-            agents=shared_agents().report(),
+            agents=self._agent_reports(),
         )
 
         # Restart dead workers

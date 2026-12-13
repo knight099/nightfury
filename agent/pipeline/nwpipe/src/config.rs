@@ -77,6 +77,23 @@ pub struct Config {
     pub reid_model_path: String,
     pub cameras_config: String,
     pub ort_dylib_path: String,
+    // Task agents: escalation broker
+    pub verify_per_minute: f64,
+    pub verify_cache_seconds: f64,
+    // Task agents: on-demand skills (each off when its model path is empty)
+    pub plate_detect_model_path: String,
+    pub plate_ocr_model_path: String,
+    pub plate_ocr_alphabet: String,
+    pub plate_ocr_pad: String,
+    pub open_vocab_model_path: String,
+    pub open_vocab_classes: String,
+    pub scene_model_path: String,
+    pub scene_prompts_path: String,
+    // Segment recorder (on the box only; see recorder.rs)
+    pub segment_recorder: String,
+    pub segment_seconds: u64,
+    pub segment_keep_minutes: f64,
+    pub segment_max_mb: u64,
 }
 
 fn get(name: &str) -> Option<String> {
@@ -106,6 +123,20 @@ impl Config {
             worker_api_key: s("WORKER_API_KEY", "change-me-worker-secret"),
             device_token: s("NIGHTWATCH_DEVICE_TOKEN", ""),
 
+            verify_per_minute: n("VERIFY_PER_MINUTE", 6.0),
+            verify_cache_seconds: n("VERIFY_CACHE_SECONDS", 120.0),
+            plate_detect_model_path: s("PLATE_DETECT_MODEL_PATH", ""),
+            plate_ocr_model_path: s("PLATE_OCR_MODEL_PATH", ""),
+            plate_ocr_alphabet: s("PLATE_OCR_ALPHABET", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"),
+            plate_ocr_pad: s("PLATE_OCR_PAD", "_"),
+            open_vocab_model_path: s("OPEN_VOCAB_MODEL_PATH", ""),
+            open_vocab_classes: s("OPEN_VOCAB_CLASSES", ""),
+            scene_model_path: s("SCENE_MODEL_PATH", ""),
+            scene_prompts_path: s("SCENE_PROMPTS_PATH", ""),
+            segment_recorder: s("SEGMENT_RECORDER", "demand"),
+            segment_seconds: n("SEGMENT_SECONDS", 10),
+            segment_keep_minutes: n("SEGMENT_KEEP_MINUTES", 10.0),
+            segment_max_mb: n("SEGMENT_MAX_MB", 512),
             gemini_model: s("GEMINI_MODEL", "gemini-2.5-flash"),
             gemini_max_concurrent: n("GEMINI_MAX_CONCURRENT", 5),
             gemini_timeout_seconds: n("GEMINI_TIMEOUT_SECONDS", 10.0),

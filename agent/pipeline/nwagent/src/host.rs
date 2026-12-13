@@ -9,7 +9,7 @@
 //! schedule rules fire with no frames. Emissions go to the outbox through the
 //! first camera of the emission that runs on this box.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use crate::compile::{verify_plan, Plan};
@@ -37,6 +37,35 @@ pub struct AgentHost {
     state: Mutex<State>,
 }
 
+/// The union of what running agents need from one source.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Demand {
+    pub skills: BTreeSet<String>,
+    pub classes: BTreeSet<String>,
+    pub prompts: BTreeSet<String>,
+    pub min_fps: f64,
+    pub verify: bool,
+    /// Longest evidence window (pre + post seconds) a rule with `record` asks for.
+    pub record_s: f64,
+}
+
+impl Demand {
+    pub fn has(&self, skill: &str) -> bool {
+        self.skills.contains(skill)
+    }
+
+    /// Classes outside COCO (the open-vocabulary detector's job).
+    pub fn open_classes(&self) -> Vec<String> {
+        self.classes.iter().filter(|c| !crate::compile::COCO.contains(&c.as_str())).cloned().collect()
+    }
+
+    /// Sampling rates: the camera's own, raised to what the agents need.
+    pub fn rates(&self, idle_fps: f64, active_fps: f64) -> (f64, f64) {
+        let idle = idle_fps.max(self.min_fps.min(30.0));
+        (idle, active_fps.max(idle))
+    }
+}
+
 /// What the camera worker packages for one emission.
 pub struct AgentEvent {
     pub agent_id: String,
@@ -54,6 +83,7 @@ impl AgentEvent {
             "track_ids": self.emission.track_ids,
             "verify": self.emission.verify,
             "route": self.emission.route,
+            "texts": self.emission.texts,
         })
     }
 }
@@ -108,7 +138,38 @@ impl AgentHost {
         (started, stopped)
     }
 
-    /// Sources any running agent reads, with the classes it needs there.
+    /// What every running agent together needs from one source: the
+    /// demand scheduler runs only these skills and samples at least this fast.
+    pub fn demand(&self, source: &str) -> Demand {
+        let st = self.state.lock().unwrap();
+        let mut d = Demand::default();
+        for r in st.running.values() {
+            let p = r.engine.plan();
+            if let Some(s) = p.skills.get(source) {
+                d.skills.extend(s.iter().cloned());
+            }
+            if let Some(c) = p.classes.get(source) {
+                d.classes.extend(c.iter().cloned());
+            }
+            if let Some(f) = p.min_fps.get(source) {
+                d.min_fps = d.min_fps.max(*f);
+            }
+            if let Some(ps) = p.prompts.get(source) {
+                d.prompts.extend(ps.iter().cloned());
+            }
+            d.verify |= p.uses_cloud;
+            if p.spec.sources.iter().any(|s| s == source) {
+                for r in &p.spec.rules {
+                    if let Some(rec) = &r.record {
+                        d.record_s = d.record_s.max(rec.pre_s + rec.post_s);
+                    }
+                }
+            }
+        }
+        d
+    }
+
+    /// Whether any running agent reads this source.
     pub fn wants(&self, source: &str) -> bool {
         let st = self.state.lock().unwrap();
         st.running.values().any(|r| r.engine.plan().skills.contains_key(source))
@@ -177,7 +238,10 @@ impl AgentHost {
         let mut out: Vec<Value> = st
             .running
             .values()
-            .map(|r| json!({"id": r.id, "plan_hash": r.plan_hash, "status": r.status, "emitted": r.emitted, "muted": r.engine.muted}))
+            .map(|r| {
+                let skills: BTreeSet<&String> = r.engine.plan().skills.values().flatten().collect();
+                json!({"id": r.id, "plan_hash": r.plan_hash, "status": r.status, "emitted": r.emitted, "muted": r.engine.muted, "skills": skills})
+            })
             .collect();
         for (id, (hash, err)) in &st.errors {
             out.push(json!({"id": id, "plan_hash": hash, "error": err}));
@@ -191,21 +255,41 @@ impl AgentHost {
 pub fn frame_observation(
     source: &str, ts_ms: i64, w: usize, h: usize, dets: &[(String, f64, [f64; 4])], tracks: &[(i64, [f64; 4], String)],
 ) -> Observation {
+    frame_observation_full(source, ts_ms, w, h, dets, tracks, &[], &[], BTreeMap::new())
+}
+
+/// Plus object tracks (any class), texts read on detections (by index) and
+/// scene scores. A detection takes the track id of the object track whose
+/// box overlaps it most; person boxes also take a pose track's label.
+#[allow(clippy::too_many_arguments)]
+pub fn frame_observation_full(
+    source: &str, ts_ms: i64, w: usize, h: usize, dets: &[(String, f64, [f64; 4])], tracks: &[(i64, [f64; 4], String)],
+    objects: &[(i64, [f64; 4])], texts: &[Option<String>], scene: BTreeMap<String, f64>,
+) -> Observation {
     let detections = dets
         .iter()
-        .map(|(class, conf, b)| {
-            let mut d = Detection { class: class.clone(), confidence: *conf, bbox: *b, track_id: None, pose: None };
+        .enumerate()
+        .map(|(i, (class, conf, b))| {
+            let mut d = Detection { class: class.clone(), confidence: *conf, bbox: *b, track_id: None, pose: None, text: texts.get(i).cloned().flatten() };
+            let obj = objects.iter().map(|(id, ob)| (iou(b, ob), *id)).filter(|(v, _)| *v >= 0.5).max_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, id)) = obj {
+                d.track_id = u64::try_from(id).ok();
+            }
             if class == "person" {
                 let best = tracks.iter().map(|(id, tb, label)| (iou(b, tb), *id, label)).filter(|(i, _, _)| *i >= 0.3).max_by(|a, b| a.0.total_cmp(&b.0));
                 if let Some((_, id, label)) = best {
-                    d.track_id = u64::try_from(id).ok();
+                    // Object tracks (every class, one tracker) win; the pose
+                    // tracker's id is used only when there are none.
+                    if d.track_id.is_none() {
+                        d.track_id = u64::try_from(id).ok();
+                    }
                     d.pose = Some(label.clone());
                 }
             }
             d
         })
         .collect();
-    Observation { source: source.to_string(), ts_ms, payload: Payload::Frame { width: w as f64, height: h as f64, detections } }
+    Observation { source: source.to_string(), ts_ms, payload: Payload::Frame { width: w as f64, height: h as f64, detections, scene } }
 }
 
 fn iou(a: &[f64; 4], b: &[f64; 4]) -> f64 {
@@ -220,7 +304,12 @@ fn iou(a: &[f64; 4], b: &[f64; 4]) -> f64 {
 
 /// Description templated from the emission, never model-written.
 pub fn describe(e: &Emission) -> String {
-    format!("{}: rule \"{}\" ({})", e.agent, e.rule_id, e.event_type.replace('_', " "))
+    let base = format!("{}: rule \"{}\" ({})", e.agent, e.rule_id, e.event_type.replace('_', " "));
+    if e.texts.is_empty() {
+        base
+    } else {
+        format!("{base}, {}", e.texts.join(", "))
+    }
 }
 
 #[cfg(test)]
@@ -255,6 +344,44 @@ mod tests {
         assert_eq!(host.report()[0]["emitted"], 1);
         host.sync(&[]);
         assert!(host.is_empty());
+    }
+
+    #[test]
+    fn demand_merges_running_plans() {
+        let host = AgentHost::new();
+        let spec = r#"{"agent":"gate","sources":["cam-a"],"rules":[
+            {"id":"w","when":{"plate":{"list":["KA 01-AB 1234"]}},"emit":"watchlist"},
+            {"id":"f","when":{"presence":{"class":"forklift"}},"emit":"forklift"},
+            {"id":"s","when":{"scene":{"prompt":"smoke or fire","min_score":0.3}},"emit":"smoke"}]}"#;
+        let plan = serde_json::to_value(crate::compile_text(spec).unwrap()).unwrap();
+        host.sync(&[json!({"id": "g", "plan": plan})]);
+        let d = host.demand("cam-a");
+        for s in ["object_detect", "track", "plate_ocr", "open_vocab", "scene_embed"] {
+            assert!(d.has(s), "{s}");
+        }
+        assert_eq!(d.open_classes(), vec!["forklift".to_string()]);
+        assert!(d.prompts.contains("smoke or fire"));
+        assert_eq!(d.rates(1.0, 5.0), (2.0, 5.0));
+        assert_eq!(host.demand("cam-b"), Demand::default());
+
+        // A watchlisted plate fires once, with the plate in the text.
+        let obs = frame_observation_full(
+            "cam-a", 1000, 100, 100, &[("car".into(), 0.8, [0.0, 0.0, 50.0, 50.0])], &[], &[(9, [0.0, 0.0, 50.0, 50.0])],
+            &[Some("ka01ab1234".into())], BTreeMap::from([("smoke or fire".to_string(), 0.1)]),
+        );
+        let ev = host.observe(&obs);
+        assert_eq!(ev.len(), 1);
+        assert_eq!(ev[0].emission.texts, vec!["KA01AB1234".to_string()]);
+        assert_eq!(ev[0].emission.track_ids, vec![9]);
+        assert!(describe(&ev[0].emission).ends_with("KA01AB1234"));
+        let mut again = obs.clone();
+        again.ts_ms = 2000;
+        assert!(host.observe(&again).is_empty());
+        // Scene over threshold.
+        let obs2 = frame_observation_full("cam-a", 3000, 100, 100, &[], &[], &[], &[], BTreeMap::from([("smoke or fire".to_string(), 0.4)]));
+        let ev2 = host.observe(&obs2);
+        assert_eq!(ev2.len(), 1);
+        assert_eq!(ev2[0].emission.event_type, "smoke");
     }
 
     #[test]

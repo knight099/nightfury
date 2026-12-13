@@ -238,6 +238,8 @@ pub struct Engine {
     pub size: usize,
     pub in_h: usize,
     pub in_w: usize,
+    /// Input channels (3 for every stock model; 1 for a grey OCR model).
+    pub in_c: usize,
     pub provider: String,
     pub max_batch: usize,
     pub out_per_item: usize,
@@ -343,6 +345,7 @@ impl Engine {
         // A fixed batch dimension (the stock export) runs one frame at a time;
         // `tools/dynamic_batch.py` makes it dynamic.
         let max_batch = if in_shape[0] < 0 { max_batch.max(1) } else { 1 };
+        let in_c = if in_shape[1] > 0 { in_shape[1] as usize } else { 3 };
         let out_per_item: i64 = out_shape[1..].iter().product();
         if out_per_item <= 0 {
             return Err(format!("output shape {out_shape:?} has dynamic dims past the batch"));
@@ -353,9 +356,9 @@ impl Engine {
         let per = out_per_item as usize;
         thread::Builder::new()
             .name("nwframe-infer".into())
-            .spawn(move || engine_loop(session, q2, s2, in_h, in_w, max_batch, per))
+            .spawn(move || engine_loop(session, q2, s2, in_c, in_h, in_w, max_batch, per))
             .map_err(|e| e.to_string())?;
-        Ok(Engine { queue, stats, size: in_h, in_h, in_w, max_batch, out_per_item: per, out_shape, provider })
+        Ok(Engine { queue, stats, size: in_h, in_h, in_w, in_c, max_batch, out_per_item: per, out_shape, provider })
     }
 
     /// Run several inputs; they ride in one batch when the model allows.
@@ -428,12 +431,13 @@ fn engine_loop(
     mut session: Session,
     queue: Arc<(Mutex<Queue>, Condvar)>,
     stats: Arc<Mutex<EngineStats>>,
+    in_c: usize,
     in_h: usize,
     in_w: usize,
     max_batch: usize,
     per: usize,
 ) {
-    let item = 3 * in_h * in_w;
+    let item = in_c * in_h * in_w;
     loop {
         // Take whatever is waiting (up to max_batch): no added latency when
         // one camera asks, natural batches when several asked during the
@@ -453,6 +457,9 @@ fn engine_loop(
         let n = batch.len();
         let started = std::time::Instant::now();
         let result: Result<Vec<f32>, String> = (|| {
+            if batch.iter().any(|j| j.input.len() != item) {
+                return Err(format!("input must be {item} values ({in_c}x{in_h}x{in_w})"));
+            }
             let data: Vec<f32> = if n == 1 {
                 std::mem::take(&mut batch[0].input)
             } else {
@@ -462,7 +469,7 @@ fn engine_loop(
                 }
                 d
             };
-            let tensor = Tensor::from_array(([n, 3, in_h, in_w], data)).map_err(|e| e.to_string())?;
+            let tensor = Tensor::from_array(([n, in_c, in_h, in_w], data)).map_err(|e| e.to_string())?;
             let _one_at_a_time = RUN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             let outputs = session.run(ort::inputs![tensor]).map_err(|e| e.to_string())?;
             let (_, out) = outputs[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;

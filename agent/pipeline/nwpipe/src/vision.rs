@@ -180,6 +180,8 @@ impl UsageMeter {
 #[derive(Default, Clone, Debug)]
 pub struct SetupUsage {
     pub model: Option<String>,
+    /// Which provider answered (set by the router).
+    pub provider: Option<String>,
     pub calls: u64,
     pub input_tokens: u64,
     pub output_tokens: u64,
@@ -569,7 +571,10 @@ impl Router {
                 Provider::OpenAi(_) => continue,
             };
             match r {
-                Ok(t) => return Ok(t),
+                Ok(t) => {
+                    usage.provider = Some(p.name().to_string());
+                    return Ok(t);
+                }
                 Err(e) => {
                     log::warn!("scene analysis via {} failed: {e}", p.name());
                     last = e;

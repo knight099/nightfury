@@ -44,7 +44,24 @@ pub struct Plan {
     pub min_fps: BTreeMap<String, f64>,
     /// Whether any rule may call cloud AI.
     pub uses_cloud: bool,
+    /// Text prompts the scene embedder scores, per source.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prompts: BTreeMap<String, BTreeSet<String>>,
 }
+
+/// The 80 classes the stock detector reports. Any other class needs the
+/// open-vocabulary detector on that source.
+pub const COCO: [&str; 80] = [
+    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light",
+    "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow",
+    "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee",
+    "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove", "skateboard", "surfboard",
+    "tennis racket", "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
+    "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch",
+    "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard",
+    "cell phone", "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase",
+    "scissors", "teddy bear", "hair drier", "toothbrush",
+];
 
 fn ident_ok(s: &str) -> bool {
     !s.is_empty()
@@ -140,6 +157,32 @@ impl<'a> Ctx<'a> {
                 self.source(&format!("{path}.source"), source);
                 self.zone(&format!("{path}.zone"), zone);
                 self.dur(&format!("{path}.for_s"), *for_s, 3600.0);
+            }
+            Condition::Plate { list, mode, source, repeat_s } => {
+                self.source(&format!("{path}.source"), source);
+                self.dur(&format!("{path}.repeat_s"), *repeat_s, 86_400.0);
+                if list.len() > 10_000 {
+                    self.err(&format!("{path}.list"), "at most 10000 plates");
+                }
+                if *mode != crate::spec::PlateMode::Any && list.is_empty() {
+                    self.err(&format!("{path}.list"), "on_list / off_list need a list (or use mode: any)");
+                }
+                for (i, p) in list.iter().enumerate() {
+                    let n = crate::spec::normalise_plate(p).len();
+                    if !(2..=16).contains(&n) {
+                        self.err(&format!("{path}.list[{i}]"), "2..16 letters or digits");
+                    }
+                }
+            }
+            Condition::Scene { prompt, min_score, source, for_s } => {
+                self.source(&format!("{path}.source"), source);
+                self.dur(&format!("{path}.for_s"), *for_s, 3600.0);
+                if prompt.trim().is_empty() || prompt.chars().count() > 200 {
+                    self.err(&format!("{path}.prompt"), "1..200 chars");
+                }
+                if !(*min_score > 0.0 && *min_score <= 1.0) {
+                    self.err(&format!("{path}.min_score"), "in (0, 1]");
+                }
             }
             Condition::Proximity { a, b, max_m, max_px, source, for_s } => {
                 self.class(&format!("{path}.a"), a);
@@ -455,6 +498,7 @@ pub fn compile(spec: &AgentSpec) -> Result<Plan, Vec<Issue>> {
     let mut skills: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut classes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut min_fps: BTreeMap<String, f64> = BTreeMap::new();
+    let mut prompts: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let srcs = &spec.sources;
     let mut set_fps = |src: &Option<String>, fps: f64| {
         let targets: Vec<String> = match src {
@@ -502,11 +546,6 @@ pub fn compile(spec: &AgentSpec) -> Result<Plan, Vec<Issue>> {
                 Condition::MissingWith { subject, required, source, .. } => {
                     need(&mut skills, srcs, source, "object_detect");
                     need(&mut skills, srcs, source, "track");
-                    let open = !["person", "car", "truck", "bus", "motorcycle", "bicycle", "dog", "cat"]
-                        .contains(&required.as_str());
-                    if open {
-                        need(&mut skills, srcs, source, "open_vocab");
-                    }
                     add_class(source, subject);
                     add_class(source, required);
                     set_fps(source, 2.0);
@@ -537,6 +576,26 @@ pub fn compile(spec: &AgentSpec) -> Result<Plan, Vec<Issue>> {
                 Condition::SensorThreshold { sensor, .. } => {
                     need(&mut skills, srcs, &Some(sensor.clone()), "sensor");
                 }
+                Condition::Plate { source, .. } => {
+                    need(&mut skills, srcs, source, "object_detect");
+                    need(&mut skills, srcs, source, "track");
+                    need(&mut skills, srcs, source, "plate_ocr");
+                    for c in ["car", "truck", "bus", "motorcycle"] {
+                        add_class(source, c);
+                    }
+                    set_fps(source, 2.0);
+                }
+                Condition::Scene { prompt, source, .. } => {
+                    need(&mut skills, srcs, source, "scene_embed");
+                    let targets: Vec<String> = match source {
+                        Some(s) => vec![s.clone()],
+                        None => srcs.clone(),
+                    };
+                    for t in targets {
+                        prompts.entry(t).or_default().insert(prompt.clone());
+                    }
+                    set_fps(source, 0.5);
+                }
                 Condition::CountRate { class, source, .. } => {
                     need(&mut skills, srcs, source, "object_detect");
                     need(&mut skills, srcs, source, "track");
@@ -553,6 +612,11 @@ pub fn compile(spec: &AgentSpec) -> Result<Plan, Vec<Issue>> {
             skills.entry(src.clone()).or_default().insert(base.clone());
         }
     }
+    for (src, cs) in &classes {
+        if cs.iter().any(|c| !COCO.contains(&c.as_str())) {
+            skills.entry(src.clone()).or_default().insert("open_vocab".into());
+        }
+    }
     let uses_cloud = spec.budget.verify_per_day > 0 && spec.rules.iter().any(|r| r.verify.is_some());
     let mut plan = Plan {
         plan_version: PLAN_VERSION,
@@ -562,6 +626,7 @@ pub fn compile(spec: &AgentSpec) -> Result<Plan, Vec<Issue>> {
         classes,
         min_fps,
         uses_cloud,
+        prompts,
     };
     plan.hash = plan_hash(&plan);
     Ok(plan)

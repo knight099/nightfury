@@ -34,6 +34,7 @@ class EventPackager:
         frame: np.ndarray,
         ring_buffer: RingBuffer,
         camera_config: CameraConfig,
+        clip_override: bytes | None = None,
     ) -> str | None:
         """Persist the event to the outbox, then try to deliver it now.
 
@@ -48,7 +49,8 @@ class EventPackager:
         base_path = f"{camera_config.org_id}/{date_path}/{camera_config.camera_id}/{event_id}"
 
         snapshot, ok = await asyncio.to_thread(self._snapshot, frame, event)
-        clip_bytes = await self._cut_clip(ring_buffer)
+        # A task agent's longer window comes cut from the segment recorder.
+        clip_bytes = clip_override if clip_override is not None else await self._cut_clip(ring_buffer)
 
         payload = {
             "camera_id": camera_config.camera_id,

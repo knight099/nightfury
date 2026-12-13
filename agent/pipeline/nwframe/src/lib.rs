@@ -10,6 +10,7 @@ pub mod detect;
 pub mod encode;
 pub mod frameloop;
 pub mod reid;
+pub mod skills;
 pub mod track;
 #[cfg(feature = "python")]
 mod py_ai;
@@ -117,6 +118,11 @@ mod py {
 
         fn set_load_factor(&self, factor: f64) {
             self.0.set_load_factor(factor)
+        }
+
+        /// Sampling rates (idle, active fps) while running.
+        fn set_rates(&self, idle_fps: f64, active_fps: f64) {
+            self.0.set_rates(idle_fps, active_fps)
         }
 
         fn stats<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {

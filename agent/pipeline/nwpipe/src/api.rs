@@ -88,7 +88,7 @@ impl Api {
     #[allow(clippy::too_many_arguments)]
     pub async fn send_heartbeat(
         &self, cameras: Vec<Value>, capacity: usize, capacity_source: &str, load_state: &str,
-        load_reason: Option<String>, rejected: Vec<String>, event_backlog: Option<Value>, system: Option<Value>, agents: Vec<Value>,
+        load_reason: Option<String>, rejected: Vec<String>, event_backlog: Option<Value>, system: Option<Value>, agents: Vec<Value>, extra: Value,
     ) -> bool {
         let mut payload = json!({
             "worker_id": self.worker_id,
@@ -107,6 +107,11 @@ impl Api {
         }
         if !agents.is_empty() {
             payload["agents"] = Value::Array(agents);
+        }
+        if let Value::Object(m) = extra {
+            for (k, v) in m {
+                payload[k] = v;
+            }
         }
         match self.client.post(self.url("/internal/heartbeat")).json(&payload).send().await {
             Ok(r) => r.status() == StatusCode::OK,

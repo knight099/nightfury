@@ -108,6 +108,10 @@ class PythonFrameSource:
     def set_load_factor(self, factor: float) -> None:
         self.frame_sampler.load_factor = factor
 
+    def set_rates(self, idle_fps: float, active_fps: float) -> None:
+        self.frame_sampler.idle_fps = idle_fps
+        self.frame_sampler.active_fps = max(active_fps, idle_fps)
+
     @property
     def sampler_state(self) -> str:
         return self.frame_sampler.state
@@ -169,6 +173,8 @@ class RustFrameSource:
             no_motion_timeout=config.no_motion_timeout, clip_format=config.clip_format,
         )
         self.loop.set_load_factor(self._load_factor)
+        if getattr(self, "_rates", None) and hasattr(self.loop, "set_rates"):
+            self.loop.set_rates(*self._rates)
 
     def restart(self) -> None:
         if self.loop is not None:
@@ -202,6 +208,11 @@ class RustFrameSource:
         self._load_factor = factor
         if self.loop is not None:
             self.loop.set_load_factor(factor)
+
+    def set_rates(self, idle_fps: float, active_fps: float) -> None:
+        self._rates = (idle_fps, active_fps)
+        if self.loop is not None and hasattr(self.loop, "set_rates"):
+            self.loop.set_rates(idle_fps, active_fps)
 
     @property
     def sampler_state(self) -> str:

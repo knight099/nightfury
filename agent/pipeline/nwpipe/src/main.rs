@@ -9,6 +9,7 @@
 
 mod agents;
 mod api;
+mod broker;
 mod camera;
 mod capacity;
 mod config;
@@ -16,8 +17,10 @@ mod detection;
 mod ingest;
 mod models;
 mod outbox;
+mod recorder;
 mod reid;
 mod setup;
+mod skills;
 mod supervisor;
 mod tracking;
 mod vision;
@@ -78,6 +81,7 @@ async fn main() {
         None => Err("onnxruntime shared library not found (set ORT_DYLIB_PATH)".to_string()),
         Some(lib) => nwframe::detect::init_runtime(&lib.to_string_lossy(), cfg.yolo_intra_threads).map(|_| lib),
     };
+    let runtime_ok = runtime.is_ok();
     let (yolo, pose, describer) = match runtime {
         Ok(lib) => {
             log::info!("onnxruntime loaded from {}", lib.display());
@@ -118,6 +122,8 @@ async fn main() {
         outbox,
         sender,
         agents: Arc::new(agents::AgentHost::new()),
+        skills: Arc::new(skills::Skills::load(&cfg, runtime_ok)),
+        broker: Arc::new(broker::Broker::new(cfg.verify_per_minute, cfg.verify_cache_seconds)),
     });
 
     let (tx, rx) = tokio::sync::watch::channel(false);
