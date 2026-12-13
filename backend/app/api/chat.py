@@ -248,7 +248,7 @@ async def _build_camera_context(db: AsyncSession, camera: Camera) -> str:
 @router.post("", response_model=ChatMessageResponse)
 async def post_message(
     body: ChatRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
     chat_client: GeminiChatClient = Depends(get_chat_client_dep),
     spend: SpendTracker = Depends(_get_spend_tracker),
@@ -415,7 +415,7 @@ async def post_message(
 
 @router.get("/conversations", response_model=list[ConversationSummary])
 async def list_conversations(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
 ):
     # Find each user's conversation_id and its latest message timestamp.
@@ -470,7 +470,7 @@ async def list_conversations(
 )
 async def get_conversation_messages(
     conversation_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
 ):
     # Locate the conversation owner.
@@ -498,7 +498,7 @@ async def get_conversation_messages(
 @router.delete("/conversations/{conversation_id}", status_code=204)
 async def delete_conversation(
     conversation_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
 ):
     owner_row = (

@@ -45,7 +45,7 @@ async def _load_site(site_id: uuid.UUID, user: User, db: AsyncSession) -> Site:
 @router.get("/sites/{site_id}", response_model=FleetResponse)
 async def get_site_fleet(
     site_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ) -> FleetResponse:
     site = await _load_site(site_id, user, db)
@@ -138,7 +138,7 @@ async def get_site_fleet(
 async def pin_camera(
     camera_id: uuid.UUID,
     body: PinCameraRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ) -> FleetResponse:
     """Pin a camera to a specific appliance, or clear the pin.
@@ -189,7 +189,7 @@ async def pin_camera(
 async def site_footfall(
     site_id: uuid.UUID,
     hours: int = 24,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Hourly footfall estimate for a site.
@@ -247,7 +247,7 @@ async def site_footfall(
 async def site_occupancy(
     site_id: uuid.UUID,
     hours: int = 24,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Hourly peak and mean people per camera zone for a site.

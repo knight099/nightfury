@@ -53,7 +53,7 @@ class ImpersonationAuditMiddleware(BaseHTTPMiddleware):
         if not impersonated_by:
             return response
 
-        # The route's own Depends(get_db) has already committed the actual
+        # The route's own Depends(get_db, scope="function") has already committed the actual
         # mutation by the time we get here (call_next() has returned). An
         # audit-write failure below (transient DB blip, etc.) must never
         # turn that already-successful mutation into a client-visible error

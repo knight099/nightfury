@@ -30,7 +30,7 @@ def slugify(text: str) -> str:
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(body: LoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
+async def login(body: LoginRequest, request: Request, db: AsyncSession = Depends(get_db, scope="function")):
     ip = request.client.host if request.client else "unknown"
     user_agent = request.headers.get("user-agent", "unknown")
 
@@ -80,7 +80,7 @@ async def login(body: LoginRequest, request: Request, db: AsyncSession = Depends
 
 
 @router.post("/signup", response_model=TokenResponse, status_code=201)
-async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depends(get_db)):
+async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depends(get_db, scope="function")):
     # Validate username format
     if not re.match(r"^[a-zA-Z0-9_.-]{3,50}$", body.username):
         raise HTTPException(
@@ -163,7 +163,7 @@ async def list_sessions(user: User = Depends(get_current_user)):
 @router.post("/change-password", status_code=200)
 async def change_own_password(
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """User changes their own password (required after admin-set one-time password)."""
@@ -182,7 +182,7 @@ async def change_own_password(
 @router.post("/invite", response_model=UserResponse, status_code=201)
 async def invite_user(
     body: InviteRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "owner")

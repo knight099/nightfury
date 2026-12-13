@@ -73,7 +73,7 @@ def _event_query(user: User):
 
 @router.get("", response_model=dict)
 async def list_events(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     agent_id: uuid.UUID | None = Query(None),
     camera_id: uuid.UUID | None = Query(None),
@@ -158,7 +158,7 @@ async def list_events(
 
 @router.get("/stats", response_model=EventStatsResponse)
 async def event_stats(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     period: str = Query("24h"),
     site_id: uuid.UUID | None = Query(None),
@@ -279,7 +279,7 @@ async def event_stats(
 
 @router.get("/regression-set")
 async def regression_set(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     days: int = Query(90, ge=1, le=365),
     hard_only: bool = Query(False),
@@ -356,7 +356,7 @@ async def regression_set(
 @router.get("/{event_id}/appearance-matches")
 async def appearance_matches(
     event_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     window_minutes: int | None = Query(None, ge=1, le=24 * 60),
     min_score: float | None = Query(None, ge=0.5, le=0.999),
@@ -389,7 +389,7 @@ async def appearance_matches(
 @router.get("/{event_id}", response_model=EventResponse)
 async def get_event(
     event_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     q = _event_query(user).where(Event.id == event_id)
@@ -404,7 +404,7 @@ async def get_event(
 async def submit_feedback(
     event_id: uuid.UUID,
     body: FeedbackRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "operator")
@@ -430,7 +430,7 @@ class SirenRequest(BaseModel):
 @router.get("/{event_id}/sirens")
 async def list_sirens(
     event_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ) -> dict:
     """Siren/relay outputs that can be sounded for this event."""
@@ -445,7 +445,7 @@ async def sound_siren(
     event_id: uuid.UUID,
     body: SirenRequest,
     background: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ) -> dict:
     """Sound a siren on the edge box that owns this event's camera."""
@@ -475,7 +475,7 @@ CLOSED_STATUSES = {"resolved", "dismissed"}
 async def set_event_status(
     event_id: uuid.UUID,
     body: EventStatusRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Move an event through the control-room workflow.

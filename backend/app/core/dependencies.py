@@ -18,7 +18,7 @@ from app.services.agent_auth import resolve_agent_by_token
 async def get_current_user(
     request: Request,
     authorization: str = Header(..., alias="Authorization"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> User:
     """
     Validate session token from Authorization header.
@@ -64,7 +64,7 @@ async def get_current_user(
 
 async def get_agent_from_token(
     authorization: str | None = Header(default=None),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _protocol: int = Depends(require_supported_protocol),
 ) -> Agent:
     """Resolve a paired Agent from a Bearer device token.
@@ -86,7 +86,7 @@ async def verify_worker_key(
     request: Request,
     x_worker_key: str | None = Header(default=None, alias="X-Worker-Key"),
     authorization: str | None = Header(default=None, alias="Authorization"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _protocol: int = Depends(require_supported_protocol),
 ):
     """Verify worker API key or device-token Bearer for internal endpoints.

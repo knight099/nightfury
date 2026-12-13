@@ -48,7 +48,7 @@ def _scoped(q, model, user: User, site_id: uuid.UUID | None):
 async def analytics(
     days: int = Query(30, ge=1, le=365),
     site_id: uuid.UUID | None = Query(None),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     org = await db.get(Organization, user.org_id) if user.org_id else None

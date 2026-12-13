@@ -35,7 +35,7 @@ router = APIRouter(prefix="/api/devices", tags=["devices"])
 )
 async def provision_device(
     payload: ProvisionRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ProvisionResponse:
     """Called by the device at boot to register its pairing code."""
     svc = DeviceProvisionService(db)
@@ -63,7 +63,7 @@ async def provision_device(
 @router.get("/{device_id}/status", response_model=StatusResponse)
 async def get_device_status(
     device_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> StatusResponse:
     """Device polls this endpoint until status is 'claimed'."""
     svc = DeviceProvisionService(db)
@@ -100,7 +100,7 @@ async def get_device_status(
 async def claim_device(
     payload: ClaimRequest,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ClaimResponse:
     """Customer enters NW-XXXX code to link a device to their org."""
     # A super admin may claim a device into any org by naming it. Without

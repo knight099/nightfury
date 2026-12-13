@@ -38,7 +38,7 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 @router.get("/org", response_model=OrgResponse)
 async def get_my_org(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Get current user's organization details."""
@@ -56,7 +56,7 @@ async def get_my_org(
 @router.patch("/org", response_model=OrgResponse)
 async def update_my_org(
     body: UpdateOrgRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Update own organization (owner only)."""
@@ -79,7 +79,7 @@ async def update_my_org(
 
 @router.get("/team", response_model=list[UserResponse])
 async def list_team(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """List users in own organization. Viewers only see other viewers."""
@@ -97,7 +97,7 @@ async def list_team(
 async def update_team_member(
     user_id: uuid.UUID,
     body: dict,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Update a team member's role or active status (owner only)."""
@@ -126,7 +126,7 @@ async def update_team_member(
 @router.delete("/team/{user_id}", status_code=204)
 async def remove_team_member(
     user_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Remove a user from own organization (owner only)."""
@@ -153,7 +153,7 @@ async def remove_team_member(
 async def reset_team_member_password(
     user_id: uuid.UUID,
     body: dict,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Reset a team member's password (owner only). Sets must_change_password."""
@@ -182,7 +182,7 @@ async def reset_team_member_password(
 
 @router.get("/ai-usage")
 async def org_ai_usage(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     days: int = Query(30, ge=1, le=365),
     limit: int = Query(100, ge=1, le=500),
@@ -348,7 +348,7 @@ async def _get_org_or_404(db: AsyncSession, user: User) -> Organization:
 
 @router.get("/whatsapp-alerts", response_model=list[WhatsAppAlertContact])
 async def list_whatsapp_alert_contacts(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     org = await _get_org_or_404(db, user)
@@ -358,7 +358,7 @@ async def list_whatsapp_alert_contacts(
 @router.post("/whatsapp-alerts", response_model=list[WhatsAppAlertContact], status_code=201)
 async def add_whatsapp_alert_contact(
     body: CreateWhatsAppAlertContactRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "owner")
@@ -373,7 +373,7 @@ async def add_whatsapp_alert_contact(
 async def update_whatsapp_alert_contact(
     contact_id: str,
     body: UpdateWhatsAppAlertContactRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "owner")
@@ -391,7 +391,7 @@ async def update_whatsapp_alert_contact(
 @router.delete("/whatsapp-alerts/{contact_id}", response_model=list[WhatsAppAlertContact])
 async def delete_whatsapp_alert_contact(
     contact_id: str,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "owner")
@@ -410,7 +410,7 @@ class RetentionRequest(BaseModel):
 
 @router.get("/org/retention")
 async def get_retention(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     org = await _get_org_or_404(db, user)
@@ -424,7 +424,7 @@ async def get_retention(
 @router.put("/org/retention")
 async def set_retention(
     body: RetentionRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Set the event retention window.
@@ -469,7 +469,7 @@ class ReidRequest(BaseModel):
 
 @router.get("/org/reid")
 async def get_reid(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     from app.services import reid
@@ -481,7 +481,7 @@ async def get_reid(
 @router.put("/org/reid")
 async def set_reid(
     body: ReidRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Turn cross-camera re-identification on or off for the org.

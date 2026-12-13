@@ -53,7 +53,7 @@ def _rule_query(user: User, include_deleted: bool = False):
 
 @router.get("/rules", response_model=list[AlertRuleResponse])
 async def list_rules(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     org_id: uuid.UUID | None = Query(None),
     include_deleted: bool = Query(False),
@@ -93,7 +93,7 @@ async def _shadow_counts(db: AsyncSession, rule_ids: list[uuid.UUID]) -> dict[uu
 @router.post("/rules", response_model=AlertRuleResponse, status_code=201)
 async def create_rule(
     body: CreateAlertRuleRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     rule = await create_authorized_rule(db, user, body)
@@ -103,7 +103,7 @@ async def create_rule(
 @router.post("/rules/{rule_id}/webhook-secret")
 async def reveal_webhook_secret(
     rule_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ) -> dict[str, str]:
     """Explicit admin-only retrieval for configuring a webhook receiver."""
@@ -118,7 +118,7 @@ async def reveal_webhook_secret(
 async def update_rule(
     rule_id: uuid.UUID,
     body: UpdateAlertRuleRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -150,7 +150,7 @@ async def update_rule(
 @router.delete("/rules/{rule_id}", status_code=204)
 async def delete_rule(
     rule_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -166,7 +166,7 @@ async def delete_rule(
 @router.post("/rules/{rule_id}/restore", response_model=AlertRuleResponse)
 async def restore_rule(
     rule_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -184,7 +184,7 @@ async def restore_rule(
 
 @router.get("/history", response_model=list[AlertHistoryResponse])
 async def alert_history(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     rule_id: uuid.UUID | None = Query(None),
     include_shadow: bool = Query(False),
@@ -210,7 +210,7 @@ async def alert_history(
 
 @router.post("/test", response_model=TestNotificationResponse)
 async def send_test_notification(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ) -> TestNotificationResponse:
     """Prove the delivery channel works, without touching Gemini or an Event row.

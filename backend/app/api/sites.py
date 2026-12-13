@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/sites", tags=["sites"])
 
 @router.get("", response_model=list[SiteResponse])
 async def list_sites(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     org_id: uuid.UUID | None = Query(None),
     include_deleted: bool = Query(False),
@@ -41,7 +41,7 @@ async def list_sites(
 @router.post("", response_model=SiteResponse, status_code=201)
 async def create_site(
     body: CreateSiteRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     org_id: uuid.UUID | None = Query(None),
 ):
@@ -64,7 +64,7 @@ async def create_site(
 async def update_site(
     site_id: uuid.UUID,
     body: UpdateSiteRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -88,7 +88,7 @@ async def update_site(
 @router.delete("/{site_id}", status_code=204)
 async def delete_site(
     site_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -120,7 +120,7 @@ async def delete_site(
 @router.post("/{site_id}/restore", response_model=SiteResponse)
 async def restore_site(
     site_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")

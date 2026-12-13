@@ -72,7 +72,7 @@ async def _get_or_create_prefs(db: AsyncSession, org_id) -> DigestPreferences:
 
 @router.get("/preferences", response_model=DigestPreferencesResponse)
 async def get_preferences(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
 ):
     if current.org_id is None:
@@ -84,7 +84,7 @@ async def get_preferences(
 @router.put("/preferences", response_model=DigestPreferencesResponse)
 async def update_preferences(
     body: DigestPreferencesUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
 ):
     if current.org_id is None:
@@ -101,7 +101,7 @@ async def update_preferences(
 async def list_digests(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
 ):
     base = select(Digest).order_by(Digest.created_at.desc())
@@ -120,7 +120,7 @@ async def list_digests(
 @router.get("/{digest_id}", response_model=DigestResponse)
 async def get_digest(
     digest_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
 ):
     row = (
@@ -134,7 +134,7 @@ async def get_digest(
 @router.post("", response_model=DigestResponse, status_code=201)
 async def create_on_demand(
     body: DigestRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     redis=Depends(_redis_dep),
     current: User = Depends(get_current_user),
     service: DigestService = Depends(get_digest_service),

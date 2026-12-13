@@ -71,7 +71,7 @@ async def ingest_event(
     request: Request,
     body: CreateEventRequest,
     background: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     if not edge_protocol.supported(
         body.schema_version,
@@ -149,10 +149,9 @@ async def ingest_event(
                 await db.flush()
 
     alerts_triggered = await alert_service.evaluate_event(event, db)
-    # Commit before answering. get_db's own commit runs after the response
-    # is sent, so a 201 could reach the box (which then deletes the event
-    # from its outbox) before the row was durable, and the event was briefly
-    # invisible to the dashboard. Found replaying recorded footage.
+    # Commit before answering: the box deletes the event from its outbox on
+    # 201. get_db (scope="function") would also commit before the response;
+    # committing here keeps the order explicit at the one route it matters most.
     await db.commit()
     if alerts_triggered and settings.action_worker_enabled:
         # Deliver right after the response instead of waiting for the next
@@ -180,7 +179,7 @@ async def list_assignments(
     request: Request,
     response: Response,
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Return the cameras THIS caller should be processing.
 
@@ -270,7 +269,7 @@ def _parse_uuid(value: str) -> uuid.UUID | None:
 
 @router.post("/heartbeat", status_code=200)
 async def worker_heartbeat(
-    request: Request, body: HeartbeatRequest, db: AsyncSession = Depends(get_db)
+    request: Request, body: HeartbeatRequest, db: AsyncSession = Depends(get_db, scope="function")
 ):
     """Accept a batched agent heartbeat, or a legacy single-camera one.
 

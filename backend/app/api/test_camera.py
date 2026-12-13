@@ -555,7 +555,7 @@ Rules:
 @router.post("/analyze-combined")
 async def analyze_combined(
     body: AnalyzeCombinedRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Analyze a frame + audio clip together in a single Gemini call, producing unified events."""
@@ -653,7 +653,7 @@ async def analyze_combined(
 @router.post("/analyze-audio")
 async def analyze_audio(
     body: AnalyzeAudioRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Analyze a base64-encoded audio clip from the microphone via Gemini."""
@@ -738,7 +738,7 @@ async def analyze_audio(
 @router.post("/analyze")
 async def analyze_frame(
     body: AnalyzeFrameRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Analyze a single base64-encoded frame via the selected Test Camera provider."""
@@ -849,7 +849,7 @@ Behavior:
 @router.post("/chat")
 async def chat(
     body: ChatRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Chat about recent events and the current scene."""

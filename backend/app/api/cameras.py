@@ -83,7 +83,7 @@ def _camera_query(user: User, include_deleted: bool = False):
 
 @router.get("", response_model=list[CameraResponse])
 async def list_cameras(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     site_id: uuid.UUID | None = Query(None),
     status: str | None = Query(None),
@@ -105,7 +105,7 @@ async def list_cameras(
 @router.post("", response_model=CameraCreatedResponse, status_code=201)
 async def create_camera(
     body: CreateCameraRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -161,7 +161,7 @@ async def create_camera(
 @router.get("/{camera_id}", response_model=CameraResponse)
 async def get_camera(
     camera_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     q = _camera_query(user).where(Camera.id == camera_id)
@@ -177,7 +177,7 @@ async def update_camera(
     camera_id: uuid.UUID,
     body: UpdateCameraRequest,
     expected_agent_id: uuid.UUID | None = Query(None),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -207,7 +207,7 @@ async def update_camera(
 @router.delete("/{camera_id}", status_code=204)
 async def delete_camera(
     camera_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -226,7 +226,7 @@ async def delete_camera(
 @router.post("/{camera_id}/restore", response_model=CameraResponse)
 async def restore_camera(
     camera_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -254,7 +254,7 @@ async def restore_camera(
 @router.get("/{camera_id}/latest-frame", response_model=LatestFrameResponse)
 async def get_camera_latest_frame(
     camera_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     q = _camera_query(user).where(Camera.id == camera_id)
@@ -279,7 +279,7 @@ async def get_camera_latest_frame(
 async def camera_webrtc_offer(
     camera_id: uuid.UUID,
     body: WebRTCOfferRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Hand a browser WebRTC offer to the camera's edge box and return its answer.
@@ -361,7 +361,7 @@ def _persist_sequence_compiler_message(
 async def compile_sequence(
     camera_id: uuid.UUID,
     body: CompileSequenceRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     compiler: SequenceCompilerClient = Depends(get_sequence_compiler_client),
     spend_tracker: SpendTracker = Depends(get_sequence_compiler_spend_tracker),
@@ -480,7 +480,7 @@ async def compile_sequence(
 async def get_compile_sequence_conversation(
     camera_id: uuid.UUID,
     conversation_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")

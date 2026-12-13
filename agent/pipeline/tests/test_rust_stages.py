@@ -4,6 +4,7 @@ Each test runs the Python implementation (RUST_STAGES=off) and the Rust one
 on the same input. Skipped when the extension is not built.
 """
 import math
+import os
 import threading
 
 import cv2
@@ -237,3 +238,72 @@ def test_detectors_match_and_batch(python_only, module, cls):
     for t in threads:
         t.join()
     assert got == want
+
+
+TINY_REID = os.path.join(os.path.dirname(__file__), "fixtures", "tiny_reid.onnx")
+
+
+def test_onnx_reid_embedder_matches_opencv(python_only):
+    """REID_MODEL_PATH on the Rust engine (one batched run per event) gives
+    the vectors OpenCV's dnn path gives. The fixture is a tiny random conv
+    net with the re-ID input/output layout (N,3,256,128 -> N,D,1,1)."""
+    import reid
+
+    off, on = python_only
+    on()
+    rust = reid.AppearanceDescriber(TINY_REID)
+    off()
+    py = reid.AppearanceDescriber(TINY_REID)
+    on()
+    if rust.backend != "rust":
+        pytest.skip("Rust inference unavailable (no onnxruntime library)")
+    assert py._net is not None and rust.model == py.model == "onnx:tiny_reid.onnx"
+
+    class Box:
+        def __init__(self, x1, y1, x2, y2):
+            self.x1, self.y1, self.x2, self.y2, self.label = x1, y1, x2, y2, "person"
+
+    rng = np.random.default_rng(3)
+    for frame in _frames():
+        boxes = []
+        for _ in range(7):
+            w, h = int(rng.integers(13, 300)), int(rng.integers(29, 500))
+            x, y = int(rng.integers(0, 1280 - w)), int(rng.integers(0, 720 - h))
+            boxes.append(Box(x, y, x + w, y + h))
+        a, b = rust.describe(frame, boxes), py.describe(frame, boxes)
+        assert [e["bbox"] for e in a] == [e["bbox"] for e in b] and len(a) == 7
+        for x, y in zip(a, b):
+            assert float(np.dot(x["vector"], y["vector"])) > 0.999
+    crop = np.ascontiguousarray(_frames()[0][100:400, 200:330])
+    assert float(np.dot(rust.vector(crop), py.vector(crop))) > 0.999
+
+
+def test_provider_falls_back_to_cpu(monkeypatch):
+    """INFERENCE_PROVIDER names a provider this onnxruntime build lacks: the
+    model still loads, on CPU, and says why."""
+    import yolo_detector
+
+    if nwaccel.inference() is None:
+        pytest.skip("Rust inference unavailable")
+    if not os.path.exists(config.yolo_model_path):
+        pytest.skip("model files missing")
+    with pytest.raises(ValueError):
+        nwaccel.nwframe.Detector(config.yolo_model_path, "detect", provider="tpu")
+    monkeypatch.setattr(config, "inference_provider", "cuda")
+    d = yolo_detector.YoloDetector()
+    assert d.backend == "rust"
+    import onnxruntime
+    if "CUDAExecutionProvider" not in onnxruntime.get_available_providers():
+        assert d.engine.provider.startswith("cpu (cuda:")
+    assert nwaccel.ort_providers()[-1] == "CPUExecutionProvider"
+
+
+def test_int8_model_file(monkeypatch, tmp_path):
+    base = tmp_path / "m.onnx"
+    base.write_bytes(b"x")
+    monkeypatch.setattr(config, "yolo_precision", "int8")
+    assert nwaccel.model_file(str(base)) == str(base)  # no int8 file: float
+    (tmp_path / "m.int8.onnx").write_bytes(b"x")
+    assert nwaccel.model_file(str(base)) == str(tmp_path / "m.int8.onnx")
+    monkeypatch.setattr(config, "yolo_precision", "fp32")
+    assert nwaccel.model_file(str(base)) == str(base)

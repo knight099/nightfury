@@ -31,7 +31,7 @@ def _require_super_admin(user: User):
 
 @router.get("/orgs", response_model=list[OrgResponse])
 async def list_all_orgs(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     include_deleted: bool = Query(False),
 ):
@@ -45,7 +45,7 @@ async def list_all_orgs(
 
 @router.get("/orgs-health")
 async def orgs_health(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     include_deleted: bool = Query(False),
 ):
@@ -118,7 +118,7 @@ async def orgs_health(
 @router.post("/orgs", response_model=OrgResponse, status_code=201)
 async def create_org(
     body: CreateOrgRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -139,7 +139,7 @@ async def create_org(
 @router.get("/orgs/{org_id}", response_model=OrgResponse)
 async def get_org(
     org_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -154,7 +154,7 @@ async def get_org(
 async def update_org(
     org_id: uuid.UUID,
     body: UpdateOrgRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -172,7 +172,7 @@ async def update_org(
 @router.delete("/orgs/{org_id}", status_code=204)
 async def delete_org(
     org_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -188,7 +188,7 @@ async def delete_org(
 @router.post("/orgs/{org_id}/restore", response_model=OrgResponse)
 async def restore_org(
     org_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -204,7 +204,7 @@ async def restore_org(
 
 @router.get("/users", response_model=list[UserResponse])
 async def list_all_users(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     org_id: uuid.UUID | None = Query(None),
     role: str | None = Query(None),
@@ -225,7 +225,7 @@ async def list_all_users(
 @router.get("/users/{user_id}", response_model=UserResponse)
 async def get_user(
     user_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -240,7 +240,7 @@ async def get_user(
 async def update_user(
     user_id: uuid.UUID,
     body: UpdateUserRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -258,7 +258,7 @@ async def update_user(
 @router.delete("/users/{user_id}", status_code=204)
 async def delete_user(
     user_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -276,7 +276,7 @@ async def delete_user(
 @router.post("/users/{user_id}/restore", response_model=UserResponse)
 async def restore_user(
     user_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -294,7 +294,7 @@ async def restore_user(
 async def impersonate_user(
     user_id: uuid.UUID,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Mint a real session for the target user, tagged with who's impersonating.
@@ -347,7 +347,7 @@ async def impersonate_user(
 async def change_user_password(
     user_id: uuid.UUID,
     body: ChangePasswordRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     _require_super_admin(user)
@@ -365,7 +365,7 @@ async def change_user_password(
 @router.post("/users/create", response_model=UserResponse, status_code=201)
 async def admin_create_user(
     body: dict,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Create a user in any org with any role."""
@@ -397,7 +397,7 @@ async def admin_create_user(
 @router.post("/users/{user_id}/force-logout", status_code=200)
 async def force_logout_user(
     user_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Force logout a user from all devices (revoke all sessions)."""
@@ -409,7 +409,7 @@ async def force_logout_user(
 @router.get("/users/{user_id}/sessions")
 async def view_user_sessions(
     user_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """View all active sessions for any user."""
@@ -424,7 +424,7 @@ async def view_user_sessions(
 @router.get("/ai-usage")
 async def admin_ai_usage(
     org_id: uuid.UUID = Query(...),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
     days: int = Query(30, ge=1, le=365),
     limit: int = Query(100, ge=1, le=500),

@@ -14,7 +14,11 @@ RUN apt-get update && apt-get install -y \
     ffmpeg \
     libgl1-mesa-glx \
     libglib2.0-0 \
+    mesa-va-drivers \
+    && if [ "$(dpkg --print-architecture)" = amd64 ]; then apt-get install -y intel-media-va-driver; fi \
     && rm -rf /var/lib/apt/lists/*
+# Hardware decode (hw_decode.py): pass the GPU in with `--device /dev/dri`
+# (Intel/AMD, VAAPI) or `--device /dev/video10` (Raspberry Pi 4).
 
 WORKDIR /app
 COPY requirements.txt .

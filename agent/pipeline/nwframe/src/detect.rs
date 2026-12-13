@@ -161,6 +161,56 @@ pub fn preprocess(bgr: &[u8], w: usize, h: usize, size: usize, out: &mut [f32]) 
     lb
 }
 
+/// `cv2.resize(INTER_LINEAR)` of the BGR region `(x, y, cw, ch)` of a frame
+/// `stride` pixels wide, to `nw` x `nh`, same 11-bit fixed point.
+pub fn resize_region(bgr: &[u8], stride: usize, x: usize, y: usize, cw: usize, ch: usize, nw: usize, nh: usize) -> Vec<u8> {
+    let xs = linear_table(cw, nw);
+    let ys = linear_table(ch, nh);
+    let mut out = vec![0u8; nw * nh * 3];
+    let mut row0 = vec![0i32; nw * 3];
+    let mut row1 = vec![0i32; nw * 3];
+    let hrow = |sy: usize, dst: &mut [i32]| {
+        let base = ((y + sy) * stride + x) * 3;
+        let src = &bgr[base..base + cw * 3];
+        for (dx, &(sx, w0)) in xs.iter().enumerate() {
+            let a = sx * 3;
+            let b = if sx + 1 < cw { a + 3 } else { a };
+            let w1 = 2048 - w0;
+            for c in 0..3 {
+                dst[dx * 3 + c] = src[a + c] as i32 * w0 + src[b + c] as i32 * w1;
+            }
+        }
+    };
+    for (dy, &(sy, wy0)) in ys.iter().enumerate() {
+        let sy1 = if sy + 1 < ch { sy + 1 } else { sy };
+        hrow(sy, &mut row0);
+        hrow(sy1, &mut row1);
+        let wy1 = 2048 - wy0;
+        let o = &mut out[dy * nw * 3..(dy + 1) * nw * 3];
+        for i in 0..nw * 3 {
+            o[i] = (((row0[i] * wy0 + row1[i] * wy1) + (1 << 21)) >> 22).clamp(0, 255) as u8;
+        }
+    }
+    out
+}
+
+/// Re-ID network input: resize the crop to `nw` x `nh`, RGB, /255,
+/// `(v - mean) / std` per channel, CHW (the Python path's cv2/numpy steps).
+pub fn embed_input(bgr: &[u8], stride: usize, b: [usize; 4], nw: usize, nh: usize, mean: [f32; 3], std: [f32; 3]) -> Vec<f32> {
+    let (x1, y1, x2, y2) = (b[0], b[1], b[2], b[3]);
+    let px = resize_region(bgr, stride, x1, y1, x2 - x1, y2 - y1, nw, nh);
+    let plane = nw * nh;
+    let mut out = vec![0f32; 3 * plane];
+    for i in 0..plane {
+        for c in 0..3 {
+            // plane c is RGB channel c = BGR channel 2 - c
+            let v = px[i * 3 + 2 - c] as f32 / 255.0;
+            out[c * plane + i] = (v - mean[c]) / std[c];
+        }
+    }
+    out
+}
+
 // ----------------------------------------------------------------------------
 // Engine
 // ----------------------------------------------------------------------------
@@ -186,15 +236,87 @@ pub struct Engine {
     queue: Arc<(Mutex<Queue>, Condvar)>,
     stats: Arc<Mutex<EngineStats>>,
     pub size: usize,
+    pub in_h: usize,
+    pub in_w: usize,
+    pub provider: String,
     pub max_batch: usize,
     pub out_per_item: usize,
     pub out_shape: Vec<i64>,
 }
 
+/// Execution provider for a model: `cpu` (default) or one onnxruntime can
+/// load from the same library: `cuda` (NVIDIA), `openvino` (Intel CPU / iGPU /
+/// NPU), `coreml` (Apple), `directml` (Windows GPU), `xnnpack` (ARM CPU).
+/// `auto` tries the ones built for this platform in that order. A provider
+/// the library or the machine lacks falls back to CPU; `Engine::provider`
+/// says which one runs.
+fn provider_dispatch(name: &str) -> Option<ort::ep::ExecutionProviderDispatch> {
+    use ort::ep;
+    let ov_device = std::env::var("OPENVINO_DEVICE").unwrap_or_else(|_| "AUTO".into());
+    Some(match name {
+        "cuda" => ep::CUDA::default().build().error_on_failure(),
+        "openvino" => ep::OpenVINO::default().with_device_type(ov_device).build().error_on_failure(),
+        "coreml" => ep::CoreML::default().build().error_on_failure(),
+        "directml" => ep::DirectML::default().build().error_on_failure(),
+        "xnnpack" => ep::XNNPACK::default().build().error_on_failure(),
+        _ => return None,
+    })
+}
+
+pub const PROVIDERS: [&str; 7] = ["auto", "cpu", "cuda", "openvino", "coreml", "directml", "xnnpack"];
+
+fn auto_order() -> &'static [&'static str] {
+    if cfg!(target_os = "macos") {
+        &["coreml"]
+    } else if cfg!(target_os = "windows") {
+        &["cuda", "directml", "openvino"]
+    } else {
+        &["cuda", "openvino"]
+    }
+}
+
+/// Open `model_path` on the first provider in `wanted` that loads, else CPU.
+/// Returns the session and the name of the provider that took it.
+fn open_session(env: &Environment, model_path: &str, wanted: &str) -> Result<(Session, String), String> {
+    let order: Vec<&str> = match wanted {
+        "" | "cpu" => vec![],
+        "auto" => auto_order().to_vec(),
+        other => vec![other],
+    };
+    let mut why = Vec::new();
+    for name in order {
+        let Some(ep) = provider_dispatch(name) else {
+            why.push(format!("{name}: unknown provider"));
+            continue;
+        };
+        let attempt = Session::builder(env)
+            .map_err(|e| e.to_string())
+            .and_then(|b| b.with_execution_providers([ep]).map_err(|e| e.to_string()))
+            .and_then(|mut b| b.commit_from_file(model_path).map_err(|e| e.to_string()));
+        match attempt {
+            Ok(s) => return Ok((s, name.to_string())),
+            Err(e) => why.push(format!("{name}: {e}")),
+        }
+    }
+    let session = Session::builder(env)
+        .map_err(|e| e.to_string())?
+        .commit_from_file(model_path)
+        .map_err(|e| e.to_string())?;
+    let label = if why.is_empty() { "cpu".to_string() } else { format!("cpu ({})", why.join("; ")) };
+    Ok((session, label))
+}
+
 impl Engine {
+    /// Square letterbox input (YOLO).
     pub fn new(model_path: &str, size: usize, max_batch: usize) -> Result<Engine, String> {
+        Engine::open(model_path, Some((size, size)), max_batch, "cpu")
+    }
+
+    /// `input_hw`: the input height/width when the model leaves them
+    /// dynamic (otherwise read from the model). `provider`: see `PROVIDERS`.
+    pub fn open(model_path: &str, input_hw: Option<(usize, usize)>, max_batch: usize, provider: &str) -> Result<Engine, String> {
         let env = ENV.get().ok_or("onnxruntime not initialised")?;
-        let session = Session::builder(env).map_err(|e| e.to_string())?.commit_from_file(model_path).map_err(|e| e.to_string())?;
+        let (session, provider) = open_session(env, model_path, provider)?;
         let in_shape: Vec<i64> = session.inputs()[0]
             .dtype()
             .tensor_shape()
@@ -208,6 +330,16 @@ impl Engine {
         if in_shape.len() != 4 || out_shape.is_empty() {
             return Err(format!("unexpected model shapes {in_shape:?} -> {out_shape:?}"));
         }
+        let (in_h, in_w) = match (in_shape[2], in_shape[3], input_hw) {
+            (h, w, _) if h > 0 && w > 0 => (h as usize, w as usize),
+            (_, _, Some(hw)) => hw,
+            _ => return Err(format!("model input {in_shape:?} has a dynamic size; pass one")),
+        };
+        if let Some((h, w)) = input_hw {
+            if (h, w) != (in_h, in_w) {
+                return Err(format!("model input is {in_h}x{in_w}, asked for {h}x{w}"));
+            }
+        }
         // A fixed batch dimension (the stock export) runs one frame at a time;
         // `tools/dynamic_batch.py` makes it dynamic.
         let max_batch = if in_shape[0] < 0 { max_batch.max(1) } else { 1 };
@@ -220,10 +352,42 @@ impl Engine {
         let (q2, s2) = (queue.clone(), stats.clone());
         let per = out_per_item as usize;
         thread::Builder::new()
-            .name("nwframe-yolo".into())
-            .spawn(move || engine_loop(session, q2, s2, size, max_batch, per))
+            .name("nwframe-infer".into())
+            .spawn(move || engine_loop(session, q2, s2, in_h, in_w, max_batch, per))
             .map_err(|e| e.to_string())?;
-        Ok(Engine { queue, stats, size, max_batch, out_per_item: per, out_shape })
+        Ok(Engine { queue, stats, size: in_h, in_h, in_w, max_batch, out_per_item: per, out_shape, provider })
+    }
+
+    /// Run several inputs; they ride in one batch when the model allows.
+    pub fn infer_many(&self, inputs: Vec<Vec<f32>>) -> Result<Vec<Vec<f32>>, String> {
+        let dones: Vec<_> = {
+            let (lock, cv) = &*self.queue;
+            let mut q = lock.lock().unwrap();
+            if q.closed {
+                return Err("engine closed".into());
+            }
+            let d: Vec<_> = inputs
+                .into_iter()
+                .map(|input| {
+                    let done = Arc::new((Mutex::new(None), Condvar::new()));
+                    q.jobs.push_back(Job { input, done: done.clone() });
+                    done
+                })
+                .collect();
+            cv.notify_one();
+            d
+        };
+        dones
+            .into_iter()
+            .map(|done| {
+                let (lock, cv) = &*done;
+                let mut slot = lock.lock().unwrap();
+                while slot.is_none() {
+                    slot = cv.wait(slot).unwrap();
+                }
+                slot.take().unwrap()
+            })
+            .collect()
     }
 
     /// Run one preprocessed input (3*size*size floats); blocks until done.
@@ -264,11 +428,12 @@ fn engine_loop(
     mut session: Session,
     queue: Arc<(Mutex<Queue>, Condvar)>,
     stats: Arc<Mutex<EngineStats>>,
-    size: usize,
+    in_h: usize,
+    in_w: usize,
     max_batch: usize,
     per: usize,
 ) {
-    let item = 3 * size * size;
+    let item = 3 * in_h * in_w;
     loop {
         // Take whatever is waiting (up to max_batch): no added latency when
         // one camera asks, natural batches when several asked during the
@@ -297,7 +462,7 @@ fn engine_loop(
                 }
                 d
             };
-            let tensor = Tensor::from_array(([n, 3, size, size], data)).map_err(|e| e.to_string())?;
+            let tensor = Tensor::from_array(([n, 3, in_h, in_w], data)).map_err(|e| e.to_string())?;
             let _one_at_a_time = RUN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             let outputs = session.run(ort::inputs![tensor]).map_err(|e| e.to_string())?;
             let (_, out) = outputs[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;

@@ -18,7 +18,7 @@ default = []
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"], optional = true }
 numpy = { version = "0.30", optional = true }
 jpeg-encoder = { version = "0.7", features = ["simd"] }
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-18"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-18", "cuda", "openvino", "coreml", "directml", "xnnpack"] }
 webp = { version = "0.3" }
 font8x8 = { version = "0.3", default-features = false }
 

@@ -67,7 +67,7 @@ async def health():
 
 
 @router.get("/readyz")
-async def readyz(db: AsyncSession = Depends(get_db)):
+async def readyz(db: AsyncSession = Depends(get_db, scope="function")):
     (db_ok, db_msg), (redis_ok, redis_msg) = await asyncio.gather(
         _run(_check_db(db)), _run(_check_redis())
     )

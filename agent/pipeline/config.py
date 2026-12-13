@@ -43,6 +43,7 @@ class Config(BaseSettings):
     frame_width: int = 1280
     frame_height: int = 720
     max_decode_fps: int = 10
+    hw_decode: str = "auto"  # auto | off | vaapi | qsv | cuda | v4l2m2m | videotoolbox | d3d11va (hw_decode.py)
     # Decode the NVR's low-res sub-stream for detection when its URL can be
     # derived from the main-stream URL (falls back to main automatically).
     use_substream: bool = True
@@ -53,6 +54,13 @@ class Config(BaseSettings):
     rust_stages: str = "auto"  # nwframe for YOLO/pose, tracking, encoding, re-ID: auto | off
     yolo_max_batch: int = 8  # frames per inference across cameras (needs a dynamic-batch model)
     yolo_intra_threads: int = 0  # threads in the pool every Rust-run model shares; 0 = one per core
+    # Where the Rust engine runs models: cpu | auto | cuda | openvino | coreml |
+    # directml | xnnpack. Needs an onnxruntime build that has the provider
+    # (onnxruntime-gpu, onnxruntime-openvino, ...); falls back to CPU otherwise.
+    inference_provider: str = "cpu"
+    # fp32 | int8: int8 loads <model>.int8.onnx (tools/quantize_int8.py) when
+    # it exists. Slower than fp32 on x86; measure on the board first.
+    yolo_precision: str = "fp32"
     clip_format: str = "yuv420p"  # Rust loop's clip buffer: yuv420p or jpeg
     clip_jpeg_quality: int = 85
 

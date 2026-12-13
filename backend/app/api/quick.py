@@ -58,7 +58,7 @@ async def _view(event: Event, db: AsyncSession) -> dict:
 
 
 @router.get("/{token}")
-async def get_quick_action(token: str, db: AsyncSession = Depends(get_db)) -> dict:
+async def get_quick_action(token: str, db: AsyncSession = Depends(get_db, scope="function")) -> dict:
     event, _ = await _load(token, db)
     return await _view(event, db)
 
@@ -68,7 +68,7 @@ async def do_quick_action(
     token: str,
     body: QuickActionRequest,
     background: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     event, recipient = await _load(token, db)
     via = f"link:{recipient}"

@@ -7,7 +7,7 @@ import numpy as np
 
 from config import config
 from models import EDGE_ONLY_EVENT_TYPES, BoundingBox, CameraConfig, DetectedEvent
-from nwaccel import inference, rust
+from nwaccel import inference, model_file, ort_providers, rust
 from sv_vendor import Detections, PolygonZone, Position
 
 logger = logging.getLogger(__name__)
@@ -253,20 +253,20 @@ class YoloDetector:
         if nw is not None:
             try:
                 self.engine = nw.Detector(
-                    config.yolo_model_path, "detect", input_size=config.yolo_input_size,
-                    max_batch=config.yolo_max_batch,
+                    model_file(config.yolo_model_path), "detect", input_size=config.yolo_input_size,
+                    max_batch=config.yolo_max_batch, provider=config.inference_provider,
                     score_threshold=YOLO_SCORE_THRESHOLD,
                 )
                 self.available = True
                 self.backend = "rust"
-                logger.info(f"YOLO model loaded from {config.yolo_model_path} (Rust engine, batch {self.engine.max_batch})")
+                logger.info(f"YOLO model loaded from {config.yolo_model_path} (Rust engine, {self.engine.provider}, batch {self.engine.max_batch})")
                 return
             except Exception as e:
                 logger.warning(f"Rust YOLO engine failed ({e}); using onnxruntime from Python")
         try:
             import onnxruntime as ort
             self.session = ort.InferenceSession(
-                config.yolo_model_path, providers=["CPUExecutionProvider"]
+                model_file(config.yolo_model_path), providers=ort_providers()
             )
             self.input_name = self.session.get_inputs()[0].name
             self.available = True

@@ -83,18 +83,22 @@ struct Detector {
 impl Detector {
     #[new]
     #[pyo3(signature = (model_path, kind="detect", input_size=640, max_batch=8,
-                        score_threshold=0.25, iou_threshold=0.45, keypoint_confidence=0.3))]
+                        score_threshold=0.25, iou_threshold=0.45, keypoint_confidence=0.3,
+                        provider="cpu"))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>, model_path: &str, kind: &str, input_size: usize, max_batch: usize,
-        score_threshold: f32, iou_threshold: f32, keypoint_confidence: f32,
+        score_threshold: f32, iou_threshold: f32, keypoint_confidence: f32, provider: &str,
     ) -> PyResult<Self> {
+        check_provider(provider)?;
         let kind = match kind {
             "detect" => Kind::Detect,
             "pose" => Kind::Pose,
             k => return Err(PyValueError::new_err(format!("kind {k}: detect or pose"))),
         };
-        let engine = py.detach(|| Engine::new(model_path, input_size, max_batch)).map_err(err)?;
+        let engine = py
+            .detach(|| Engine::open(model_path, Some((input_size, input_size)), max_batch, provider))
+            .map_err(err)?;
         if kind == Kind::Pose && (engine.out_shape.len() != 3 || engine.out_shape[1] != POSE_ROW as i64) {
             return Err(PyValueError::new_err(format!("pose model output {:?} is not (N, 56, anchors)", engine.out_shape)));
         }
@@ -107,6 +111,13 @@ impl Detector {
     #[getter]
     fn max_batch(&self) -> usize {
         self.engine.max_batch
+    }
+
+    /// The execution provider that took the model (``cpu``, ``cuda``,
+    /// ``openvino``...; ``cpu (<why>)`` when the one asked for failed).
+    #[getter]
+    fn provider(&self) -> String {
+        self.engine.provider.clone()
     }
 
     fn detect<'py>(&self, py: Python<'py>, frame: PyReadonlyArray3<'py, u8>) -> PyResult<Bound<'py, PyArray2<f32>>> {
@@ -143,6 +154,104 @@ impl Detector {
     }
 
     /// ``(runs, frames, largest_batch, busy_seconds)``.
+    fn stats(&self) -> (u64, u64, usize, f64) {
+        self.engine.stats()
+    }
+}
+
+fn check_provider(p: &str) -> PyResult<()> {
+    if detect::PROVIDERS.contains(&p) {
+        Ok(())
+    } else {
+        Err(PyValueError::new_err(format!("provider {p}: one of {:?}", detect::PROVIDERS)))
+    }
+}
+
+/// A person re-ID network (OSNet-style: one RGB crop in, one feature vector
+/// out) on the shared engine. ``embed(frame, boxes)`` crops each ``[x1, y1,
+/// x2, y2]`` box, resizes it to the network input, normalises and runs every
+/// crop of the call in one batch. Rows come back L2-normalised.
+#[pyclass(frozen)]
+struct Embedder {
+    engine: Engine,
+    mean: [f32; 3],
+    std: [f32; 3],
+}
+
+#[pymethods]
+impl Embedder {
+    #[new]
+    #[pyo3(signature = (model_path, height=256, width=128, max_batch=16,
+                        mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225), provider="cpu"))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        py: Python<'_>, model_path: &str, height: usize, width: usize, max_batch: usize,
+        mean: (f32, f32, f32), std: (f32, f32, f32), provider: &str,
+    ) -> PyResult<Self> {
+        check_provider(provider)?;
+        let engine = py
+            .detach(|| Engine::open(model_path, Some((height, width)), max_batch, provider))
+            .map_err(err)?;
+        Ok(Embedder { engine, mean: [mean.0, mean.1, mean.2], std: [std.0, std.1, std.2] })
+    }
+
+    #[getter]
+    fn dim(&self) -> usize {
+        self.engine.out_per_item
+    }
+
+    #[getter]
+    fn max_batch(&self) -> usize {
+        self.engine.max_batch
+    }
+
+    #[getter]
+    fn provider(&self) -> String {
+        self.engine.provider.clone()
+    }
+
+    fn embed<'py>(
+        &self, py: Python<'py>, frame: PyReadonlyArray3<'py, u8>, boxes: PyReadonlyArray2<'py, i64>,
+    ) -> PyResult<Bound<'py, PyArray2<f32>>> {
+        let f = FrameRef::new(&frame)?;
+        let b = boxes.as_array();
+        if b.nrows() > 0 && b.ncols() != 4 {
+            return Err(PyValueError::new_err("expected an Nx4 int64 xyxy array"));
+        }
+        let mut rects = Vec::with_capacity(b.nrows());
+        for r in b.rows() {
+            let x1 = r[0].clamp(0, f.w as i64) as usize;
+            let y1 = r[1].clamp(0, f.h as i64) as usize;
+            let x2 = r[2].clamp(0, f.w as i64) as usize;
+            let y2 = r[3].clamp(0, f.h as i64) as usize;
+            if x2 <= x1 || y2 <= y1 {
+                return Err(PyValueError::new_err(format!("empty box {:?}", [r[0], r[1], r[2], r[3]])));
+            }
+            rects.push([x1, y1, x2, y2]);
+        }
+        let dim = self.engine.out_per_item;
+        let (h, w, mean, std) = (self.engine.in_h, self.engine.in_w, self.mean, self.std);
+        let max_batch = self.engine.max_batch.max(1);
+        let flat: Result<Vec<f32>, String> = py.detach(|| {
+            let mut flat = Vec::with_capacity(rects.len() * dim);
+            for chunk in rects.chunks(max_batch) {
+                let inputs: Vec<Vec<f32>> =
+                    chunk.iter().map(|r| detect::embed_input(f.bytes(), f.w, *r, w, h, mean, std)).collect();
+                for mut v in self.engine.infer_many(inputs)? {
+                    let n = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+                    if n > 1e-9 {
+                        v.iter_mut().for_each(|x| *x /= n);
+                    }
+                    flat.extend_from_slice(&v);
+                }
+            }
+            Ok(flat)
+        });
+        let flat = flat.map_err(err)?;
+        let n = flat.len() / dim.max(1);
+        Ok(Array2::from_shape_vec((n, dim), flat).map_err(err)?.into_pyarray(py))
+    }
+
     fn stats(&self) -> (u64, u64, usize, f64) {
         self.engine.stats()
     }
@@ -326,6 +435,8 @@ fn stripes_vector<'py>(py: Python<'py>, crop: PyReadonlyArray3<'py, u8>) -> PyRe
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(init_onnxruntime, m)?)?;
     m.add_class::<Detector>()?;
+    m.add_class::<Embedder>()?;
+    m.add("PROVIDERS", detect::PROVIDERS.to_vec())?;
     m.add_class::<Tracker>()?;
     m.add_class::<LineCounter>()?;
     m.add_class::<PolygonZone>()?;

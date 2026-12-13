@@ -108,7 +108,7 @@ async def _load_history(
 @router.post("/message", response_model=AssistantMessageResponse)
 async def post_message(
     body: AssistantMessageRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
     client: AssistantGeminiClient = Depends(get_assistant_client_dep),
     spend: SpendTracker = Depends(_get_spend_tracker),
@@ -223,7 +223,7 @@ async def post_message(
 @router.post("/proposals/{proposal_id}/apply", response_model=ApplyProposalResponse)
 async def apply_proposal_route(
     proposal_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
 ):
     result = await apply_proposal(db, current, proposal_id)
@@ -237,7 +237,7 @@ async def apply_proposal_route(
 @router.post("/proposals/{proposal_id}/reject", status_code=204)
 async def reject_proposal_route(
     proposal_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current: User = Depends(get_current_user),
 ):
     await reject_proposal(db, current, proposal_id)

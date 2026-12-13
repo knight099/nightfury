@@ -87,7 +87,7 @@ router = APIRouter(prefix="/api/agents", tags=["agents"])
 async def create_pair_code(
     payload: PairCodeRequest = PairCodeRequest(),
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> PairCodeResponse:
     if user.role == "super_admin" and payload.org_id is not None:
         # A super admin may pair a box into any org by naming it explicitly.
@@ -133,7 +133,7 @@ async def create_pair_code(
 @router.post("/pair", response_model=PairResponse)
 async def pair_agent(
     payload: PairRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> PairResponse:
     service = PairingService(db)
     try:
@@ -169,7 +169,7 @@ async def pair_agent(
 @router.get("", response_model=AgentListResponse)
 async def list_agents(
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AgentListResponse:
     stmt = scope_to_sites(
         select(Agent).order_by(Agent.created_at.desc()), Agent.site_id, user
@@ -187,7 +187,7 @@ async def list_agents(
 async def get_agent(
     agent_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AgentDetailResponse:
     agent = await _load_agent_for_user(agent_id, user, db)
     streaming = (
@@ -214,7 +214,7 @@ async def get_agent(
 async def get_onboarding_status(
     agent_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> OnboardingStatusResponse:
     """One source of truth for the onboarding wizard's current step."""
     agent = await _load_agent_for_user(agent_id, user, db)
@@ -229,7 +229,7 @@ async def get_onboarding_status(
 async def trigger_scan(
     agent_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """Ask a paired box to run ONVIF discovery right now.
 
@@ -253,7 +253,7 @@ async def walk_test(
     agent_id: uuid.UUID,
     since: datetime,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> WalkTestResponse:
     """Look for a real detection since the customer started walking the site.
 
@@ -300,7 +300,7 @@ async def resolve_nvr_channels(
     agent_id: uuid.UUID,
     payload: NvrChannelsRequest,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """Enumerate an NVR's channels using credentials supplied once.
 
@@ -409,7 +409,7 @@ async def push_channels(
 async def get_channels(
     agent_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ChannelsResponse:
     """Return the agent's most recently enumerated NVR channels.
 
@@ -432,7 +432,7 @@ DISCOVERY_TTL_SECONDS = 600
 async def push_discovered(
     payload: DiscoverPushRequest,
     agent: Agent = Depends(get_agent_from_token),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """Agent-authenticated push of LAN ONVIF discovery results.
 
@@ -454,7 +454,7 @@ async def push_discovered(
 async def discover_cameras(
     agent_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> DiscoverResponse:
     """Return the agent's most recent LAN discovery results.
 
@@ -524,7 +524,7 @@ async def register_camera(
     agent_id: uuid.UUID,
     payload: RegisterCameraRequest,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> RegisterCameraResponse:
     agent = await _load_agent_for_user(agent_id, user, db)
 
@@ -609,7 +609,7 @@ async def post_resolve_result(
     camera_id: uuid.UUID,
     payload: ResolveResultRequest,
     agent: Agent = Depends(get_agent_from_token),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """Agent reports the resolved RTSP URL (or an error) for a camera."""
     stmt = select(Camera).where(
@@ -677,7 +677,7 @@ async def post_setup_result(
     camera_id: uuid.UUID,
     payload: SetupResultRequest,
     agent: Agent = Depends(get_agent_from_token),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """Record the pipeline's proposal for one camera.
 

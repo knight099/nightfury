@@ -69,7 +69,7 @@ async def _load_run(run_id: uuid.UUID, user: User, db: AsyncSession) -> SetupRun
 async def start_setup_run(
     site_id: uuid.UUID,
     body: StartRunRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Start a setup run over an operator-selected batch of cameras."""
@@ -165,7 +165,7 @@ async def start_setup_run(
 @router.get("/sites/{site_id}/setup-runs", response_model=list[SetupRunSummary])
 async def list_setup_runs(
     site_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """List this site's setup runs, newest first, so a page refresh can find
@@ -250,7 +250,7 @@ async def _run_response(run: SetupRun, db: AsyncSession) -> SetupRunResponse:
 @router.get("/setup-runs/{run_id}", response_model=SetupRunResponse)
 async def get_setup_run(
     run_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     run = await _load_run(run_id, user, db)
@@ -308,7 +308,7 @@ async def _maybe_complete_run(run_id: uuid.UUID, db: AsyncSession) -> None:
 @router.post("/setup-proposals/{proposal_id}/approve", response_model=ProposalResponse)
 async def approve_proposal(
     proposal_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Approve one camera's proposal and write its configuration."""
@@ -354,7 +354,7 @@ async def approve_proposal(
 async def approve_group(
     run_id: uuid.UUID,
     body: ApproveGroupRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Approve every agreeing proposal in one scene group.
@@ -429,7 +429,7 @@ ALERT_CONTACT_TYPES = {"whatsapp", "email", "sms", "call", "siren", "webhook"}
 async def apply_suggested_alert(
     proposal_id: uuid.UUID,
     body: ApplyAlertRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Create the alert rule a setup proposal suggested, for this one camera.

@@ -4,6 +4,7 @@ import re
 import subprocess
 import numpy as np
 
+import hw_decode
 from config import config
 from models import CameraConfig
 
@@ -55,6 +56,13 @@ class StreamIngest:
             else None
         )
         self._frames_since_start = 0
+        # Hardware decoder for this camera, None = software. Dropped for good
+        # the first time it gives no frames.
+        self._hw = hw_decode.choose()
+
+    @property
+    def decoder(self) -> str:
+        return self._hw or "software"
 
     @property
     def using_substream(self) -> bool:
@@ -77,6 +85,7 @@ class StreamIngest:
         if self.config.ingest_mode == "rtsp_pull":
             cmd += ["-rtsp_transport", "tcp", "-timeout", "5000000"]
 
+        cmd += hw_decode.input_args(self._hw)
         cmd += [
             "-i", source,
             "-f", "rawvideo",
@@ -134,6 +143,19 @@ class StreamIngest:
         """Attempt to reconnect. Returns True if successful."""
         if not self._running:
             return False
+
+        if self._hw and self._frames_since_start == 0:
+            # The hardware decoder never produced a frame (unsupported codec
+            # or profile, device busy): software from now on, same stream.
+            logger.warning(f"[{self.config.name}] {self._hw} decoding gave no video; decoding in software")
+            self._hw = None
+            await self.stop()
+            try:
+                await self.start()
+                return True
+            except Exception as e:
+                logger.error(f"[{self.config.name}] Software-decode start failed: {e}")
+                return False
 
         if self._substream and self._frames_since_start == 0:
             # The guessed sub-stream never produced a frame: wrong URL or

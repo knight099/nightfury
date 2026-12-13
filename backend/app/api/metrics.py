@@ -124,7 +124,7 @@ async def _box_load(db: AsyncSession, user: User) -> list[BoxLoad]:
 @router.get("/ops", response_model=OpsMetricsResponse)
 async def ops_metrics(
     days: int = Query(7, ge=1, le=90),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     since = datetime.now(timezone.utc) - timedelta(days=days)

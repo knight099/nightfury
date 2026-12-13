@@ -57,7 +57,7 @@ async def _redis_dep():
 
 
 async def get_digest_service(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     redis=Depends(_redis_dep),
 ) -> DigestService:
     gemini = GeminiDigestClient(genai_client=_gemini_client())

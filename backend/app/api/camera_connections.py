@@ -47,7 +47,7 @@ async def _load_site(site_id: uuid.UUID, user: User, db: AsyncSession) -> Site:
 )
 async def list_connections(
     site_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     site = await _load_site(site_id, user, db)
@@ -63,7 +63,7 @@ async def list_connections(
 async def create_connection(
     site_id: uuid.UUID,
     body: CreateConnectionRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -128,7 +128,7 @@ async def update_connection(
     site_id: uuid.UUID,
     connection_id: uuid.UUID,
     body: UpdateConnectionRequest,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -153,7 +153,7 @@ async def update_connection(
 async def delete_connection(
     site_id: uuid.UUID,
     connection_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     require_role(user, "admin")
@@ -175,7 +175,7 @@ async def delete_connection(
 async def event_journey(
     event_id: uuid.UUID,
     window_minutes: int | None = Query(None, ge=1, le=60),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """The path through this event across adjacent cameras: where it

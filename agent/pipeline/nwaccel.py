@@ -69,3 +69,39 @@ def inference():
                 logger.warning("Rust inference unavailable (%s); using onnxruntime from Python", exc)
                 _runtime = False
     return nw if _runtime else None
+
+
+def model_file(path: str) -> str:
+    """``path``, or its ``.int8.onnx`` sibling when YOLO_PRECISION=int8 and
+    the file exists (made by ``tools/quantize_int8.py``)."""
+    if config.yolo_precision.lower() == "int8":
+        q = path[:-5] + ".int8.onnx" if path.endswith(".onnx") else path + ".int8"
+        if os.path.exists(q):
+            return q
+        logger.warning("YOLO_PRECISION=int8 but %s does not exist; using %s", q, path)
+    return path
+
+
+_ORT_NAMES = {
+    "cuda": "CUDAExecutionProvider", "openvino": "OpenVINOExecutionProvider",
+    "coreml": "CoreMLExecutionProvider", "directml": "DmlExecutionProvider",
+    "xnnpack": "XnnpackExecutionProvider",
+}
+
+
+def ort_providers() -> list[str]:
+    """INFERENCE_PROVIDER for the Python onnxruntime path: the providers this
+    onnxruntime build has, CPU last."""
+    want = config.inference_provider.lower()
+    if want in ("", "cpu"):
+        return ["CPUExecutionProvider"]
+    try:
+        import onnxruntime
+        have = set(onnxruntime.get_available_providers())
+    except ImportError:
+        have = set()
+    names = list(_ORT_NAMES) if want == "auto" else [want]
+    chosen = [_ORT_NAMES[n] for n in names if _ORT_NAMES.get(n) in have]
+    if not chosen:
+        logger.warning("INFERENCE_PROVIDER=%s not in this onnxruntime build; using CPU", want)
+    return chosen + ["CPUExecutionProvider"]

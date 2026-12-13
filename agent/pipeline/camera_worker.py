@@ -342,6 +342,7 @@ class CameraWorker:
             "gemini_calls": self.gemini_calls,
             "gemini_skipped": self.gemini_skipped,
             "using_substream": self.stream.using_substream,
+            "decoder": self.stream.decoder,
             "yolo_calls": self.yolo_calls,
             "yolo_gated_frames": self.yolo_gated_frames,
             "yolo_fastpath_events": self.yolo_fastpath_events,

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from config import config
 from models import BoundingBox
-from nwaccel import inference, rust
+from nwaccel import inference, model_file, ort_providers, rust
 
 logger = logging.getLogger(__name__)
 
@@ -165,21 +165,21 @@ class PoseDetector:
         if nw is not None:
             try:
                 self.engine = nw.Detector(
-                    config.pose_model_path, "pose", input_size=config.pose_input_size,
-                    max_batch=config.yolo_max_batch,
+                    model_file(config.pose_model_path), "pose", input_size=config.pose_input_size,
+                    max_batch=config.yolo_max_batch, provider=config.inference_provider,
                     score_threshold=POSE_NMS_SCORE_THRESHOLD, iou_threshold=POSE_NMS_IOU_THRESHOLD,
                     keypoint_confidence=config.pose_keypoint_confidence,
                 )
                 self.available = True
                 self.backend = "rust"
-                logger.info(f"Pose model loaded from {config.pose_model_path} (Rust engine)")
+                logger.info(f"Pose model loaded from {config.pose_model_path} (Rust engine, {self.engine.provider})")
                 return
             except Exception as e:
                 logger.warning(f"Rust pose engine failed ({e}); using onnxruntime from Python")
         try:
             import onnxruntime as ort
             self.session = ort.InferenceSession(
-                config.pose_model_path, providers=["CPUExecutionProvider"]
+                model_file(config.pose_model_path), providers=ort_providers()
             )
             self.input_name = self.session.get_inputs()[0].name
             self.available = True

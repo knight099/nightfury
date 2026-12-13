@@ -42,6 +42,8 @@ async_session_factory = _LazySessionFactory()
 
 
 async def get_db():
+    """Use as Depends(get_db, scope="function") so the commit runs before the
+    response is sent (the default request scope commits after it)."""
     _, factory = _get_engine()
     async with factory() as session:
         try:

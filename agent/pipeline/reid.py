@@ -54,8 +54,15 @@ def _norm(v: np.ndarray) -> np.ndarray:
 class AppearanceDescriber:
     def __init__(self, model_path: str | None = None):
         self._net = None
+        self._embedder = None
         self.model = STRIPES_MODEL
+        self.backend = "python"
         if model_path:
+            self._embedder = _rust_embedder(model_path)
+            if self._embedder is not None:
+                self.model = f"onnx:{os.path.basename(model_path)}"[:64]
+                self.backend = "rust"
+                return
             try:
                 self._net = cv2.dnn.readNetFromONNX(model_path)
                 self.model = f"onnx:{os.path.basename(model_path)}"[:64]
@@ -69,6 +76,7 @@ class AppearanceDescriber:
         ``{bbox, model, vector}`` for person boxes large enough to describe."""
         out = []
         h, w = frame.shape[:2]
+        rects = []
         for b in boxes:
             if getattr(b, "label", "person") != "person":
                 continue
@@ -76,6 +84,19 @@ class AppearanceDescriber:
             x2, y2 = min(w, int(b.x2)), min(h, int(b.y2))
             if x2 - x1 < MIN_W or y2 - y1 < MIN_H:
                 continue
+            rects.append([x1, y1, x2, y2])
+            if len(rects) >= MAX_PEOPLE:
+                break
+        if self._embedder is not None and rects:
+            # Every crop of the event in one batched run on the shared engine.
+            try:
+                vecs = self._embedder.embed(frame, np.asarray(rects, np.int64))
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("re-ID describe failed: %s", exc)
+                return []
+            return [{"bbox": r, "model": self.model, "vector": [round(float(v), 5) for v in vec]}
+                    for r, vec in zip(rects, vecs)]
+        for x1, y1, x2, y2 in rects:
             try:
                 vec = self.vector(frame[y1:y2, x1:x2])
             except Exception as exc:  # noqa: BLE001
@@ -83,11 +104,12 @@ class AppearanceDescriber:
                 continue
             out.append({"bbox": [x1, y1, x2, y2], "model": self.model,
                         "vector": [round(float(v), 5) for v in vec]})
-            if len(out) >= MAX_PEOPLE:
-                break
         return out
 
     def vector(self, crop: np.ndarray) -> np.ndarray:
+        if self._embedder is not None:
+            h, w = crop.shape[:2]
+            return self._embedder.embed(np.ascontiguousarray(crop), np.array([[0, 0, w, h]], np.int64))[0]
         if self._net is not None:
             return self._onnx(crop)
         return stripes_vector(crop)
@@ -99,6 +121,26 @@ class AppearanceDescriber:
         blob = ((rgb - _MEAN) / _STD).transpose(2, 0, 1)[None]
         self._net.setInput(blob)
         return _norm(self._net.forward().reshape(-1).astype(np.float32))
+
+
+def _rust_embedder(model_path: str):
+    """The ONNX re-ID model on nwframe's shared engine (batched crops, the
+    same thread pool as YOLO), or None to use OpenCV's dnn module."""
+    try:
+        from config import config
+        from nwaccel import inference
+        nw = inference()
+        if nw is None or not hasattr(nw, "Embedder"):
+            return None
+        emb = nw.Embedder(model_path, 256, 128, max_batch=MAX_PEOPLE,
+                          provider=config.inference_provider)
+        logger.info("re-ID model %s on the Rust engine (%s, %d-d)", model_path, emb.provider, emb.dim)
+        return emb
+    except ImportError:
+        return None
+    except Exception as exc:  # noqa: BLE001 — fall back to OpenCV
+        logger.warning("re-ID model %s not loadable by the Rust engine (%s); trying OpenCV", model_path, exc)
+        return None
 
 
 def stripes_vector(crop: np.ndarray) -> np.ndarray:
