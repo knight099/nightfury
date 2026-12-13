@@ -1,14 +1,36 @@
 "use client";
 
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Btn, Pill } from "@/components/v2/ui";
 import type { AssistantProposal } from "@/types";
 
 const KIND_LABEL: Record<AssistantProposal["kind"], string> = {
-  alert_rule: "Alert rule",
-  camera_connection: "Camera connection",
+  alert_rule: "Alert task",
+  camera_connection: "Camera map link",
+  camera_map: "Camera map",
+  webhook_connection: "Custom connection",
+  rule_change: "Alert task change",
+  node_claim: "Add edge boxes",
+  node_site: "Place edge box",
+  node_scan: "Network scan",
+  node_pin: "Camera placement",
+  setup_run: "Agentic setup",
+  agent_spec: "Agent",
 };
+
+const RISK_TONE = { low: "neutral", medium: "amber", high: "red" } as const;
+
+const INVALIDATE = [
+  "alert-rules",
+  "camera-connections",
+  "fleet",
+  "agents",
+  "setup-runs",
+  "cameras",
+  "assistant-proposals",
+];
 
 function payloadDetails(payload: Record<string, unknown>): [string, string][] {
   return Object.entries(payload)
@@ -32,12 +54,15 @@ export function ProposalCard({
   onApplied?: () => void;
 }) {
   const qc = useQueryClient();
+  const [armed, setArmed] = useState(false);
+  const [done, setDone] = useState<"applied" | "rejected" | null>(null);
+  const risk = proposal.risk ?? "low";
 
   const applyMutation = useMutation({
     mutationFn: () => api.applyProposal(proposal.id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["alert-rules"] });
-      qc.invalidateQueries({ queryKey: ["camera-connections"] });
+      INVALIDATE.forEach((key) => qc.invalidateQueries({ queryKey: [key] }));
+      setDone("applied");
       onApplied?.();
     },
   });
@@ -45,33 +70,46 @@ export function ProposalCard({
   const rejectMutation = useMutation({
     mutationFn: () => api.rejectProposal(proposal.id),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["assistant-proposals"] });
+      setDone("rejected");
       onApplied?.();
     },
   });
 
+  const confirm = () => {
+    if (risk === "high" && !armed) {
+      setArmed(true);
+      return;
+    }
+    applyMutation.mutate();
+  };
+
   const isPending = applyMutation.isPending || rejectMutation.isPending;
   const details = payloadDetails(proposal.payload);
-  const isReadOnly = proposal.status !== "pending";
+  const status = done ?? proposal.status;
+  const isReadOnly = status !== "pending";
 
   return (
     <div
       className="rounded-[14px] border bg-[var(--tk-58)] p-4"
       style={{
-        borderColor: isReadOnly ? "oklch(22% 0.015 265)" : "oklch(85% 0.16 84)",
+        borderColor: isReadOnly
+          ? "var(--tk-61)"
+          : risk === "high"
+            ? "var(--tk-30)"
+            : "var(--tk-gold-fill)",
       }}
     >
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="text-[11px] uppercase tracking-[0.04em] text-[var(--tk-22)]">
-          {KIND_LABEL[proposal.kind]}
+          {KIND_LABEL[proposal.kind] ?? proposal.kind}
         </div>
-        {isReadOnly && (
-          <Pill
-            tone={
-              proposal.status === "applied" ? "green" : proposal.status === "rejected" ? "red" : "amber"
-            }
-          >
-            {proposal.status}
+        {isReadOnly ? (
+          <Pill tone={status === "applied" ? "green" : status === "rejected" ? "red" : "amber"}>
+            {status}
           </Pill>
+        ) : (
+          <Pill tone={RISK_TONE[risk]}>{risk} risk</Pill>
         )}
       </div>
 
@@ -98,14 +136,20 @@ export function ProposalCard({
         </div>
       )}
 
+      {armed && !isReadOnly && (
+        <div className="text-[12.5px] text-[var(--tk-30)] mb-3">
+          This takes effect for real as soon as you confirm. Read the card once more.
+        </div>
+      )}
+
       {!isReadOnly && (
         <div className="flex gap-2">
-          <Btn
-            variant="primary"
-            disabled={isPending}
-            onClick={() => applyMutation.mutate()}
-          >
-            {applyMutation.isPending ? "Applying…" : "Apply"}
+          <Btn variant="primary" disabled={isPending} onClick={confirm}>
+            {applyMutation.isPending
+              ? "Applying…"
+              : armed
+                ? "Yes, do it"
+                : "Apply"}
           </Btn>
           <Btn
             variant="ghost"

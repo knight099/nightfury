@@ -17,6 +17,8 @@ class ProposalResponse(BaseModel):
     payload: dict
     status: str
     expires_at: datetime
+    risk: str = "low"
+    result_id: uuid.UUID | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

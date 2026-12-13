@@ -29,16 +29,17 @@ PROPOSE_ALERT_RULE_DECL = {
             "event_types": {"type": "array", "items": {"type": "string"}},
             "min_severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
             "time_window": {"type": "object", "description": "{start:'22:00', end:'06:00'} 24h local time."},
-            "notify_channels": {"type": "array", "items": {"type": "string", "enum": ["whatsapp", "email", "webhook"]}},
+            "notify_channels": {"type": "array", "items": {"type": "string", "enum": ["whatsapp", "email", "webhook", "sms", "call", "siren"]}},
             "notify_contacts": {"type": "array", "items": {"type": "object"}, "description": "[{type, value}]"},
             "cooldown_seconds": {"type": "integer"},
+            "mode": {"type": "string", "enum": ["shadow", "live"], "description": "Default shadow: records matches, delivers nothing until switched live. Use live only when the user explicitly asks."},
         },
         "required": ["name", "notify_channels", "notify_contacts"],
     },
 }
 
 
-@register(PROPOSE_ALERT_RULE_DECL)
+@register(PROPOSE_ALERT_RULE_DECL, min_role="admin")
 async def propose_alert_rule(
     ctx: ToolContext,
     name: str,
@@ -50,6 +51,7 @@ async def propose_alert_rule(
     min_severity: str | None = None,
     time_window: dict | None = None,
     cooldown_seconds: int | None = None,
+    mode: str | None = None,
 ) -> dict:
     payload = {
         "name": name,
@@ -60,6 +62,7 @@ async def propose_alert_rule(
         "time_window": time_window,
         "notify_channels": notify_channels,
         "notify_contacts": notify_contacts,
+        "mode": mode or "shadow",
     }
     if cooldown_seconds is not None:
         payload["cooldown_seconds"] = cooldown_seconds
@@ -77,6 +80,7 @@ async def propose_alert_rule(
     return {
         "proposal_id": str(prop.id),
         "summary": prop.summary,
+        "risk": prop.risk,
         "status": "pending_user_confirmation",
         "note": "Nothing has been changed yet. The user must confirm this.",
     }
@@ -102,7 +106,7 @@ PROPOSE_CAMERA_CONNECTION_DECL = {
 }
 
 
-@register(PROPOSE_CAMERA_CONNECTION_DECL)
+@register(PROPOSE_CAMERA_CONNECTION_DECL, min_role="admin")
 async def propose_camera_connection(
     ctx: ToolContext,
     site_id: str,
@@ -129,6 +133,7 @@ async def propose_camera_connection(
     return {
         "proposal_id": str(prop.id),
         "summary": prop.summary,
+        "risk": prop.risk,
         "status": "pending_user_confirmation",
         "note": "Nothing has been changed yet. The user must confirm this.",
     }

@@ -8,12 +8,15 @@ a real row. See `backend/app/services/assistant/tools/propose.py` for the
 tool-facing side of this, which only ever calls `create_proposal`.
 """
 
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException
-from pydantic import ValidationError, model_validator
-from sqlalchemy import select
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from sqlalchemy import func, select
 
 from app.core.dependencies import require_role, scope_to_sites
 from app.core.egress import check_url_syntax
@@ -24,19 +27,33 @@ from app.models.proposal import Proposal
 from app.models.site import Site
 from app.schemas.alert import CreateAlertRuleRequest
 from app.schemas.journey import CreateConnectionRequest
+from app.models.agent import Agent
+from app.models.alert_rule import AlertRule
+from app.services.assistant import guardrails
 from app.services.assistant.registry import ToolContext
 from app.services.journeys import normalise_pair
 
 PROPOSAL_TTL = timedelta(hours=24)
 
 
+ASSISTANT_CHANNELS = {"email", "whatsapp", "webhook", "sms", "call", "siren"}
+LOUD_CHANNELS = {"call", "siren", "webhook"}
+
+
 class AssistantAlert(CreateAlertRuleRequest):
-    """Limit the assistant to the channels and fields offered by its tool."""
+    """Limit the assistant to the channels and fields offered by its tool.
+
+    New rules start in shadow mode unless the model explicitly asks for live:
+    a shadow rule matches and records but never delivers, so a rule drafted
+    in chat can be watched for a few days before it wakes anyone up.
+    """
+
+    mode: Literal["live", "shadow"] = "shadow"
 
     @model_validator(mode="after")
     def check_delivery(self):
         channels = set(self.notify_channels)
-        if not channels or not channels <= {"email", "whatsapp", "webhook"}:
+        if not channels or not channels <= ASSISTANT_CHANNELS:
             raise ValueError("Unsupported channel")
         if self.escalation or self.webhook_url or not 1 <= len(self.notify_contacts) <= 10:
             raise ValueError("Choose one to ten direct recipients")
@@ -55,10 +72,131 @@ class AssistantAlert(CreateAlertRuleRequest):
         return self
 
 
+class MapLink(BaseModel):
+    camera_a_id: uuid.UUID
+    camera_b_id: uuid.UUID
+    label: str | None = Field(default=None, max_length=80)
+
+
+class CameraMapProposal(BaseModel):
+    links: list[MapLink] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def no_self_links(self):
+        if any(link.camera_a_id == link.camera_b_id for link in self.links):
+            raise ValueError("A camera cannot connect to itself")
+        return self
+
+
+class WebhookConnection(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    url: str = Field(min_length=8, max_length=512)
+    site_id: uuid.UUID | None = None
+    cameras: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+    event_types: list[str] = Field(default_factory=list, max_length=40)
+    min_severity: Literal["low", "medium", "high", "critical"] = "low"
+    mode: Literal["live", "shadow"] = "shadow"
+
+    @field_validator("url")
+    @classmethod
+    def https_only(cls, v: str) -> str:
+        if not v.startswith("https://") or not v.isprintable():
+            raise ValueError("Webhook URL must be https")
+        check_url_syntax(v)
+        return v
+
+    def as_alert(self) -> AssistantAlert:
+        return AssistantAlert(
+            name=self.name, site_id=self.site_id, cameras=self.cameras,
+            event_types=self.event_types, min_severity=self.min_severity,
+            notify_channels=["webhook"],
+            notify_contacts=[{"type": "webhook", "value": self.url}],
+            mode=self.mode,
+        )
+
+
+class RuleChange(BaseModel):
+    rule_id: uuid.UUID
+    mode: Literal["live", "shadow"] | None = None
+    enabled: bool | None = None
+
+    @model_validator(mode="after")
+    def something(self):
+        if self.mode is None and self.enabled is None:
+            raise ValueError("Nothing to change")
+        return self
+
+
+_CODE = re.compile(r"^(NW-)?[0-9A-Z]{4,8}$")
+
+
+class NodeClaim(BaseModel):
+    codes: list[str] = Field(min_length=1, max_length=10)
+    site_id: uuid.UUID | None = None
+
+    @field_validator("codes")
+    @classmethod
+    def codes_ok(cls, v: list[str]) -> list[str]:
+        out = []
+        for code in v:
+            c = code.strip().upper()
+            if not _CODE.match(c):
+                raise ValueError("Pairing codes look like NW-123456")
+            out.append(c.removeprefix("NW-"))
+        if len(set(out)) != len(out):
+            raise ValueError("Duplicate pairing code")
+        return out
+
+
+class NodeSite(BaseModel):
+    node_id: uuid.UUID
+    site_id: uuid.UUID
+
+
+class NodeScan(BaseModel):
+    node_ids: list[uuid.UUID] = Field(min_length=1, max_length=20)
+
+
+class NodePin(BaseModel):
+    camera_id: uuid.UUID
+    node_id: uuid.UUID | None = None
+
+
+class SetupRunProposal(BaseModel):
+    camera_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+
+
 _SCHEMAS = {
     "alert_rule": AssistantAlert,
     "camera_connection": CreateConnectionRequest,
+    "camera_map": CameraMapProposal,
+    "webhook_connection": WebhookConnection,
+    "rule_change": RuleChange,
+    "node_claim": NodeClaim,
+    "node_site": NodeSite,
+    "node_scan": NodeScan,
+    "node_pin": NodePin,
+    "setup_run": SetupRunProposal,
 }
+
+# Kinds that need a site on the proposal row.
+_NEEDS_SITE = {"camera_connection", "camera_map", "setup_run"}
+
+
+def proposal_risk(kind: str, payload: dict) -> str:
+    """What confirming this can set in motion, shown on the card."""
+    if kind == "alert_rule":
+        if payload.get("mode") == "live":
+            loud = set(payload.get("notify_channels") or []) & LOUD_CHANNELS
+            return "high" if loud else "medium"
+        return "low"
+    if kind == "webhook_connection":
+        return "high" if payload.get("mode") == "live" else "medium"
+    if kind == "rule_change":
+        return "high" if payload.get("mode") == "live" or payload.get("enabled") else "medium"
+    if kind in ("node_claim", "setup_run", "node_site"):
+        return "medium"
+    return "low"
 
 
 def _recipient_summary(contacts: list[dict]) -> str:
@@ -95,9 +233,80 @@ def render_summary(kind: str, payload: dict, names: dict[str, str]) -> str:
         recipients = _recipient_summary(payload.get("notify_contacts", []))
         window = payload.get("time_window")
         when = f" between {window['start']} and {window['end']}" if window else ""
+        mode = (
+            "Starts LIVE: it will deliver immediately. "
+            if payload.get("mode") == "live"
+            else "Starts in shadow mode: it records matches but sends nothing until you switch it live. "
+        )
         return (
             f"Create alert rule \"{payload['name']}\": notify via {channels} "
-            f"on {sev}-or-higher events at {where}{when}. {recipients}"
+            f"on {sev}-or-higher events at {where}{when}. {mode}{recipients}"
+        )
+
+    site = names.get(str(payload.get("site_id")), "this site") if payload.get("site_id") else None
+
+    if kind == "camera_map":
+        links = payload["links"]
+        parts = []
+        for link in links:
+            a = names.get(str(link["camera_a_id"]), "a camera")
+            b = names.get(str(link["camera_b_id"]), "a camera")
+            parts.append(f"{a} ↔ {b}" + (f" ({link['label']})" if link.get("label") else ""))
+        where = f" at {site}" if site else ""
+        return f"Draw {len(links)} link{'s' if len(links) != 1 else ''} on the camera map{where}: " + "; ".join(parts) + "."
+
+    if kind == "webhook_connection":
+        parsed = urlsplit(payload["url"])
+        cams = payload.get("cameras") or []
+        where = ", ".join(names.get(str(c), "a camera") for c in cams) if cams else (site or "all cameras")
+        types = ", ".join(payload.get("event_types") or []) or "all event types"
+        mode = "LIVE: events start leaving for this address as soon as you confirm." if payload.get("mode") == "live" \
+            else "Shadow mode: nothing is sent until you switch it live."
+        return (
+            f"Connect \"{payload['name']}\": send signed webhooks to {parsed.netloc}{parsed.path} "
+            f"for {payload.get('min_severity', 'low')}-or-higher {types} at {where}. {mode}"
+        )
+
+    if kind == "rule_change":
+        rule = names.get(str(payload["rule_id"]), "an alert rule")
+        changes = []
+        if payload.get("mode") == "live":
+            changes.append("switch it LIVE (it will start delivering)")
+        elif payload.get("mode") == "shadow":
+            changes.append("switch it to shadow (record only, deliver nothing)")
+        if payload.get("enabled") is True:
+            changes.append("enable it")
+        elif payload.get("enabled") is False:
+            changes.append("disable it")
+        return f"Change {rule}: " + " and ".join(changes) + "."
+
+    if kind == "node_claim":
+        codes = ", ".join(f"NW-{c}" for c in payload["codes"])
+        where = f" and place {'them' if len(payload['codes']) > 1 else 'it'} at {site}" if site else ""
+        n = len(payload["codes"])
+        return f"Link {n} edge box{'es' if n != 1 else ''} ({codes}) to your organisation{where}."
+
+    if kind == "node_site":
+        node = names.get(str(payload["node_id"]), "an edge box")
+        return f"Place {node} at {site or 'a site'}. Cameras at that site can then be analysed by it."
+
+    if kind == "node_scan":
+        nodes = ", ".join(names.get(str(n), "an edge box") for n in payload["node_ids"])
+        return f"Ask {nodes} to scan the local network for cameras now."
+
+    if kind == "node_pin":
+        cam = names.get(str(payload["camera_id"]), "a camera")
+        if payload.get("node_id"):
+            node = names.get(str(payload["node_id"]), "an edge box")
+            return f"Pin {cam} to {node}. Automatic placement will never move it."
+        return f"Unpin {cam} and return it to automatic placement."
+
+    if kind == "setup_run":
+        cams = payload["camera_ids"]
+        return (
+            f"Start agentic setup on {len(cams)} camera{'s' if len(cams) != 1 else ''} at {site or 'this site'}: "
+            + ", ".join(names.get(str(c), "a camera") for c in cams)
+            + ". Each camera spends one AI call from today's budget; nothing is configured until you approve the results."
         )
 
     raise ValueError(f"no summary template for kind: {kind}")
@@ -126,6 +335,60 @@ async def _resolve_camera_names(ctx: ToolContext, camera_ids: set[uuid.UUID]) ->
     return {str(row[0]): row[1] for row in rows}
 
 
+def _ids(kind: str, payload: dict) -> tuple[set, set, set, set]:
+    """(camera, site, node, rule) ids a payload mentions."""
+    cams: set[uuid.UUID] = set()
+    sites: set[uuid.UUID] = set()
+    nodes: set[uuid.UUID] = set()
+    rules: set[uuid.UUID] = set()
+    U = lambda v: uuid.UUID(str(v))  # noqa: E731
+    for c in payload.get("cameras") or []:
+        cams.add(U(c))
+    for c in payload.get("camera_ids") or []:
+        cams.add(U(c))
+    for key in ("camera_a_id", "camera_b_id", "camera_id"):
+        if payload.get(key):
+            cams.add(U(payload[key]))
+    for link in payload.get("links") or []:
+        cams.update({U(link["camera_a_id"]), U(link["camera_b_id"])})
+    if payload.get("site_id"):
+        sites.add(U(payload["site_id"]))
+    if payload.get("node_id"):
+        nodes.add(U(payload["node_id"]))
+    for n in payload.get("node_ids") or []:
+        nodes.add(U(n))
+    if payload.get("rule_id"):
+        rules.add(U(payload["rule_id"]))
+    return cams, sites, nodes, rules
+
+
+async def _resolve_names(ctx: ToolContext, kind: str, payload: dict) -> dict[str, str]:
+    """Display names for every id in the payload, scoped to this user.
+
+    An id the user cannot see resolves to nothing and renders as the neutral
+    placeholder, exactly like a garbage id.
+    """
+    cams, sites, nodes, rules = _ids(kind, payload)
+    names = await _resolve_camera_names(ctx, cams)
+    if sites:
+        q = select(Site.id, Site.name).where(
+            Site.id.in_(sites), Site.org_id == ctx.org_id, Site.deleted_at.is_(None)
+        )
+        q = scope_to_sites(q, Site.id, ctx.user)
+        names.update({str(i): n for i, n in (await ctx.db.execute(q)).all()})
+    if nodes:
+        q = select(Agent.id, Agent.machine_id).where(Agent.id.in_(nodes), Agent.org_id == ctx.org_id)
+        q = scope_to_sites(q, Agent.site_id, ctx.user)
+        names.update({str(i): f"edge box {m[:12]}" for i, m in (await ctx.db.execute(q)).all()})
+    if rules:
+        q = select(AlertRule.id, AlertRule.name, AlertRule.site_id).where(
+            AlertRule.id.in_(rules), AlertRule.org_id == ctx.org_id, AlertRule.deleted_at.is_(None)
+        )
+        for i, n, _site in (await ctx.db.execute(q)).all():
+            names[str(i)] = f'alert rule "{n}"'
+    return names
+
+
 async def create_proposal(
     ctx: ToolContext, kind: str, payload: dict, site_id: uuid.UUID | None
 ) -> Proposal:
@@ -140,6 +403,20 @@ async def create_proposal(
     if schema_cls is None:
         raise ValueError(f"no proposal schema for kind: {kind}")
 
+    if ctx.proposals_made >= guardrails.MAX_PROPOSALS_PER_TURN:
+        raise ValueError("Too many proposals in one turn; ask the user to confirm these first")
+    pending = (
+        await ctx.db.execute(
+            select(func.count()).select_from(Proposal).where(
+                Proposal.user_id == ctx.user.id,
+                Proposal.status == "pending",
+                Proposal.expires_at > datetime.now(timezone.utc),
+            )
+        )
+    ).scalar_one()
+    if pending >= guardrails.MAX_PENDING_PER_USER:
+        raise ValueError("Too many unconfirmed proposals; apply or dismiss some first")
+
     try:
         validated = schema_cls.model_validate(payload)
     except ValidationError as exc:
@@ -148,15 +425,14 @@ async def create_proposal(
     # model_dump(mode="json") turns UUIDs into strings so the payload is
     # plain JSON before it goes into the JSONB column.
     clean_payload = validated.model_dump(mode="json")
+    if site_id is not None and kind in _NEEDS_SITE | {"node_claim", "node_site"}:
+        clean_payload["site_id"] = str(site_id)
+    if kind in _NEEDS_SITE and site_id is None:
+        raise ValueError("site_id is required")
+    if kind == "node_site":
+        site_id = validated.site_id
 
-    camera_ids: set[uuid.UUID] = set()
-    if kind == "alert_rule":
-        camera_ids.update(validated.cameras)
-    else:  # camera_connection
-        camera_ids.add(validated.camera_a_id)
-        camera_ids.add(validated.camera_b_id)
-
-    names = await _resolve_camera_names(ctx, camera_ids)
+    names = await _resolve_names(ctx, kind, clean_payload)
     summary = render_summary(kind, clean_payload, names)
 
     prop = Proposal(
@@ -169,9 +445,12 @@ async def create_proposal(
         summary=summary,
         status="pending",
         expires_at=datetime.now(timezone.utc) + PROPOSAL_TTL,
+        risk=proposal_risk(kind, clean_payload),
+        payload_digest=guardrails.payload_digest(kind, clean_payload),
     )
     ctx.db.add(prop)
     await ctx.db.flush()
+    ctx.proposals_made += 1
     return prop
 
 
@@ -202,15 +481,12 @@ async def _apply_alert_rule(db, user, prop: Proposal) -> uuid.UUID:
     return rule.id
 
 
-async def _apply_camera_connection(db, user, prop: Proposal) -> uuid.UUID:
-    body = CreateConnectionRequest.model_validate(prop.payload)
+async def _proposal_site(db, user, prop: Proposal) -> Site:
     if prop.site_id is None:
         raise HTTPException(status_code=409, detail="Proposal is missing a site")
-
     # Mirrors backend/app/api/camera_connections.py:_load_site exactly (org
-    # filter + scope_to_sites), not a hand-rolled variant — a site-restricted
-    # admin must not be able to apply a connection proposal for a site
-    # outside their sites_access, the same as the route enforces.
+    # filter + scope_to_sites): a site-restricted admin must not be able to
+    # apply a proposal for a site outside their sites_access.
     site_q = select(Site).where(Site.id == prop.site_id, Site.deleted_at.is_(None))
     if user.role != "super_admin":
         site_q = site_q.where(Site.org_id == user.org_id)
@@ -218,29 +494,27 @@ async def _apply_camera_connection(db, user, prop: Proposal) -> uuid.UUID:
     site = (await db.execute(site_q)).scalar_one_or_none()
     if site is None:
         raise HTTPException(status_code=404, detail="Site not found")
+    return site
 
-    if body.camera_a_id == body.camera_b_id:
+
+async def _connect(db, site: Site, a: uuid.UUID, b: uuid.UUID, label: str | None) -> uuid.UUID:
+    if a == b:
         raise HTTPException(status_code=400, detail="A camera cannot connect to itself")
-
     cameras = (
-        (
-            await db.execute(
-                select(Camera).where(
-                    Camera.id.in_([body.camera_a_id, body.camera_b_id]),
-                    Camera.org_id == site.org_id,
-                    Camera.deleted_at.is_(None),
-                )
+        await db.execute(
+            select(Camera).where(
+                Camera.id.in_([a, b]),
+                Camera.org_id == site.org_id,
+                Camera.deleted_at.is_(None),
             )
         )
-        .scalars()
-        .all()
-    )
+    ).scalars().all()
     if len(cameras) != 2:
         raise HTTPException(status_code=404, detail="Camera not found")
     if any(c.site_id != site.id for c in cameras):
         raise HTTPException(status_code=400, detail="Both cameras must belong to this site")
 
-    a_id, b_id = normalise_pair(body.camera_a_id, body.camera_b_id)
+    a_id, b_id = normalise_pair(a, b)
     existing = (
         await db.execute(
             select(CameraConnection).where(
@@ -255,20 +529,170 @@ async def _apply_camera_connection(db, user, prop: Proposal) -> uuid.UUID:
         return existing.id
 
     conn = CameraConnection(
-        org_id=site.org_id,
-        site_id=site.id,
-        camera_a_id=a_id,
-        camera_b_id=b_id,
-        label=body.label,
+        org_id=site.org_id, site_id=site.id, camera_a_id=a_id, camera_b_id=b_id, label=label,
     )
     db.add(conn)
     await db.flush()
     return conn.id
 
 
+async def _apply_camera_connection(db, user, prop: Proposal) -> uuid.UUID:
+    body = CreateConnectionRequest.model_validate(prop.payload)
+    site = await _proposal_site(db, user, prop)
+    return await _connect(db, site, body.camera_a_id, body.camera_b_id, body.label)
+
+
+async def _apply_camera_map(db, user, prop: Proposal) -> uuid.UUID | None:
+    body = CameraMapProposal.model_validate(prop.payload)
+    site = await _proposal_site(db, user, prop)
+    first = None
+    for link in body.links:
+        cid = await _connect(db, site, link.camera_a_id, link.camera_b_id, link.label)
+        first = first or cid
+    return first
+
+
+async def _apply_webhook_connection(db, user, prop: Proposal) -> uuid.UUID:
+    body = WebhookConnection.model_validate(prop.payload)
+    rule = await create_authorized_rule(db, user, body.as_alert())
+    return rule.id
+
+
+async def _apply_rule_change(db, user, prop: Proposal) -> uuid.UUID:
+    from app.api.alerts import update_rule
+    from app.schemas.alert import UpdateAlertRuleRequest
+
+    body = RuleChange.model_validate(prop.payload)
+    changes = {k: v for k, v in (("mode", body.mode), ("enabled", body.enabled)) if v is not None}
+    await update_rule(body.rule_id, UpdateAlertRuleRequest(**changes), db=db, user=user)
+    return body.rule_id
+
+
+CLAIMS_PER_HOUR = 10
+
+
+async def _apply_node_claim(db, user, prop: Proposal) -> uuid.UUID | None:
+    from app.config import settings
+    from app.core.redis import get_redis
+    from app.services.device_provision_service import DeviceProvisionService
+
+    body = NodeClaim.model_validate(prop.payload)
+    if user.org_id is None:
+        raise HTTPException(status_code=400, detail="user has no org assigned")
+    site = await _proposal_site(db, user, prop) if prop.site_id else None
+
+    # The HTTP claim route is IP rate-limited; this path is not behind it,
+    # so it carries its own per-user budget against code guessing.
+    r = await get_redis()
+    key = f"assistant:claims:{user.id}"
+    count = await r.incrby(key, len(body.codes))
+    if count == len(body.codes):
+        await r.expire(key, 3600)
+    if count > CLAIMS_PER_HOUR:
+        raise HTTPException(status_code=429, detail="Too many box claims this hour")
+
+    svc = DeviceProvisionService(db)
+    first = None
+    failed = []
+    for code in body.codes:
+        try:
+            prov = await svc.claim(code, user.org_id, settings.relay_public_url)
+        except ValueError:
+            failed.append(f"NW-{code}")
+            continue
+        first = first or prov.agent_id
+        if site is not None and prov.agent_id is not None:
+            agent = (await db.execute(select(Agent).where(Agent.id == prov.agent_id))).scalar_one()
+            agent.site_id = site.id
+    await db.flush()
+    if failed and first is None:
+        raise HTTPException(status_code=400, detail=f"Invalid or expired code: {', '.join(failed)}")
+    if failed:
+        prop.summary = prop.summary + f" Not linked (invalid or expired): {', '.join(failed)}."
+    return first
+
+
+async def _apply_node_site(db, user, prop: Proposal) -> uuid.UUID:
+    from app.services.agent_scope import visible_agent
+    from app.services.camera_placement import bump_assignment_version, reconcile_site
+
+    body = NodeSite.model_validate(prop.payload)
+    site = await _proposal_site(db, user, prop)
+    agent = await visible_agent(body.node_id, user, db)
+    if agent.org_id != site.org_id:
+        raise HTTPException(status_code=404, detail="agent not found")
+    elsewhere = (
+        await db.execute(
+            select(func.count()).select_from(Camera).where(
+                Camera.agent_id == agent.id, Camera.site_id != site.id, Camera.deleted_at.is_(None)
+            )
+        )
+    ).scalar_one()
+    if elsewhere:
+        raise HTTPException(
+            status_code=409,
+            detail="This box is analysing cameras at another site; unpin or move them first",
+        )
+    old_site = agent.site_id
+    agent.site_id = site.id
+    await db.flush()
+    await bump_assignment_version(db, agent.id)
+    if old_site and old_site != site.id:
+        await reconcile_site(db, agent.org_id, old_site)
+    await reconcile_site(db, agent.org_id, site.id)
+    return agent.id
+
+
+async def _apply_node_scan(db, user, prop: Proposal) -> uuid.UUID:
+    from app.api.agents import trigger_scan
+
+    body = NodeScan.model_validate(prop.payload)
+    offline = []
+    for node_id in body.node_ids:
+        try:
+            await trigger_scan(node_id, user=user, db=db)
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            offline.append(node_id)
+    if len(offline) == len(body.node_ids):
+        raise HTTPException(status_code=409, detail="None of these boxes is connected right now")
+    return body.node_ids[0]
+
+
+async def _apply_node_pin(db, user, prop: Proposal) -> uuid.UUID:
+    from app.api.fleet import pin_camera
+    from app.schemas.fleet import PinCameraRequest
+
+    body = NodePin.model_validate(prop.payload)
+    await pin_camera(body.camera_id, PinCameraRequest(agent_id=body.node_id), db=db, user=user)
+    return body.camera_id
+
+
+async def _apply_setup_run(db, user, prop: Proposal) -> uuid.UUID:
+    from app.api.camera_setup import start_setup_run
+    from app.schemas.camera_setup import StartRunRequest
+
+    body = SetupRunProposal.model_validate(prop.payload)
+    if prop.site_id is None:
+        raise HTTPException(status_code=409, detail="Proposal is missing a site")
+    run = await start_setup_run(
+        prop.site_id, StartRunRequest(camera_ids=body.camera_ids), db=db, user=user
+    )
+    return run.id
+
+
 _APPLIERS = {
     "alert_rule": _apply_alert_rule,
     "camera_connection": _apply_camera_connection,
+    "camera_map": _apply_camera_map,
+    "webhook_connection": _apply_webhook_connection,
+    "rule_change": _apply_rule_change,
+    "node_claim": _apply_node_claim,
+    "node_site": _apply_node_site,
+    "node_scan": _apply_node_scan,
+    "node_pin": _apply_node_pin,
+    "setup_run": _apply_setup_run,
 }
 
 
@@ -299,12 +723,20 @@ async def apply_proposal(db, user, proposal_id: uuid.UUID) -> dict:
     if applier is None:
         raise HTTPException(status_code=500, detail=f"unknown proposal kind: {prop.kind}")
 
+    # The card the user read must be the change that runs. Rows created
+    # before digests existed carry none and are checked as before.
+    if prop.payload_digest is not None and (
+        guardrails.payload_digest(prop.kind, prop.payload) != prop.payload_digest
+    ):
+        raise HTTPException(status_code=409, detail="This proposal changed after it was shown; ask again")
+
     created_id = await applier(db, user, prop)
 
     prop.status = "applied"
     prop.applied_at = datetime.now(timezone.utc)
+    prop.result_id = created_id
     await db.flush()
-    return {"status": "applied", "id": str(created_id)}
+    return {"status": "applied", "id": str(created_id) if created_id else None}
 
 
 async def reject_proposal(db, user, proposal_id: uuid.UUID) -> None:

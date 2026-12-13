@@ -36,6 +36,7 @@ from app.schemas.assistant import (
     AssistantMessageResponse,
     ProposalResponse,
 )
+from app.services.assistant import guardrails
 from app.services.assistant.gemini import AssistantGeminiClient, get_assistant_client
 from app.services.assistant.loop import SpendCapReached, run_turn
 from app.services.assistant.proposals import apply_proposal, reject_proposal
@@ -114,6 +115,22 @@ async def post_message(
     spend: SpendTracker = Depends(_get_spend_tracker),
 ):
     conversation_id = body.conversation_id or uuid.uuid4()
+
+    # Per-user message budget: the controller can start paid work (setup
+    # runs, Gemini rounds), so a script hammering it stops here, before any
+    # model call. Fails open on a Redis outage: the org spend cap still holds.
+    try:
+        r = await get_redis()
+        key = f"assistant:msgs:{current.id}"
+        count = await r.incr(key)
+        if count == 1:
+            await r.expire(key, 60)
+        if count > guardrails.MESSAGES_PER_MINUTE:
+            raise HTTPException(status_code=429, detail="rate limit exceeded")
+    except HTTPException:
+        raise
+    except Exception:  # pragma: no cover - redis down
+        logger.warning("assistant: message rate limit unavailable")
 
     # Ownership check FIRST, before any Gemini call — never spend money on a
     # conversation the caller doesn't own. Mirrors chat.py:post_message.
@@ -218,6 +235,31 @@ async def post_message(
         navigate=result.navigate,
         stopped_early=result.stopped_early,
     )
+
+
+@router.get("/proposals", response_model=list[ProposalResponse])
+async def list_pending_proposals(
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current: User = Depends(get_current_user),
+):
+    """This user's unconfirmed controller cards, newest first, so a card
+    survives a refresh or a switch to another device."""
+    from datetime import datetime, timezone
+
+    rows = (
+        await db.execute(
+            select(Proposal)
+            .where(
+                Proposal.org_id == current.org_id,
+                Proposal.user_id == current.id,
+                Proposal.status == "pending",
+                Proposal.expires_at > datetime.now(timezone.utc),
+            )
+            .order_by(Proposal.created_at.desc())
+            .limit(guardrails.MAX_PENDING_PER_USER)
+        )
+    ).scalars().all()
+    return [ProposalResponse.model_validate(p) for p in rows]
 
 
 @router.post("/proposals/{proposal_id}/apply", response_model=ApplyProposalResponse)

@@ -32,6 +32,7 @@ import type {
   SetupRun,
   SetupRunSummary,
   AssistantMessageResponse,
+  AssistantProposal,
 } from "@/types";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://nightfury-backend.vercel.app";
@@ -761,6 +762,10 @@ class ApiClient {
       method: "POST",
       body: JSON.stringify(body),
     });
+  }
+
+  async pendingProposals() {
+    return this.request<AssistantProposal[]>("/api/assistant/proposals");
   }
 
   async applyProposal(id: string) {

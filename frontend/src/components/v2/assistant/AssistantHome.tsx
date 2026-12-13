@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { ErrorBox, Page } from "@/components/v2/ui";
 import { ProposalCard } from "@/components/v2/assistant/ProposalCard";
@@ -13,7 +13,9 @@ const SUGGESTIONS = [
   "What happened last night?",
   "Which cameras aren't being watched?",
   "Alert me if anyone enters the Loading Bay after 22:00",
-  "Show me the map",
+  "Gate leads to Yard, Yard leads to Dock — draw that on the map",
+  "Add the boxes showing NW-123456 and NW-654321",
+  "Send high-severity events to https://tickets.example.com/hook",
 ];
 
 interface TranscriptMessage {
@@ -42,6 +44,12 @@ export default function AssistantHome() {
   const [messages, setMessages] = useState<TranscriptMessage[]>([]);
   const [fallbackReason, setFallbackReason] = useState<"budget" | "unavailable" | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
+  const pending = useQuery({
+    queryKey: ["assistant-proposals"],
+    queryFn: () => api.pendingProposals(),
+  });
+  const shownIds = new Set(messages.flatMap((m) => (m.proposals ?? []).map((p) => p.id)));
+  const waiting = (pending.data ?? []).filter((p) => !shownIds.has(p.id));
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -120,10 +128,21 @@ export default function AssistantHome() {
     <div className="flex flex-col min-h-[calc(100vh-96px)]">
       {isEmpty ? (
         <div className="flex-1 flex flex-col items-center justify-center px-5 text-center py-24">
-          <div className="text-4xl font-bold tracking-tight mb-2.5">What do you want to know?</div>
-          <div className="text-[15px] text-[var(--tk-37)] mb-8 max-w-[480px]">
-            Ask about any camera, event, or moment — or tell it what to watch for.
+          <div className="text-4xl font-bold tracking-tight mb-2.5">What do you want to run?</div>
+          <div className="text-[15px] text-[var(--tk-37)] mb-8 max-w-[520px]">
+            Ask about any camera or moment, or tell it what to set up: the camera map, alert tasks,
+            edge boxes, connections to your own systems. Every change comes back as a card you confirm.
           </div>
+          {waiting.length > 0 && (
+            <div className="flex flex-col gap-2.5 w-full max-w-[560px] mb-8 text-left">
+              <div className="text-[12px] uppercase tracking-[0.04em] text-[var(--tk-22)]">
+                Waiting for your confirmation
+              </div>
+              {waiting.map((p) => (
+                <ProposalCard key={p.id} proposal={p} />
+              ))}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 justify-center max-w-[600px]">
             {SUGGESTIONS.map((s) => (
               <button

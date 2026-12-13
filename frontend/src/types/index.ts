@@ -483,14 +483,30 @@ export interface SetupRunSummary {
 
 // ─── Assistant tool calling ─────────────────────────────────────────────────
 
+export type AssistantProposalKind =
+  | "alert_rule"
+  | "camera_connection"
+  | "camera_map"
+  | "webhook_connection"
+  | "rule_change"
+  | "node_claim"
+  | "node_site"
+  | "node_scan"
+  | "node_pin"
+  | "setup_run"
+  | "agent_spec";
+
 export interface AssistantProposal {
   id: string;
-  kind: "alert_rule" | "camera_connection";
+  kind: AssistantProposalKind;
   /** Server-templated sentence — render verbatim, never re-derive from payload. */
   summary: string;
   payload: Record<string, unknown>;
   status: "pending" | "applied" | "rejected" | "expired";
   expires_at: string;
+  /** What confirming can set in motion; "high" needs a second confirmation. */
+  risk: "low" | "medium" | "high";
+  result_id?: string | null;
 }
 
 export interface AssistantMessageResponse {

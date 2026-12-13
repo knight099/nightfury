@@ -12,17 +12,21 @@ failure, and a spend cap that only sees the first call of a multi-iteration
 turn is not a cap.
 """
 
+import asyncio
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
 from app.services.assistant.gemini import APPROX_COST_PER_TURN_USD
-from app.services.assistant.registry import ToolContext, TOOL_DECLARATIONS, dispatch
+from app.services.assistant import guardrails
+from app.services.assistant.registry import ToolContext, declarations_for, dispatch
 from app.services.chat_service import ChatTurn
 
-MAX_ITERATIONS = 5
-MAX_TOOL_CALLS = 12
+MAX_ITERATIONS = guardrails.MAX_ITERATIONS
+MAX_TOOL_CALLS = guardrails.MAX_TOOL_CALLS
+TURN_SECONDS = guardrails.TURN_SECONDS
 
 
 class SpendCapReached(Exception):
@@ -148,13 +152,30 @@ async def run_turn(*, client, spend, ctx: ToolContext, history, user_message: st
     navigate: str | None = None
     turns = 0
     remaining_calls = MAX_TOOL_CALLS
+    deadline = time.monotonic() + TURN_SECONDS
+    seen: dict[str, int] = {}
+    tools = declarations_for(getattr(ctx, "user", None))
+
+    def _stop(text: str) -> AssistantResult:
+        return AssistantResult(
+            text=text, proposal_ids=proposal_ids, navigate=navigate,
+            turns=turns, stopped_early=True,
+        )
 
     while turns < MAX_ITERATIONS:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return _stop("I ran out of time for this request. Could you narrow it down?")
         if not await spend.try_charge(ctx.org_id, APPROX_COST_PER_TURN_USD, site_id=None):
             raise SpendCapReached()
 
         turns += 1
-        response = await client.generate(contents=contents, tools=TOOL_DECLARATIONS)
+        try:
+            response = await asyncio.wait_for(
+                client.generate(contents=contents, tools=tools), timeout=remaining
+            )
+        except asyncio.TimeoutError:
+            return _stop("I ran out of time for this request. Could you narrow it down?")
         calls = _function_calls(response)
         if not calls:
             text = (response.text or "").strip()
@@ -163,9 +184,7 @@ async def run_turn(*, client, spend, ctx: ToolContext, history, user_message: st
                 # transient blip, not an unavailable-Gemini condition, so we
                 # must NOT raise RuntimeError here — that maps to 503 and
                 # would wrongly swap the whole home page to the fallback
-                # dashboard over one empty reply. Say so honestly instead of
-                # handing the user a blank bubble, and keep whatever
-                # proposals/navigation earlier iterations already produced.
+                # dashboard over one empty reply.
                 text = (
                     "I wasn't able to produce an answer that time. "
                     "Could you try rephrasing your question?"
@@ -183,23 +202,33 @@ async def run_turn(*, client, spend, ctx: ToolContext, history, user_message: st
         remaining_calls -= len(calls)
         contents.append(_model_turn(response))
         for call in calls:
-            result = await dispatch(call.name, dict(call.args or {}), ctx)
+            args = dict(call.args or {})
+            key = guardrails.call_key(call.name, args)
+            seen[key] = seen.get(key, 0) + 1
+            if seen[key] > guardrails.MAX_REPEATS:
+                # Stuck asking the same thing: stop paying for it.
+                return _stop(
+                    "I kept repeating the same step without getting further. "
+                    "Could you rephrase or narrow the request?"
+                )
+            if seen[key] > 1:
+                result = {"error": "Same call already made this turn; use its earlier result."}
+            elif time.monotonic() >= deadline:
+                # Not cancelled mid-flight: a cancelled query can leave the
+                # request's DB session unusable. Calls just stop starting.
+                result = {"error": "Out of time for this turn; tool not run."}
+            else:
+                result = await dispatch(call.name, args, ctx)
             if "proposal_id" in result:
                 proposal_ids.append(uuid.UUID(result["proposal_id"]))
             if "navigate" in result:
                 navigate = result["navigate"]
-            contents.append(_tool_result_turn(call.name, result))
+            contents.append(_tool_result_turn(call.name, guardrails.bound_result(result)))
 
     # Hit the bound. Say so rather than implying the answer is complete —
     # this is a security product, and a conclusive-sounding but unfinished
     # answer is worse than an honest admission of failure.
-    return AssistantResult(
-        text=(
-            "I stopped after several steps without finishing. "
-            "Could you narrow the question?"
-        ),
-        proposal_ids=proposal_ids,
-        navigate=navigate,
-        turns=turns,
-        stopped_early=True,
+    return _stop(
+        "I stopped after several steps without finishing. "
+        "Could you narrow the question?"
     )

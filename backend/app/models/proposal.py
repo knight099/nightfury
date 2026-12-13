@@ -25,12 +25,17 @@ class Proposal(Base):
     __tablename__ = "assistant_proposals"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('alert_rule','camera_connection')",
+            "kind IN ('alert_rule','camera_connection','camera_map',"
+            "'webhook_connection','rule_change','node_claim','node_site',"
+            "'node_scan','node_pin','setup_run','agent_spec')",
             name="ck_assistant_proposals_kind",
         ),
         CheckConstraint(
             "status IN ('pending','applied','rejected','expired')",
             name="ck_assistant_proposals_status",
+        ),
+        CheckConstraint(
+            "risk IN ('low','medium','high')", name="ck_assistant_proposals_risk"
         ),
         Index("ix_assistant_proposals_conv", "conversation_id", "created_at"),
         Index("ix_assistant_proposals_org_status", "org_id", "status"),
@@ -68,3 +73,12 @@ class Proposal(Base):
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+    # low / medium / high: what applying it can set in motion (a live call or
+    # siren, a webhook leaving the org, a node joining) — shown on the card.
+    risk: Mapped[str] = mapped_column(Text, nullable=False, default="low", server_default="low")
+    # sha256 of the canonical payload at propose time; apply refuses a row
+    # whose payload no longer hashes to it (the card the user read is the
+    # change that runs, even if the row was edited underneath).
+    payload_digest: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # What applying created or changed (rule, connection, agent, run...).
+    result_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)

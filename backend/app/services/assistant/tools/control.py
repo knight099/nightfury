@@ -1,0 +1,307 @@
+"""Controller tools: the main chat runs the estate from here.
+
+Read tools describe nodes (edge boxes) across every site the user can see.
+Every write-shaped tool only creates a pending proposal (see
+`proposals.py`); a human confirms each card before anything changes, and
+they are offered only to admins and above (`min_role="admin"`), so a viewer
+or operator never sees them and `dispatch` refuses them anyway.
+"""
+
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, select
+
+from app.core.dependencies import scope_to_sites
+from app.models.agent import Agent
+from app.models.camera import Camera
+from app.services.assistant.proposals import create_proposal
+from app.services.assistant.registry import ToolContext, register
+
+STALE_AFTER = timedelta(seconds=100)
+
+
+def _uuid(value: str | None) -> uuid.UUID | None:
+    if value in (None, ""):
+        return None
+    return uuid.UUID(str(value))
+
+
+def _proposed(prop) -> dict:
+    return {
+        "proposal_id": str(prop.id),
+        "summary": prop.summary,
+        "risk": prop.risk,
+        "status": "pending_user_confirmation",
+        "note": "Nothing has been changed yet. The user must confirm this card.",
+    }
+
+
+async def _propose(ctx: ToolContext, kind: str, payload: dict, site_id: str | None = None) -> dict:
+    try:
+        prop = await create_proposal(ctx, kind=kind, payload=payload, site_id=_uuid(site_id))
+    except ValueError as exc:
+        return {"error": str(exc)}
+    return _proposed(prop)
+
+
+# ─── Read ───────────────────────────────────────────────────────────────────
+
+GET_NODES_DECL = {
+    "name": "get_nodes",
+    "description": (
+        "List every edge box (node) the user can see, across all sites: id, site, "
+        "online/stale, power state, cameras analysed, capacity, version."
+    ),
+    "parameters": {"type": "object", "properties": {}},
+}
+
+
+@register(GET_NODES_DECL)
+async def get_nodes(ctx: ToolContext) -> dict:
+    q = select(Agent).where(Agent.org_id == ctx.org_id).order_by(Agent.created_at)
+    q = scope_to_sites(q, Agent.site_id, ctx.user)
+    agents = list((await ctx.db.execute(q)).scalars().all())
+    counts = dict(
+        (
+            await ctx.db.execute(
+                select(Camera.agent_id, func.count())
+                .where(Camera.org_id == ctx.org_id, Camera.deleted_at.is_(None))
+                .group_by(Camera.agent_id)
+            )
+        ).all()
+    )
+    now = datetime.now(timezone.utc)
+    return {
+        "nodes": [
+            {
+                "id": str(a.id),
+                "name": f"edge box {a.machine_id[:12]}",
+                "site_id": str(a.site_id) if a.site_id else None,
+                "status": a.status,
+                "online": a.last_seen_at is not None and now - a.last_seen_at <= STALE_AFTER,
+                "power_state": getattr(a, "power_state", None),
+                "cameras": int(counts.get(a.id, 0)),
+                "capacity_cameras": a.capacity_cameras,
+                "version": a.version,
+                "last_seen_at": a.last_seen_at.isoformat() if a.last_seen_at else None,
+            }
+            for a in agents
+        ]
+    }
+
+
+GET_NODE_STATUS_DECL = {
+    "name": "get_node_status",
+    "description": "Onboarding / health state of one edge box (paired, scanning, stream verified, protected...).",
+    "parameters": {
+        "type": "object",
+        "properties": {"node_id": {"type": "string"}},
+        "required": ["node_id"],
+    },
+}
+
+
+@register(GET_NODE_STATUS_DECL)
+async def get_node_status(ctx: ToolContext, node_id: str) -> dict:
+    from app.services.onboarding_status_service import OnboardingStatusService
+
+    q = select(Agent).where(Agent.id == _uuid(node_id), Agent.org_id == ctx.org_id)
+    q = scope_to_sites(q, Agent.site_id, ctx.user)
+    agent = (await ctx.db.execute(q)).scalar_one_or_none()
+    if agent is None:
+        return {"error": "node not found"}
+    status = await OnboardingStatusService(ctx.db).status(agent)
+    for cam in status.get("cameras", []):
+        cam.pop("snapshot_url", None)
+    return {"node_id": str(agent.id), **status}
+
+
+# ─── Propose ────────────────────────────────────────────────────────────────
+
+PROPOSE_CAMERA_MAP_DECL = {
+    "name": "propose_camera_map",
+    "description": (
+        "Prepare several camera-map links at one site at once (who can walk from "
+        "which camera to which). Use when the user describes their layout. One "
+        "card for the whole map; nothing changes until they confirm."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "site_id": {"type": "string"},
+            "links": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "camera_a_id": {"type": "string"},
+                        "camera_b_id": {"type": "string"},
+                        "label": {"type": "string"},
+                    },
+                    "required": ["camera_a_id", "camera_b_id"],
+                },
+            },
+        },
+        "required": ["site_id", "links"],
+    },
+}
+
+
+@register(PROPOSE_CAMERA_MAP_DECL, min_role="admin")
+async def propose_camera_map(ctx: ToolContext, site_id: str, links: list[dict]) -> dict:
+    return await _propose(ctx, "camera_map", {"links": links}, site_id)
+
+
+PROPOSE_WEBHOOK_DECL = {
+    "name": "propose_webhook_connection",
+    "description": (
+        "Prepare a custom connection: signed HTTPS webhooks for matching events "
+        "to the user's own system (ticketing, access control, Slack relay...). "
+        "Starts in shadow mode unless mode='live' is explicitly requested."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+            "url": {"type": "string", "description": "https:// URL of the receiver."},
+            "site_id": {"type": "string"},
+            "cameras": {"type": "array", "items": {"type": "string"}},
+            "event_types": {"type": "array", "items": {"type": "string"}},
+            "min_severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
+            "mode": {"type": "string", "enum": ["shadow", "live"]},
+        },
+        "required": ["name", "url"],
+    },
+}
+
+
+@register(PROPOSE_WEBHOOK_DECL, min_role="admin")
+async def propose_webhook_connection(
+    ctx: ToolContext, name: str, url: str, site_id: str | None = None,
+    cameras: list[str] | None = None, event_types: list[str] | None = None,
+    min_severity: str | None = None, mode: str | None = None,
+) -> dict:
+    payload = {
+        "name": name, "url": url, "site_id": site_id, "cameras": cameras or [],
+        "event_types": event_types or [], "min_severity": min_severity or "low",
+        "mode": mode or "shadow",
+    }
+    return await _propose(ctx, "webhook_connection", payload, site_id)
+
+
+PROPOSE_RULE_CHANGE_DECL = {
+    "name": "propose_rule_change",
+    "description": "Prepare switching an alert rule live/shadow or enabling/disabling it.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "rule_id": {"type": "string"},
+            "mode": {"type": "string", "enum": ["shadow", "live"]},
+            "enabled": {"type": "boolean"},
+        },
+        "required": ["rule_id"],
+    },
+}
+
+
+@register(PROPOSE_RULE_CHANGE_DECL, min_role="admin")
+async def propose_rule_change(
+    ctx: ToolContext, rule_id: str, mode: str | None = None, enabled: bool | None = None
+) -> dict:
+    return await _propose(ctx, "rule_change", {"rule_id": rule_id, "mode": mode, "enabled": enabled})
+
+
+PROPOSE_CLAIM_NODES_DECL = {
+    "name": "propose_claim_nodes",
+    "description": (
+        "Prepare linking new edge boxes to the organisation using the NW-XXXXXX "
+        "codes each box shows, optionally placing them at a site. Up to 10 boxes."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "codes": {"type": "array", "items": {"type": "string"}},
+            "site_id": {"type": "string"},
+        },
+        "required": ["codes"],
+    },
+}
+
+
+@register(PROPOSE_CLAIM_NODES_DECL, min_role="admin")
+async def propose_claim_nodes(ctx: ToolContext, codes: list[str], site_id: str | None = None) -> dict:
+    return await _propose(ctx, "node_claim", {"codes": codes, "site_id": site_id}, site_id)
+
+
+PROPOSE_NODE_SITE_DECL = {
+    "name": "propose_node_site",
+    "description": "Prepare placing an edge box at a site so it analyses that site's cameras.",
+    "parameters": {
+        "type": "object",
+        "properties": {"node_id": {"type": "string"}, "site_id": {"type": "string"}},
+        "required": ["node_id", "site_id"],
+    },
+}
+
+
+@register(PROPOSE_NODE_SITE_DECL, min_role="admin")
+async def propose_node_site(ctx: ToolContext, node_id: str, site_id: str) -> dict:
+    return await _propose(ctx, "node_site", {"node_id": node_id, "site_id": site_id}, site_id)
+
+
+PROPOSE_SCAN_DECL = {
+    "name": "propose_scan_nodes",
+    "description": "Prepare asking one or more edge boxes to scan their network for cameras now.",
+    "parameters": {
+        "type": "object",
+        "properties": {"node_ids": {"type": "array", "items": {"type": "string"}}},
+        "required": ["node_ids"],
+    },
+}
+
+
+@register(PROPOSE_SCAN_DECL, min_role="admin")
+async def propose_scan_nodes(ctx: ToolContext, node_ids: list[str]) -> dict:
+    return await _propose(ctx, "node_scan", {"node_ids": node_ids})
+
+
+PROPOSE_PIN_DECL = {
+    "name": "propose_pin_camera",
+    "description": (
+        "Prepare pinning a camera to a specific edge box (node_id), or unpinning it "
+        "(omit node_id) so automatic placement decides."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {"camera_id": {"type": "string"}, "node_id": {"type": "string"}},
+        "required": ["camera_id"],
+    },
+}
+
+
+@register(PROPOSE_PIN_DECL, min_role="admin")
+async def propose_pin_camera(ctx: ToolContext, camera_id: str, node_id: str | None = None) -> dict:
+    return await _propose(ctx, "node_pin", {"camera_id": camera_id, "node_id": node_id})
+
+
+PROPOSE_SETUP_DECL = {
+    "name": "propose_camera_setup",
+    "description": (
+        "Prepare an agentic setup run: the edge boxes watch the chosen cameras for "
+        "a few minutes and propose zones and settings for the user to approve."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "site_id": {"type": "string"},
+            "camera_ids": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["site_id", "camera_ids"],
+    },
+}
+
+
+@register(PROPOSE_SETUP_DECL, min_role="admin")
+async def propose_camera_setup(ctx: ToolContext, site_id: str, camera_ids: list[str]) -> dict:
+    return await _propose(ctx, "setup_run", {"camera_ids": camera_ids}, site_id)

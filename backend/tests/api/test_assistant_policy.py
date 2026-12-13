@@ -54,6 +54,7 @@ async def test_apply_rechecks_permissions(db_session, test_user, auth_client):
     assert (await auth_client.post(url)).status_code == 403
     test_user.sites_access = []
     p.payload = p.payload | {"cameras": [str(uuid.uuid4())]}
+    p.payload_digest = None  # isolate the permission re-check from the digest check
     await db_session.flush()
     assert (await auth_client.post(url)).status_code == 404
     assert not (await db_session.scalars(select(AlertRule))).all()
