@@ -20,7 +20,7 @@ export function ImpersonationBanner() {
   };
 
   return (
-    <div className="w-full flex-shrink-0 bg-[oklch(70.4%_0.191_22.216)] text-[oklch(9%_0.015_265)] text-sm font-semibold px-4 py-2 flex items-center justify-center gap-3">
+    <div className="w-full flex-shrink-0 bg-[var(--tk-30)] text-[var(--tk-59)] text-sm font-semibold px-4 py-2 flex items-center justify-center gap-3">
       <span>Viewing as {user?.username}</span>
       <button onClick={handleExit} className="underline">Exit</button>
     </div>

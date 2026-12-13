@@ -122,7 +122,7 @@ export default function SitesPageV2() {
       />
 
       {isSuperAdmin && (
-        <label className="flex items-center gap-2 text-[12px] text-[oklch(55%_0.01_265)] mb-4">
+        <label className="flex items-center gap-2 text-[12px] text-[var(--tk-22)] mb-4">
           <input
             type="checkbox"
             checked={showDeleted}
@@ -184,12 +184,12 @@ export default function SitesPageV2() {
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-[14px] font-semibold text-[oklch(97%_0.005_265)]">
+                      <span className="text-[14px] font-semibold text-[var(--tk-42)]">
                         {site.name}
                       </span>
                       {site.deleted_at && <Pill tone="red">deleted</Pill>}
                     </div>
-                    <div className="text-[12px] text-[oklch(55%_0.01_265)]">
+                    <div className="text-[12px] text-[var(--tk-22)]">
                       {site.address || "No address set"} · {site.timezone} · Created{" "}
                       {new Date(site.created_at).toLocaleDateString()}
                     </div>
@@ -237,7 +237,7 @@ export default function SitesPageV2() {
 function SiteCameras({ cameras }: { cameras: Camera[] }) {
   if (cameras.length === 0) {
     return (
-      <div className="text-[11.5px] text-[oklch(42%_0.01_265)]">No cameras at this site yet.</div>
+      <div className="text-[11.5px] text-[var(--tk-41)]">No cameras at this site yet.</div>
     );
   }
   return (
@@ -245,7 +245,7 @@ function SiteCameras({ cameras }: { cameras: Camera[] }) {
       {cameras.map((c) => (
         <li
           key={c.id}
-          className="flex items-center gap-1.5 text-[11.5px] text-[oklch(72%_0.01_265)]"
+          className="flex items-center gap-1.5 text-[11.5px] text-[var(--tk-28)]"
         >
           <StatusDot status={c.status} />
           <span className="truncate max-w-[180px]">{c.name}</span>

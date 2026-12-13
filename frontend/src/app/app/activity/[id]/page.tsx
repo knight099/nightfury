@@ -134,10 +134,10 @@ export default function EventDetailPageV2() {
           {event.event_type.replace(/_/g, " ")}
         </h1>
         <Pill tone={severityTone[event.severity]}>{event.severity.toUpperCase()}</Pill>
-        <span className="text-[12.5px] text-[oklch(55%_0.01_265)] font-mono">
+        <span className="text-[12.5px] text-[var(--tk-22)] font-mono">
           {ts.toLocaleString("en-IN")}
         </span>
-        <span className="text-[12.5px] text-[oklch(55%_0.01_265)]">
+        <span className="text-[12.5px] text-[var(--tk-22)]">
           {(event.confidence * 100).toFixed(0)}% confidence
         </span>
       </div>
@@ -156,10 +156,10 @@ export default function EventDetailPageV2() {
             <img
               src={event.snapshot_url}
               alt={event.event_type}
-              className="w-full rounded-[10px] border border-[oklch(22%_0.015_265)]"
+              className="w-full rounded-[10px] border border-[var(--tk-23)]"
             />
           ) : (
-            <div className="w-full aspect-video rounded-[10px] border border-[oklch(22%_0.015_265)] bg-[oklch(15%_0.015_265)] flex items-center justify-center text-[13px] text-[oklch(55%_0.01_265)]">
+            <div className="w-full aspect-video rounded-[10px] border border-[var(--tk-23)] bg-[var(--tk-24)] flex items-center justify-center text-[13px] text-[var(--tk-22)]">
               No snapshot available
             </div>
           )}
@@ -175,7 +175,7 @@ export default function EventDetailPageV2() {
                   controls
                   preload="metadata"
                   src={event.clip_url}
-                  className="w-full rounded-[10px] border border-[oklch(22%_0.015_265)] bg-black"
+                  className="w-full rounded-[10px] border border-[var(--tk-23)] bg-black"
                 />
               )}
             </div>
@@ -184,7 +184,7 @@ export default function EventDetailPageV2() {
 
         <Card className="space-y-4">
           <Section label="Description">
-            <p className="text-[13px] text-[oklch(90%_0.005_265)] leading-relaxed">
+            <p className="text-[13px] text-[var(--tk-25)] leading-relaxed">
               {event.description}
             </p>
           </Section>
@@ -200,8 +200,8 @@ export default function EventDetailPageV2() {
                     disabled={statusMutation.isPending || !canFeedback}
                     className={`text-[11px] px-2.5 py-1 rounded-full capitalize transition-colors disabled:opacity-50 ${
                       active
-                        ? "bg-[oklch(85%_0.16_84)] text-[oklch(18%_0.02_84)] font-semibold"
-                        : "bg-[oklch(15%_0.015_265)] text-[oklch(72%_0.01_265)] hover:bg-[oklch(18%_0.015_265)]"
+                        ? "bg-[var(--tk-gold-fill)] text-[var(--tk-27)] font-semibold"
+                        : "bg-[var(--tk-24)] text-[var(--tk-28)] hover:bg-[var(--tk-29)]"
                     }`}
                   >
                     {s}
@@ -210,7 +210,7 @@ export default function EventDetailPageV2() {
               })}
             </div>
             {statusMutation.isError && (
-              <p className="text-[11.5px] text-[oklch(70.4%_0.191_22.216)] mt-2">
+              <p className="text-[11.5px] text-[var(--tk-30)] mt-2">
                 {(statusMutation.error as Error).message}
               </p>
             )}
@@ -231,12 +231,12 @@ export default function EventDetailPageV2() {
                 ))}
               </div>
               {sirenMutation.isSuccess && (
-                <p className="text-[11.5px] text-[oklch(72%_0.01_265)] mt-2">
+                <p className="text-[11.5px] text-[var(--tk-28)] mt-2">
                   Sent to the edge box.
                 </p>
               )}
               {sirenMutation.isError && (
-                <p className="text-[11.5px] text-[oklch(70.4%_0.191_22.216)] mt-2">
+                <p className="text-[11.5px] text-[var(--tk-30)] mt-2">
                   {(sirenMutation.error as Error).message}
                 </p>
               )}
@@ -244,18 +244,18 @@ export default function EventDetailPageV2() {
           )}
 
           <Section label="Camera">
-            <p className="text-[11.5px] font-mono text-[oklch(72%_0.01_265)] break-all">
+            <p className="text-[11.5px] font-mono text-[var(--tk-28)] break-all">
               {event.camera_id}
             </p>
           </Section>
 
           <Section label="AI model">
-            <p className="text-[13px] text-[oklch(90%_0.005_265)]">{event.ai_model || "—"}</p>
-            <p className="text-[11.5px] text-[oklch(55%_0.01_265)] mt-1">
+            <p className="text-[13px] text-[var(--tk-25)]">{event.ai_model || "—"}</p>
+            <p className="text-[11.5px] text-[var(--tk-22)] mt-1">
               Raw confidence: {event.confidence.toFixed(4)}
             </p>
             {event.verification && (
-              <p className="text-[11.5px] text-[oklch(72%_0.01_265)] mt-1">
+              <p className="text-[11.5px] text-[var(--tk-28)] mt-1">
                 Gemini check before call/siren: {event.verification}
                 {event.verification_reason ? ` (${event.verification_reason})` : ""}
               </p>
@@ -267,12 +267,12 @@ export default function EventDetailPageV2() {
               <div className="space-y-1">
                 <Pill tone="neutral">Marked as {event.feedback}</Pill>
                 {event.feedback_label && (
-                  <p className="text-[11.5px] text-[oklch(55%_0.01_265)]">
+                  <p className="text-[11.5px] text-[var(--tk-22)]">
                     Label: {event.feedback_label}
                   </p>
                 )}
                 {event.feedback_at && (
-                  <p className="text-[11.5px] text-[oklch(55%_0.01_265)]">
+                  <p className="text-[11.5px] text-[var(--tk-22)]">
                     {new Date(event.feedback_at).toLocaleString("en-IN")}
                   </p>
                 )}
@@ -325,13 +325,13 @@ export default function EventDetailPageV2() {
                   </div>
                 )}
                 {feedbackMutation.isError && (
-                  <p className="text-[11.5px] text-[oklch(70.4%_0.191_22.216)]">
+                  <p className="text-[11.5px] text-[var(--tk-30)]">
                     {(feedbackMutation.error as Error).message}
                   </p>
                 )}
               </div>
             ) : (
-              <p className="text-[11.5px] text-[oklch(55%_0.01_265)]">No feedback yet</p>
+              <p className="text-[11.5px] text-[var(--tk-22)]">No feedback yet</p>
             )}
           </Section>
         </Card>
@@ -343,7 +343,7 @@ export default function EventDetailPageV2() {
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)] mb-1.5">
+      <p className="text-[11px] uppercase tracking-[0.04em] text-[var(--tk-22)] mb-1.5">
         {label}
       </p>
       {children}

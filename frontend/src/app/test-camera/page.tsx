@@ -609,10 +609,10 @@ export default function TestCameraPage() {
 
   const severityColor = (s: string) => {
     switch (s) {
-      case "critical": return "text-[#EF4444]";
-      case "high": return "text-[#F97316]";
-      case "medium": return "text-[#FBBF24]";
-      default: return "text-[#4ADE80]";
+      case "critical": return "text-[var(--tk-18)]";
+      case "high": return "text-[var(--tk-20)]";
+      case "medium": return "text-[var(--tk-19)]";
+      default: return "text-[var(--tk-10)]";
     }
   };
 
@@ -622,12 +622,12 @@ export default function TestCameraPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <h1 className="text-xl font-bold text-[#F5F5F5]">Test Camera — AI Analysis</h1>
+        <h1 className="text-xl font-bold text-[var(--tk-1)]">Test Camera — AI Analysis</h1>
         <div className="flex gap-2 flex-wrap">
           <select
             value={sceneType}
             onChange={(e) => setSceneType(e.target.value)}
-            className="px-3 py-1.5 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] focus:outline-none focus:border-[#1E90FF]"
+            className="px-3 py-1.5 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] focus:outline-none focus:border-[var(--tk-5)]"
           >
             {SCENE_TYPES.map((t) => (
               <option key={t.value} value={t.value}>{t.label}</option>
@@ -636,7 +636,7 @@ export default function TestCameraPage() {
           <select
             value={aiProvider}
             onChange={(e) => setAiProvider(e.target.value as AIProvider)}
-            className="px-3 py-1.5 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] focus:outline-none focus:border-[#1E90FF]"
+            className="px-3 py-1.5 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] focus:outline-none focus:border-[var(--tk-5)]"
             title="Frame analysis provider"
           >
             {AI_PROVIDERS.map((provider) => (
@@ -647,8 +647,8 @@ export default function TestCameraPage() {
             onClick={() => setContextEditing(true)}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm transition-colors ${
               useContext
-                ? "bg-[#1E90FF]/20 text-[#1E90FF] border border-[#1E90FF]"
-                : "bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] hover:text-[#F5F5F5]"
+                ? "bg-[var(--tk-5)]/20 text-[var(--tk-5)] border border-[var(--tk-5)]"
+                : "bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] hover:text-[var(--tk-1)]"
             }`}
           >
             <MapPin size={14} /> Scene Context {useContext ? "ON" : "OFF"}
@@ -656,7 +656,7 @@ export default function TestCameraPage() {
           {!streaming ? (
             <button
               onClick={startCamera}
-              className="flex items-center gap-2 px-3 py-1.5 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] transition-colors"
+              className="glass-btn flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] transition-colors"
             >
               <Camera size={16} /> Start Camera
             </button>
@@ -665,7 +665,7 @@ export default function TestCameraPage() {
               <button
                 onClick={captureAndAnalyze}
                 disabled={analyzing || combinedCapturing}
-                className="flex items-center gap-2 px-3 py-1.5 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] disabled:opacity-50 transition-colors"
+                className="glass-btn flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] disabled:opacity-50 transition-colors"
               >
                 {analyzing ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
                 {analyzing ? "Analyzing..." : "Capture"}
@@ -673,7 +673,7 @@ export default function TestCameraPage() {
               <button
                 onClick={captureWithAudio}
                 disabled={analyzing || combinedCapturing}
-                className="flex items-center gap-2 px-3 py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded-md text-sm hover:text-[#F5F5F5] hover:border-[#1E90FF] disabled:opacity-50 transition-colors"
+                className="flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded-md text-sm hover:text-[var(--tk-1)] hover:border-[var(--tk-5)] disabled:opacity-50 transition-colors"
                 title="Capture frame + 4s audio simultaneously"
               >
                 {combinedCapturing
@@ -685,15 +685,15 @@ export default function TestCameraPage() {
                 onClick={toggleAuto}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm transition-colors ${
                   autoMode
-                    ? "bg-[#4ADE80] text-black"
-                    : "bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] hover:text-[#F5F5F5]"
+                    ? "bg-[var(--tk-10)] text-black"
+                    : "bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] hover:text-[var(--tk-1)]"
                 }`}
               >
                 <Play size={16} /> {autoMode ? "Auto ON" : "Auto"}
               </button>
               <button
                 onClick={stopCamera}
-                className="flex items-center gap-2 px-3 py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded-md text-sm hover:text-[#EF4444] transition-colors"
+                className="flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded-md text-sm hover:text-[var(--tk-18)] transition-colors"
               >
                 <Square size={16} /> Stop
               </button>
@@ -710,20 +710,20 @@ export default function TestCameraPage() {
         />
       )}
 
-      {error && <p className="text-sm text-red-400 bg-[#111111] border border-[#2A2A2A] rounded-lg p-3">{error}</p>}
+      {error && <p className="text-sm text-red-400 bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-3">{error}</p>}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-3">
-          <div className="relative bg-[#111111] border border-[#2A2A2A] rounded-lg overflow-hidden aspect-video">
+          <div className="relative bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg overflow-hidden aspect-video">
             <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
             {!streaming && (
               <div className="absolute inset-0 flex items-center justify-center">
-                <p className="text-[#666666] text-sm">Click &quot;Start Camera&quot; to begin</p>
+                <p className="text-[var(--tk-12)] text-sm">Click &quot;Start Camera&quot; to begin</p>
               </div>
             )}
             {(analyzing || combinedCapturing) && (
               <div className="absolute top-2 right-2 flex items-center gap-1.5">
-                <div className="bg-[#1E90FF] text-white text-xs px-2 py-1 rounded animate-pulse flex items-center gap-1">
+                <div className="bg-[var(--tk-5)] text-white text-xs px-2 py-1 rounded animate-pulse flex items-center gap-1">
                   {combinedCapturing && <Mic size={11} />}
                   {combinedCapturing ? `Recording ${combinedCountdown}s…` : "Analyzing…"}
                 </div>
@@ -819,22 +819,22 @@ export default function TestCameraPage() {
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-2 text-xs space-y-0.5">
+            <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-2 text-xs space-y-0.5">
               <div className="flex items-center justify-between">
-                <span className="text-[#666666] uppercase text-[10px]">Session</span>
-                <a href="/usage" className="text-[10px] text-[#1E90FF] hover:underline">All-time →</a>
+                <span className="text-[var(--tk-12)] uppercase text-[10px]">Session</span>
+                <a href="/usage" className="text-[10px] text-[var(--tk-5)] hover:underline">All-time →</a>
               </div>
-              <div className="text-[#A3A3A3]">
-                <span className="text-[#F5F5F5]">{formatDuration(Date.now() - sessionStartedAt)}</span> · {sessionStats.calls} calls · <span className="text-[#4ADE80]">${sessionStats.cost_usd.toFixed(4)}</span>
+              <div className="text-[var(--tk-13)]">
+                <span className="text-[var(--tk-1)]">{formatDuration(Date.now() - sessionStartedAt)}</span> · {sessionStats.calls} calls · <span className="text-[var(--tk-10)]">${sessionStats.cost_usd.toFixed(4)}</span>
               </div>
-              <div className="text-[#666666] text-[10px]">{sessionStats.total_tokens.toLocaleString()} tokens · avg {sessionStats.calls ? Math.round(sessionStats.total_latency_ms / sessionStats.calls) : 0}ms</div>
+              <div className="text-[var(--tk-12)] text-[10px]">{sessionStats.total_tokens.toLocaleString()} tokens · avg {sessionStats.calls ? Math.round(sessionStats.total_latency_ms / sessionStats.calls) : 0}ms</div>
             </div>
-            <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-2 text-xs space-y-0.5">
-              <span className="text-[#666666] uppercase text-[10px]">Config</span>
-              <div className="text-[#A3A3A3]">
-                <span className="text-[#1E90FF] capitalize">{sceneType.replace(/_/g, " ")}</span> · Context <span className={useContext ? "text-[#4ADE80]" : "text-[#666666]"}>{useContext ? "ON" : "OFF"}</span>
+            <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-2 text-xs space-y-0.5">
+              <span className="text-[var(--tk-12)] uppercase text-[10px]">Config</span>
+              <div className="text-[var(--tk-13)]">
+                <span className="text-[var(--tk-5)] capitalize">{sceneType.replace(/_/g, " ")}</span> · Context <span className={useContext ? "text-[var(--tk-10)]" : "text-[var(--tk-12)]"}>{useContext ? "ON" : "OFF"}</span>
               </div>
-              <div className="text-[#666666] text-[10px]">
+              <div className="text-[var(--tk-12)] text-[10px]">
                 {aiProvider === "ollama" ? "Ollama qwen3.5:cloud" : aiProvider === "gemini" ? "Gemini 2.5 Flash" : "Local YOLO + Pose"}
               </div>
             </div>
@@ -844,16 +844,16 @@ export default function TestCameraPage() {
         </div>
 
         {/* Chat & event log panel */}
-        <div className="flex flex-col h-[calc(100vh-180px)] bg-[#111111] border border-[#2A2A2A] rounded-lg overflow-hidden">
-          <div className="px-3 py-2 border-b border-[#2A2A2A] flex items-center justify-between">
+        <div className="flex flex-col h-[calc(100vh-180px)] bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg overflow-hidden">
+          <div className="px-3 py-2 border-b border-[var(--tk-14)] flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <MessageSquare size={16} className="text-[#1E90FF]" />
-              <h3 className="text-sm font-semibold text-[#F5F5F5]">Live Chat & Events</h3>
+              <MessageSquare size={16} className="text-[var(--tk-5)]" />
+              <h3 className="text-sm font-semibold text-[var(--tk-1)]">Live Chat & Events</h3>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-[#666666]">{sessionStats.calls} calls · ${sessionStats.cost_usd.toFixed(4)}</span>
+              <span className="text-[10px] text-[var(--tk-12)]">{sessionStats.calls} calls · ${sessionStats.cost_usd.toFixed(4)}</span>
               {(eventLog.length > 0 || chatHistory.length > 0) && (
-                <button onClick={() => { setEventLog([]); setChatHistory([]); }} className="text-[#666666] hover:text-[#EF4444] transition-colors" title="Clear all">
+                <button onClick={() => { setEventLog([]); setChatHistory([]); }} className="text-[var(--tk-12)] hover:text-[var(--tk-18)] transition-colors" title="Clear all">
                   <Trash2 size={12} />
                 </button>
               )}
@@ -862,7 +862,7 @@ export default function TestCameraPage() {
 
           <div ref={chatScrollRef} className="flex-1 overflow-y-auto p-3 space-y-3">
             {eventLog.length === 0 && chatHistory.length === 0 && (
-              <div className="text-center text-xs text-[#666666] py-8 space-y-2">
+              <div className="text-center text-xs text-[var(--tk-12)] py-8 space-y-2">
                 <p>Capture a frame to see AI analysis here.</p>
                 <p>Use &quot;Capture + Audio&quot; to analyze both simultaneously.</p>
               </div>
@@ -870,7 +870,7 @@ export default function TestCameraPage() {
 
             {eventLog.length > 0 && (
               <div className="space-y-2">
-                <div className="text-[10px] text-[#666666] uppercase tracking-wide">Recent Captures (oldest first)</div>
+                <div className="text-[10px] text-[var(--tk-12)] uppercase tracking-wide">Recent Captures (oldest first)</div>
                 {eventLog.map((entry, idx) => (
                   <EventLogItem key={`${entry.captured_at}-${idx}`} entry={entry} severityColor={severityColor} />
                 ))}
@@ -878,11 +878,11 @@ export default function TestCameraPage() {
             )}
 
             {chatHistory.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-[#2A2A2A]">
-                <div className="text-[10px] text-[#666666] uppercase tracking-wide">Conversation</div>
+              <div className="space-y-2 pt-2 border-t border-[var(--tk-14)]">
+                <div className="text-[10px] text-[var(--tk-12)] uppercase tracking-wide">Conversation</div>
                 {chatHistory.map((msg, idx) => (
                   <div key={idx} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                    <div className={`max-w-[85%] rounded-lg p-2 text-xs ${msg.role === "user" ? "bg-[#1E90FF] text-white" : "bg-[#1A1A1A] text-[#F5F5F5] border border-[#2A2A2A]"}`}>
+                    <div className={`max-w-[85%] rounded-lg p-2 text-xs ${msg.role === "user" ? "bg-[var(--tk-5)] text-white" : "bg-[var(--tk-6)] text-[var(--tk-1)] border border-[var(--tk-14)]"}`}>
                       <p className="whitespace-pre-wrap wrap-break-word">{msg.content}</p>
                       {msg.meta && <p className="mt-1 text-[9px] opacity-60">{msg.meta.total_tokens} tok · {msg.meta.latency_ms}ms</p>}
                     </div>
@@ -890,7 +890,7 @@ export default function TestCameraPage() {
                 ))}
                 {chatLoading && (
                   <div className="flex justify-start">
-                    <div className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-lg p-2 text-xs text-[#A3A3A3] flex items-center gap-2">
+                    <div className="bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-lg p-2 text-xs text-[var(--tk-13)] flex items-center gap-2">
                       <Loader2 size={12} className="animate-spin" /> Thinking...
                     </div>
                   </div>
@@ -899,11 +899,11 @@ export default function TestCameraPage() {
             )}
           </div>
 
-          <div className="border-t border-[#2A2A2A] p-2 space-y-2">
+          <div className="border-t border-[var(--tk-14)] p-2 space-y-2">
             <div className="flex flex-wrap gap-1">
               {["What's happening now?", "Any safety concerns?", "Count people and objects", "Summarize the last 5 captures"].map((q) => (
                 <button key={q} onClick={() => sendChat(q)} disabled={chatLoading}
-                  className="text-[10px] px-2 py-1 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded hover:text-[#F5F5F5] hover:border-[#1E90FF] transition-colors disabled:opacity-50">
+                  className="text-[10px] px-2 py-1 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded hover:text-[var(--tk-1)] hover:border-[var(--tk-5)] transition-colors disabled:opacity-50">
                   {q}
                 </button>
               ))}
@@ -912,15 +912,15 @@ export default function TestCameraPage() {
               <input
                 type="text" value={chatInput} onChange={(e) => setChatInput(e.target.value)}
                 placeholder="Ask about the scene..." disabled={chatLoading}
-                className="flex-1 px-3 py-1.5 text-xs bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF] disabled:opacity-50"
+                className="flex-1 px-3 py-1.5 text-xs bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)] disabled:opacity-50"
               />
               <button type="button" onClick={() => sendChat(chatInput || "What do you see in the current frame?", true)}
                 disabled={chatLoading || !lastFrameRef.current}
-                className="px-2 py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded hover:text-[#1E90FF] disabled:opacity-30 transition-colors" title="Send with current frame">
+                className="px-2 py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded hover:text-[var(--tk-5)] disabled:opacity-30 transition-colors" title="Send with current frame">
                 <Camera size={14} />
               </button>
               <button type="submit" disabled={chatLoading || !chatInput.trim()}
-                className="px-3 py-1.5 bg-[#1E90FF] text-white rounded hover:bg-[#3BA0FF] disabled:opacity-50 transition-colors">
+                className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded hover:bg-[var(--tk-15)] disabled:opacity-50 transition-colors">
                 <Send size={14} />
               </button>
             </form>
@@ -943,9 +943,9 @@ function formatDuration(ms: number): string {
 }
 
 const SOURCE_BADGE: Record<string, string> = {
-  combined: "bg-[#1E90FF]/20 text-[#1E90FF] border-[#1E90FF]/30",
-  visual:   "bg-[#4ADE80]/10 text-[#4ADE80] border-[#4ADE80]/20",
-  audio:    "bg-[#FBBF24]/10 text-[#FBBF24] border-[#FBBF24]/20",
+  combined: "bg-[var(--tk-5)]/20 text-[var(--tk-5)] border-[var(--tk-5)]/30",
+  visual:   "bg-[var(--tk-10)]/10 text-[var(--tk-10)] border-[var(--tk-10)]/20",
+  audio:    "bg-[var(--tk-19)]/10 text-[var(--tk-19)] border-[var(--tk-19)]/20",
 };
 
 function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severityColor: (s: string) => string }) {
@@ -956,43 +956,43 @@ function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severity
   const totalObjects = (r.objects?.boxes || 0) + (r.objects?.bags || 0) + (r.objects?.pallets || 0) + (r.objects?.packages || 0);
 
   return (
-    <div className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-lg p-2 space-y-1.5">
+    <div className="bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-lg p-2 space-y-1.5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] text-[#666666] font-mono">{time}</span>
+          <span className="text-[10px] text-[var(--tk-12)] font-mono">{time}</span>
           {entry.source === "local" && (
-            <span className="text-[10px] text-[#A479E2] border border-[#A479E2]/20 rounded px-1" title="Handled by local YOLO — no Gemini call">
+            <span className="text-[10px] text-[var(--tk-80)] border border-[var(--tk-80)]/20 rounded px-1" title="Handled by local YOLO — no Gemini call">
               YOLO (local)
             </span>
           )}
           {entry.source === "gemini" && entry.escalationReason && (
-            <span className="text-[10px] text-[#FBBF24] border border-[#FBBF24]/20 rounded px-1" title={entry.escalationReason}>
+            <span className="text-[10px] text-[var(--tk-19)] border border-[var(--tk-19)]/20 rounded px-1" title={entry.escalationReason}>
               fell back to Gemini
             </span>
           )}
           {entry.source === "ollama" && (
-            <span className="text-[10px] text-[#4ADE80] border border-[#4ADE80]/20 rounded px-1" title={entry.escalationReason || "Analyzed by Ollama Cloud"}>
+            <span className="text-[10px] text-[var(--tk-10)] border border-[var(--tk-10)]/20 rounded px-1" title={entry.escalationReason || "Analyzed by Ollama Cloud"}>
               Ollama (MiniMax M3)
             </span>
           )}
-          {c && <span className="text-[10px] text-[#1E90FF] border border-[#1E90FF]/20 rounded px-1 flex items-center gap-0.5"><Camera size={9} /><Mic size={9} /> combined</span>}
-          {a && !c && <span className="text-[10px] text-[#FBBF24] border border-[#FBBF24]/20 rounded px-1 flex items-center gap-0.5"><Mic size={9} /> audio</span>}
+          {c && <span className="text-[10px] text-[var(--tk-5)] border border-[var(--tk-5)]/20 rounded px-1 flex items-center gap-0.5"><Camera size={9} /><Mic size={9} /> combined</span>}
+          {a && !c && <span className="text-[10px] text-[var(--tk-19)] border border-[var(--tk-19)]/20 rounded px-1 flex items-center gap-0.5"><Mic size={9} /> audio</span>}
         </div>
         <div className="flex items-center gap-2 text-[10px]">
-          {r.person_count > 0 && <span className="text-[#A3A3A3]">👤 {r.person_count}</span>}
-          {(r.vehicles?.length || 0) > 0 && <span className="text-[#A3A3A3]">🚘 {r.vehicles?.length}</span>}
-          {totalObjects > 0 && <span className="text-[#A3A3A3]">📦 {totalObjects}</span>}
+          {r.person_count > 0 && <span className="text-[var(--tk-13)]">👤 {r.person_count}</span>}
+          {(r.vehicles?.length || 0) > 0 && <span className="text-[var(--tk-13)]">🚘 {r.vehicles?.length}</span>}
+          {totalObjects > 0 && <span className="text-[var(--tk-13)]">📦 {totalObjects}</span>}
         </div>
       </div>
 
-      <p className="text-xs text-[#A3A3A3] leading-tight">{c ? c.scene_summary : r.scene_summary}</p>
+      <p className="text-xs text-[var(--tk-13)] leading-tight">{c ? c.scene_summary : r.scene_summary}</p>
       {entry.escalationReason && (
-        <p className="text-[10px] text-[#FBBF24] italic">{entry.escalationReason}</p>
+        <p className="text-[10px] text-[var(--tk-19)] italic">{entry.escalationReason}</p>
       )}
 
       {/* Combined unified events */}
       {c && c.events.length > 0 && (
-        <div className="space-y-1 pt-1 border-t border-[#2A2A2A]">
+        <div className="space-y-1 pt-1 border-t border-[var(--tk-14)]">
           {c.events.map((e, idx) => (
             <div key={idx} className="text-xs flex items-start gap-1.5">
               <span className={`shrink-0 text-[9px] border rounded px-1 py-0.5 font-medium uppercase ${SOURCE_BADGE[e.source] ?? SOURCE_BADGE.visual}`}>
@@ -1000,13 +1000,13 @@ function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severity
               </span>
               <span>
                 <span className={`uppercase font-medium ${severityColor(e.severity)}`}>[{e.severity}]</span>{" "}
-                <span className="text-[#F5F5F5]">{e.event_type.replace(/_/g, " ")}</span>{" "}
-                <span className="text-[#666666]">— {e.description}</span>
+                <span className="text-[var(--tk-1)]">{e.event_type.replace(/_/g, " ")}</span>{" "}
+                <span className="text-[var(--tk-12)]">— {e.description}</span>
               </span>
             </div>
           ))}
           {c.audio && (
-            <div className="text-[9px] text-[#666666] flex items-center gap-1 pt-0.5">
+            <div className="text-[9px] text-[var(--tk-12)] flex items-center gap-1 pt-0.5">
               <Volume2 size={9} /> {c.audio.ambient_level} · {c.audio.dominant_sound}
               {c.audio.speech_detected && c.audio.speech_summary && <> · &quot;{c.audio.speech_summary}&quot;</>}
             </div>
@@ -1015,20 +1015,20 @@ function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severity
       )}
 
       {c && c.events.length === 0 && (
-        <div className="pt-1 border-t border-[#2A2A2A]">
-          <p className="text-[10px] text-[#666666] italic">No events · <Volume2 size={9} className="inline" /> {c.audio?.ambient_level} · {c.audio?.dominant_sound}</p>
+        <div className="pt-1 border-t border-[var(--tk-14)]">
+          <p className="text-[10px] text-[var(--tk-12)] italic">No events · <Volume2 size={9} className="inline" /> {c.audio?.ambient_level} · {c.audio?.dominant_sound}</p>
         </div>
       )}
 
       {/* Frame-only events (no combined) */}
       {!c && r.events.length > 0 && (
-        <div className="space-y-1 pt-1 border-t border-[#2A2A2A]">
-          <div className="text-[9px] text-[#666666] uppercase flex items-center gap-1"><Camera size={9} /> Visual</div>
+        <div className="space-y-1 pt-1 border-t border-[var(--tk-14)]">
+          <div className="text-[9px] text-[var(--tk-12)] uppercase flex items-center gap-1"><Camera size={9} /> Visual</div>
           {r.events.map((e, idx) => (
             <div key={idx} className="text-xs">
               <span className={`uppercase font-medium ${severityColor(e.severity)}`}>[{e.severity}]</span>{" "}
-              <span className="text-[#F5F5F5]">{e.event_type.replace(/_/g, " ")}</span>{" "}
-              <span className="text-[#666666]">— {e.description}</span>
+              <span className="text-[var(--tk-1)]">{e.event_type.replace(/_/g, " ")}</span>{" "}
+              <span className="text-[var(--tk-12)]">— {e.description}</span>
             </div>
           ))}
         </div>
@@ -1036,27 +1036,27 @@ function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severity
 
       {/* Standalone audio events */}
       {!c && a && (
-        <div className="pt-1 border-t border-[#2A2A2A] space-y-1">
-          <div className="text-[9px] text-[#666666] uppercase flex items-center gap-1"><Volume2 size={9} /> Audio · {a.ambient_level} · {a.dominant_sound}</div>
+        <div className="pt-1 border-t border-[var(--tk-14)] space-y-1">
+          <div className="text-[9px] text-[var(--tk-12)] uppercase flex items-center gap-1"><Volume2 size={9} /> Audio · {a.ambient_level} · {a.dominant_sound}</div>
           {a.events.map((e, idx) => (
             <div key={idx} className="text-xs">
               <span className={`uppercase font-medium ${severityColor(e.severity)}`}>[{e.severity}]</span>{" "}
-              <span className="text-[#F5F5F5]">{e.event_type.replace(/_/g, " ")}</span>{" "}
-              <span className="text-[#666666]">— {e.description}</span>
+              <span className="text-[var(--tk-1)]">{e.event_type.replace(/_/g, " ")}</span>{" "}
+              <span className="text-[var(--tk-12)]">— {e.description}</span>
             </div>
           ))}
         </div>
       )}
 
-      {!c && r.events.length === 0 && !a && <p className="text-[10px] text-[#666666] italic">No events</p>}
+      {!c && r.events.length === 0 && !a && <p className="text-[10px] text-[var(--tk-12)] italic">No events</p>}
     </div>
   );
 }
 
 function StatBox({ label, value, color = "#F5F5F5" }: { label: string; value: number | string; color?: string }) {
   return (
-    <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-2 text-center">
-      <div className="text-xs text-[#666666] uppercase">{label}</div>
+    <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-2 text-center">
+      <div className="text-xs text-[var(--tk-12)] uppercase">{label}</div>
       <div className="text-lg font-bold" style={{ color }}>{value}</div>
     </div>
   );
@@ -1076,19 +1076,19 @@ function BehindTheScenesPanel({
   const modelsReady = !!localStatus?.yolo_available && !!localStatus?.pose_available;
   const yoloOnly = !!localStatus?.yolo_available && !localStatus?.pose_available;
   return (
-    <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-2 text-xs space-y-1.5">
+    <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-2 text-xs space-y-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-[#666666] uppercase text-[10px]">Behind the scenes</span>
-        <span className={`text-[10px] flex items-center gap-1 ${modelsReady ? "text-[#4ADE80]" : "text-[#EF4444]"}`}>
+        <span className="text-[var(--tk-12)] uppercase text-[10px]">Behind the scenes</span>
+        <span className={`text-[10px] flex items-center gap-1 ${modelsReady ? "text-[var(--tk-10)]" : "text-[var(--tk-18)]"}`}>
           <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ backgroundColor: modelsReady ? "#4ADE80" : "#EF4444" }} />
           {modelsReady ? "Local YOLO + Pose ready" : yoloOnly ? "YOLO ready, pose unavailable" : "Local models unavailable"}
         </span>
       </div>
 
       {localResult && (
-        <div className="text-[#A3A3A3]">
+        <div className="text-[var(--tk-13)]">
           Last frame:{" "}
-          <span className={localResult.decision === "fastpath" ? "text-[#4ADE80]" : "text-[#FBBF24]"}>
+          <span className={localResult.decision === "fastpath" ? "text-[var(--tk-10)]" : "text-[var(--tk-19)]"}>
             {localResult.decision === "fastpath" && aiProvider === "local" ? "handled locally" : aiProvider === "ollama" ? "sent to Ollama" : "sent to Gemini"}
           </span>{" "}
           — {(localResult.max_confidence * 100).toFixed(0)}% vs {(localResult.fastpath_threshold * 100).toFixed(0)}% threshold
@@ -1098,23 +1098,23 @@ function BehindTheScenesPanel({
 
       <div className="grid grid-cols-3 gap-1.5 pt-1">
         <div className="text-center">
-          <div className="text-[#F5F5F5] font-bold tabular-nums">{pipelineStats.framesAnalyzedLocally}</div>
-          <div className="text-[9px] text-[#666666] uppercase">Frames checked</div>
+          <div className="text-[var(--tk-1)] font-bold tabular-nums">{pipelineStats.framesAnalyzedLocally}</div>
+          <div className="text-[9px] text-[var(--tk-12)] uppercase">Frames checked</div>
         </div>
         <div className="text-center">
-          <div className="text-[#4ADE80] font-bold tabular-nums">{pipelineStats.framesFastpath}</div>
-          <div className="text-[9px] text-[#666666] uppercase">Handled locally</div>
+          <div className="text-[var(--tk-10)] font-bold tabular-nums">{pipelineStats.framesFastpath}</div>
+          <div className="text-[9px] text-[var(--tk-12)] uppercase">Handled locally</div>
         </div>
         <div className="text-center">
-          <div className="text-[#FBBF24] font-bold tabular-nums">{pipelineStats.framesEscalated}</div>
-          <div className="text-[9px] text-[#666666] uppercase">{aiProvider === "ollama" ? "Sent to Ollama" : "Sent to Gemini"}</div>
+          <div className="text-[var(--tk-19)] font-bold tabular-nums">{pipelineStats.framesEscalated}</div>
+          <div className="text-[9px] text-[var(--tk-12)] uppercase">{aiProvider === "ollama" ? "Sent to Ollama" : "Sent to Gemini"}</div>
         </div>
       </div>
 
-      <div className="text-[#666666] text-[10px] pt-1 border-t border-[#2A2A2A]">
-        Video sent to {aiProvider === "ollama" ? "Ollama" : "Gemini"}: <span className="text-[#A3A3A3]">{pipelineStats.framesEscalated} frame{pipelineStats.framesEscalated === 1 ? "" : "s"}</span> (one still image per cloud capture — no continuous video is streamed)
+      <div className="text-[var(--tk-12)] text-[10px] pt-1 border-t border-[var(--tk-14)]">
+        Video sent to {aiProvider === "ollama" ? "Ollama" : "Gemini"}: <span className="text-[var(--tk-13)]">{pipelineStats.framesEscalated} frame{pipelineStats.framesEscalated === 1 ? "" : "s"}</span> (one still image per cloud capture — no continuous video is streamed)
         <br />
-        Audio sent to Gemini: <span className="text-[#A3A3A3]">{pipelineStats.audioSecondsSent}s across {pipelineStats.audioClipsSent} clip{pipelineStats.audioClipsSent === 1 ? "" : "s"}</span>
+        Audio sent to Gemini: <span className="text-[var(--tk-13)]">{pipelineStats.audioSecondsSent}s across {pipelineStats.audioClipsSent} clip{pipelineStats.audioClipsSent === 1 ? "" : "s"}</span>
       </div>
     </div>
   );
@@ -1129,23 +1129,23 @@ function SceneContextModal({ context, onSave, onClose }: {
 
   const fieldRow = (key: keyof SceneContext, label: string, placeholder: string) => (
     <div>
-      <label className="text-xs text-[#A3A3A3] mb-1 block">{label}</label>
+      <label className="text-xs text-[var(--tk-13)] mb-1 block">{label}</label>
       <input type="text" value={local[key]} onChange={(e) => setLocal({ ...local, [key]: e.target.value })}
         placeholder={placeholder}
-        className="w-full px-3 py-1.5 text-sm bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+        className="w-full px-3 py-1.5 text-sm bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
       />
     </div>
   );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-2xl bg-[#111111] border border-[#2A2A2A] rounded-lg p-6 max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-2xl bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-lg font-semibold text-[#F5F5F5]">Scene Context</h2>
-            <p className="text-xs text-[#666666] mt-1">Tell the AI what&apos;s in the scene to reduce false positives.</p>
+            <h2 className="text-lg font-semibold text-[var(--tk-1)]">Scene Context</h2>
+            <p className="text-xs text-[var(--tk-12)] mt-1">Tell the AI what&apos;s in the scene to reduce false positives.</p>
           </div>
-          <button onClick={onClose} className="text-[#666666] hover:text-[#F5F5F5]"><X size={20} /></button>
+          <button onClick={onClose} className="text-[var(--tk-12)] hover:text-[var(--tk-1)]"><X size={20} /></button>
         </div>
         <div className="space-y-3 mb-4">
           {fieldRow("center", "Center", "e.g., loading dock with conveyor belt")}
@@ -1160,10 +1160,10 @@ function SceneContextModal({ context, onSave, onClose }: {
           {fieldRow("background", "Background / Other", "e.g., main entrance door, fire extinguisher on wall")}
         </div>
         <div className="flex items-center justify-between gap-2">
-          <button onClick={() => setLocal(EMPTY_CONTEXT)} className="text-xs text-[#666666] hover:text-[#EF4444]">Clear all</button>
+          <button onClick={() => setLocal(EMPTY_CONTEXT)} className="text-xs text-[var(--tk-12)] hover:text-[var(--tk-18)]">Clear all</button>
           <div className="flex gap-2">
-            <button onClick={() => onSave(local, false)} className="px-4 py-2 text-sm text-[#A3A3A3] hover:text-[#F5F5F5] transition-colors">Save & Disable</button>
-            <button onClick={() => onSave(local, true)} className="px-4 py-2 bg-[#1E90FF] text-white text-sm rounded-md hover:bg-[#3BA0FF] transition-colors">Save & Use Context</button>
+            <button onClick={() => onSave(local, false)} className="px-4 py-2 text-sm text-[var(--tk-13)] hover:text-[var(--tk-1)] transition-colors">Save & Disable</button>
+            <button onClick={() => onSave(local, true)} className="glass-btn px-4 py-2 bg-[var(--tk-5)]/80 text-white text-sm rounded-md hover:bg-[var(--tk-15)] transition-colors">Save & Use Context</button>
           </div>
         </div>
       </div>

@@ -61,20 +61,20 @@ export function StepScanning({
     <Card className="space-y-4">
       <div>
         <h2 className="text-[15px] font-semibold">Finding your cameras</h2>
-        <p className="text-[13px] text-[oklch(72%_0.01_265)] mt-1">
+        <p className="text-[13px] text-[var(--tk-28)] mt-1">
           Nightwatch looks for your NVR automatically over the local network.
         </p>
       </div>
 
       <div className="space-y-1.5 font-mono text-[12.5px]">
-        <div className="text-[oklch(79.2%_0.209_151.711)]">✓ Nightwatch box connected</div>
+        <div className="text-[var(--tk-40)]">✓ Nightwatch box connected</div>
         {devices.length === 0 ? (
-          <div className="flex items-center gap-2 text-[oklch(72%_0.01_265)]">
+          <div className="flex items-center gap-2 text-[var(--tk-28)]">
             <Loader2 size={12} className="animate-spin" /> Looking for your NVR…
           </div>
         ) : (
           devices.map((d) => (
-            <div key={d.uuid} className="text-[oklch(79.2%_0.209_151.711)]">
+            <div key={d.uuid} className="text-[var(--tk-40)]">
               ✓ Found {d.name !== "unknown" ? d.name : "a device"} — {d.xaddr}
             </div>
           ))
@@ -94,7 +94,7 @@ export function StepScanning({
       {scanError && <ErrorBox message={scanError} />}
 
       {devices.length > 0 && hasSites && (
-        <div className="space-y-3 pt-2 border-t border-[oklch(22%_0.015_265)]">
+        <div className="space-y-3 pt-2 border-t border-[var(--tk-23)]">
           <SiteSelect sites={sites} siteId={siteId} setSiteId={setSiteId} />
           <div className="space-y-2">
             {devices.map((d) => (
@@ -113,13 +113,13 @@ export function StepScanning({
       )}
 
       {devices.length > 0 && !hasSites && (
-        <div className="text-[13px] text-[oklch(72%_0.01_265)]">
+        <div className="text-[13px] text-[var(--tk-28)]">
           Create a site under Sites before adding cameras.
         </div>
       )}
 
       {status.discovered_count === 0 && devices.length === 0 && (
-        <p className="text-[11.5px] text-[oklch(55%_0.01_265)]">
+        <p className="text-[11.5px] text-[var(--tk-22)]">
           Make sure your NVR is on the same network as the Nightwatch box. This can take up to a
           minute on the first scan.
         </p>

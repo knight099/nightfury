@@ -95,18 +95,18 @@ export default function WallPageV2() {
 
       {offline.length > 0 && (
         <Card className="mt-4">
-          <h2 className="text-[13px] font-semibold text-[oklch(72%_0.01_265)]">
+          <h2 className="text-[13px] font-semibold text-[var(--tk-28)]">
             Not available for live view ({offline.length})
           </h2>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
             {offline.map((c) => (
               <li
                 key={c.id}
-                className="flex items-center gap-2 text-[11.5px] text-[oklch(55%_0.01_265)]"
+                className="flex items-center gap-2 text-[11.5px] text-[var(--tk-22)]"
               >
                 <StatusDot status={c.status} />
                 {c.name}
-                <span className="text-[oklch(42%_0.01_265)]">({c.status})</span>
+                <span className="text-[var(--tk-41)]">({c.status})</span>
               </li>
             ))}
           </ul>
@@ -146,7 +146,7 @@ function WallTile({ camera }: { camera: Camera }) {
   return (
     <div
       ref={ref}
-      className="relative aspect-video overflow-hidden rounded-[10px] border border-[oklch(22%_0.015_265)] bg-black"
+      className="relative aspect-video overflow-hidden rounded-[10px] border border-[var(--tk-23)] bg-black"
     >
       {visible && !error && (
         <WebRTCPlayer
@@ -161,7 +161,7 @@ function WallTile({ camera }: { camera: Camera }) {
         <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center">
           <p
             className={`text-[11.5px] ${
-              atCapacity ? "text-[oklch(85%_0.16_84)]" : "text-[oklch(55%_0.01_265)]"
+              atCapacity ? "text-[var(--tk-26)]" : "text-[var(--tk-22)]"
             }`}
           >
             {atCapacity
@@ -173,7 +173,7 @@ function WallTile({ camera }: { camera: Camera }) {
           </p>
           <button
             onClick={() => setError(null)}
-            className="rounded border border-[oklch(24%_0.02_265)] px-2 py-1 text-[11.5px] text-[oklch(72%_0.01_265)] transition-colors hover:bg-[oklch(18%_0.015_265)]"
+            className="rounded border border-[var(--tk-45)] px-2 py-1 text-[11.5px] text-[var(--tk-28)] transition-colors hover:bg-[var(--tk-29)]"
           >
             Retry
           </button>
@@ -182,7 +182,7 @@ function WallTile({ camera }: { camera: Camera }) {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/80 to-transparent px-2 py-1.5">
         <StatusDot status={camera.status} />
-        <span className="truncate text-[11.5px] text-[oklch(97%_0.005_265)]">{camera.name}</span>
+        <span className="truncate text-[11.5px] text-[var(--tk-42)]">{camera.name}</span>
       </div>
     </div>
   );

@@ -13,17 +13,17 @@ import { cn } from "@/lib/utils";
  */
 
 export const V2 = {
-  ground: "oklch(9% 0.015 265)",
-  panel: "oklch(12% 0.015 265)",
-  raised: "oklch(15% 0.015 265)",
-  border: "oklch(22% 0.015 265)",
-  borderSubtle: "oklch(19% 0.015 265)",
-  ink: "oklch(97% 0.005 265)",
-  muted: "oklch(72% 0.01 265)",
-  dim: "oklch(55% 0.01 265)",
-  amber: "oklch(85% 0.16 84)",
-  green: "oklch(79.2% 0.209 151.711)",
-  red: "oklch(70.4% 0.191 22.216)",
+  ground: "var(--tk-59)",
+  panel: "var(--tk-58)",
+  raised: "var(--tk-24)",
+  border: "var(--tk-23)",
+  borderSubtle: "var(--tk-78)",
+  ink: "var(--tk-42)",
+  muted: "var(--tk-28)",
+  dim: "var(--tk-22)",
+  amber: "var(--tk-26)",
+  green: "var(--tk-40)",
+  red: "var(--tk-30)",
 } as const;
 
 export function PageHeader({
@@ -40,7 +40,7 @@ export function PageHeader({
       <div>
         <div className="text-[28px] font-bold tracking-tight">{title}</div>
         {subtitle && (
-          <div className="text-[13px] text-[oklch(55%_0.01_265)] mt-1.5 max-w-[62ch] leading-relaxed">
+          <div className="text-[13px] text-[var(--tk-22)] mt-1.5 max-w-[62ch] leading-relaxed">
             {subtitle}
           </div>
         )}
@@ -70,7 +70,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "bg-[oklch(12%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-[14px]",
+        "bg-[var(--tk-58)] border border-[var(--tk-23)] rounded-[14px]",
         padded && "p-5",
         className
       )}
@@ -82,7 +82,7 @@ export function Card({
 
 export function ErrorBox({ message }: { message: string }) {
   return (
-    <div className="p-6 text-sm text-center text-[oklch(70.4%_0.191_22.216)] border border-[oklch(70.4%_0.191_22.216)] rounded-[14px] bg-[oklch(18%_0.2_22)]">
+    <div className="p-6 text-sm text-center text-[var(--tk-30)] border border-[var(--tk-30)] rounded-[14px] bg-[var(--tk-31)]">
       {message}
     </div>
   );
@@ -90,9 +90,9 @@ export function ErrorBox({ message }: { message: string }) {
 
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="p-10 text-center border border-[oklch(22%_0.015_265)] rounded-[14px] bg-[oklch(12%_0.015_265)]">
-      <div className="text-[15px] text-[oklch(72%_0.01_265)]">{title}</div>
-      {hint && <div className="text-[12.5px] text-[oklch(55%_0.01_265)] mt-2">{hint}</div>}
+    <div className="p-10 text-center border border-[var(--tk-23)] rounded-[14px] bg-[var(--tk-58)]">
+      <div className="text-[15px] text-[var(--tk-28)]">{title}</div>
+      {hint && <div className="text-[12.5px] text-[var(--tk-22)] mt-2">{hint}</div>}
     </div>
   );
 }
@@ -106,17 +106,17 @@ export function Btn({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: BtnVariant }) {
   const styles: Record<BtnVariant, string> = {
     primary:
-      "bg-[oklch(85%_0.16_84)] text-[oklch(18%_0.02_84)] hover:bg-[oklch(89%_0.16_84)] font-semibold",
+      "bg-[var(--tk-gold-fill)]/85 text-[var(--tk-27)] hover:bg-[var(--tk-105)] font-semibold",
     ghost:
-      "bg-[oklch(15%_0.015_265)] text-[oklch(85%_0.005_265)] border border-[oklch(24%_0.02_265)] hover:bg-[oklch(18%_0.015_265)]",
+      "bg-[var(--tk-24)] text-[var(--tk-69)] border border-[var(--tk-45)] hover:bg-[var(--tk-29)]",
     danger:
-      "bg-[oklch(70.4%_0.191_22.216)]/10 text-[oklch(70.4%_0.191_22.216)] border border-[oklch(70.4%_0.191_22.216)]/25 hover:bg-[oklch(70.4%_0.191_22.216)]/20",
+      "bg-[var(--tk-30)]/10 text-[var(--tk-30)] border border-[var(--tk-30)]/25 hover:bg-[var(--tk-30)]/20",
   };
   return (
     <button
       {...props}
       className={cn(
-        "text-[12.5px] px-3 py-1.5 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
+        "glass-btn text-[12.5px] px-3.5 py-1.5 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
         styles[variant],
         className
       )}
@@ -133,7 +133,7 @@ export function Field({
 }) {
   return (
     <label className="block">
-      <span className="block text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)] mb-1.5">
+      <span className="block text-[11px] uppercase tracking-[0.04em] text-[var(--tk-22)] mb-1.5">
         {label}
       </span>
       {children}
@@ -142,13 +142,13 @@ export function Field({
 }
 
 export const inputClass =
-  "w-full px-3 py-2 text-[13px] bg-[oklch(15%_0.015_265)] border border-[oklch(24%_0.02_265)] rounded-md text-[oklch(97%_0.005_265)] focus:outline-none focus:border-[oklch(85%_0.16_84)] transition-colors";
+  "w-full px-3 py-2 text-[13px] bg-[var(--tk-24)] border border-[var(--tk-45)] rounded-md text-[var(--tk-42)] focus:outline-none focus:border-[var(--tk-26)] transition-colors";
 
 export function BackLink({ href, label }: { href: string; label: string }) {
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-1.5 text-[12.5px] text-[oklch(55%_0.01_265)] hover:text-[oklch(97%_0.005_265)] transition-colors mb-5"
+      className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--tk-22)] hover:text-[var(--tk-42)] transition-colors mb-5"
     >
       <ArrowLeft size={14} /> {label}
     </Link>

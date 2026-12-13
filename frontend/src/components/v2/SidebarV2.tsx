@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef } from "react";
@@ -74,6 +75,7 @@ export function SidebarV2() {
         {user?.username}
         <small>{user?.role.replace("_", " ")}</small>
       </span>
+      <ThemeToggle className="ml-auto" />
       <button
         aria-label="Sign out"
         title="Sign out"
@@ -99,9 +101,12 @@ export function SidebarV2() {
       </aside>
       <header className="lg:hidden flex items-center justify-between p-4">
         {brand}
-        <Link aria-label="Settings" href="/app/settings">
-          <Settings size={21} />
-        </Link>
+        <span className="flex items-center gap-3">
+          <ThemeToggle />
+          <Link aria-label="Settings" href="/app/settings">
+            <Settings size={21} />
+          </Link>
+        </span>
       </header>
       <nav aria-label="Mobile navigation" className="nw-tabs lg:hidden">
         {links.slice(0, 4)}

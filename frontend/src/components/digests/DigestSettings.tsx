@@ -18,8 +18,8 @@ export function DigestSettings() {
 
   if (!data) return null;
   return (
-    <div className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-4 space-y-3">
-      <h2 className="text-sm font-semibold text-[#F5F5F5]">Digest schedule</h2>
+    <div className="rounded-lg border border-[var(--tk-14)] bg-[var(--tk-16)] p-4 space-y-3">
+      <h2 className="text-sm font-semibold text-[var(--tk-1)]">Digest schedule</h2>
       <Toggle
         label="Morning recap (last night)"
         checked={data.morning_enabled}
@@ -64,13 +64,13 @@ function Toggle({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="flex items-center justify-between text-sm text-[#F5F5F5]">
+    <label className="flex items-center justify-between text-sm text-[var(--tk-1)]">
       <span>{label}</span>
       <input
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 accent-[#1E90FF]"
+        className="h-4 w-4 accent-[var(--tk-5)]"
       />
     </label>
   );
@@ -87,13 +87,13 @@ function TimeField({
 }) {
   const inputValue = value.slice(0, 5);
   return (
-    <label className="flex items-center justify-between text-sm text-[#F5F5F5]">
+    <label className="flex items-center justify-between text-sm text-[var(--tk-1)]">
       <span>{label}</span>
       <input
         type="time"
         value={inputValue}
         onChange={(e) => onChange(`${e.target.value}:00`)}
-        className="rounded-md border border-[#2A2A2A] bg-[#1F1F1F] px-2 py-1 text-sm text-[#F5F5F5] focus:border-[#1E90FF] outline-none"
+        className="rounded-md border border-[var(--tk-14)] bg-[var(--tk-17)] px-2 py-1 text-sm text-[var(--tk-1)] focus:border-[var(--tk-5)] outline-none"
       />
     </label>
   );

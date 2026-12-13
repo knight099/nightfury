@@ -23,12 +23,12 @@ export default function DigestDetailPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
-        <p className="text-xs uppercase tracking-wide text-[#666666]">
+        <p className="text-xs uppercase tracking-wide text-[var(--tk-12)]">
           {p.period}
         </p>
-        <h1 className="mt-1 text-2xl font-bold text-[#F5F5F5]">{p.headline}</h1>
+        <h1 className="mt-1 text-2xl font-bold text-[var(--tk-1)]">{p.headline}</h1>
         {p.degraded && (
-          <p className="mt-2 inline-block rounded bg-[#FBBF24]/20 px-2 py-0.5 text-xs text-[#FBBF24]">
+          <p className="mt-2 inline-block rounded bg-[var(--tk-19)]/20 px-2 py-0.5 text-xs text-[var(--tk-19)]">
             Limited summary
           </p>
         )}
@@ -42,23 +42,23 @@ export default function DigestDetailPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold text-[#F5F5F5]">Summary</h2>
-        <p className="text-[#F5F5F5] leading-relaxed">{p.narrative}</p>
+        <h2 className="text-sm font-semibold text-[var(--tk-1)]">Summary</h2>
+        <p className="text-[var(--tk-1)] leading-relaxed">{p.narrative}</p>
       </section>
 
       {p.highlights.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-[#F5F5F5]">Highlights</h2>
+          <h2 className="text-sm font-semibold text-[var(--tk-1)]">Highlights</h2>
           <ul className="space-y-2">
             {p.highlights.map((h, i) => (
               <li
                 key={i}
-                className="rounded border border-[#2A2A2A] bg-[#111111] p-3"
+                className="rounded border border-[var(--tk-14)] bg-[var(--tk-16)] p-3"
               >
-                <div className="text-xs text-[#666666]">
+                <div className="text-xs text-[var(--tk-12)]">
                   {new Date(h.time).toLocaleString()} · {h.camera_name}
                 </div>
-                <div className="mt-1 text-sm text-[#F5F5F5]">
+                <div className="mt-1 text-sm text-[var(--tk-1)]">
                   {h.why_notable}
                 </div>
               </li>
@@ -69,10 +69,10 @@ export default function DigestDetailPage() {
 
       {p.quiet_periods.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-[#F5F5F5]">
+          <h2 className="text-sm font-semibold text-[var(--tk-1)]">
             Quiet periods
           </h2>
-          <ul className="text-sm text-[#A3A3A3] list-disc pl-5">
+          <ul className="text-sm text-[var(--tk-13)] list-disc pl-5">
             {p.quiet_periods.map((q, i) => (
               <li key={i}>{q}</li>
             ))}
@@ -91,9 +91,9 @@ function Stat({
   value: number | string;
 }) {
   return (
-    <div className="rounded border border-[#2A2A2A] bg-[#111111] p-3">
-      <div className="text-xs uppercase text-[#666666]">{label}</div>
-      <div className="mt-1 text-xl font-semibold text-[#F5F5F5]">{value}</div>
+    <div className="rounded border border-[var(--tk-14)] bg-[var(--tk-16)] p-3">
+      <div className="text-xs uppercase text-[var(--tk-12)]">{label}</div>
+      <div className="mt-1 text-xl font-semibold text-[var(--tk-1)]">{value}</div>
     </div>
   );
 }

@@ -148,20 +148,20 @@ export default function SettingsPageV2() {
       {tab === "Team" && (
         <section className="nw-panel p-6">
           {orgError && (
-            <div className="bg-[oklch(18%_0.2_22)] border border-[oklch(70.4%_0.191_22.216)] rounded-lg px-4 py-3 mb-8 text-sm text-[oklch(70.4%_0.191_22.216)]">
+            <div className="bg-[var(--tk-31)] border border-[var(--tk-30)] rounded-lg px-4 py-3 mb-8 text-sm text-[var(--tk-30)]">
               {orgErrorObj instanceof Error ? orgErrorObj.message : "Could not load organization."}
             </div>
           )}
 
           <div className="text-base font-bold mb-3">Organization</div>
           {orgError ? (
-            <div className="text-sm text-[oklch(55%_0.01_265)] mb-8">Organization data unavailable</div>
+            <div className="text-sm text-[var(--tk-22)] mb-8">Organization data unavailable</div>
           ) : (
-            <div className="text-sm text-[oklch(80%_0.005_265)] mb-8">{org?.name}</div>
+            <div className="text-sm text-[var(--tk-38)] mb-8">{org?.name}</div>
           )}
 
           {teamError && (
-            <div className="bg-[oklch(18%_0.2_22)] border border-[oklch(70.4%_0.191_22.216)] rounded-lg px-4 py-3 mb-8 text-sm text-[oklch(70.4%_0.191_22.216)]">
+            <div className="bg-[var(--tk-31)] border border-[var(--tk-30)] rounded-lg px-4 py-3 mb-8 text-sm text-[var(--tk-30)]">
               {teamErrorObj instanceof Error ? teamErrorObj.message : "Could not load team."}
             </div>
           )}
@@ -169,15 +169,15 @@ export default function SettingsPageV2() {
           <div className="text-base font-bold mb-3">Team</div>
           <div className="flex flex-col gap-2 mb-8">
             {teamError ? (
-              <div className="text-sm text-[oklch(55%_0.01_265)]">Team data unavailable</div>
+              <div className="text-sm text-[var(--tk-22)]">Team data unavailable</div>
             ) : (team ?? []).length > 0 ? (
               (team ?? []).map((member) => (
-                <div key={member.id} className="text-sm text-[oklch(80%_0.005_265)]">
+                <div key={member.id} className="text-sm text-[var(--tk-38)]">
                   {member.name} ({member.role})
                 </div>
               ))
             ) : (
-              <div className="text-sm text-[oklch(55%_0.01_265)]">No team members yet.</div>
+              <div className="text-sm text-[var(--tk-22)]">No team members yet.</div>
             )}
           </div>
         </section>
@@ -189,7 +189,7 @@ export default function SettingsPageV2() {
           </Link>
           {deleteContact.isError && <p role="alert">{deleteContact.error.message}</p>}
           {contactsError && (
-            <div className="bg-[oklch(18%_0.2_22)] border border-[oklch(70.4%_0.191_22.216)] rounded-lg px-4 py-3 mb-8 text-sm text-[oklch(70.4%_0.191_22.216)]">
+            <div className="bg-[var(--tk-31)] border border-[var(--tk-30)] rounded-lg px-4 py-3 mb-8 text-sm text-[var(--tk-30)]">
               {contactsErrorObj instanceof Error
                 ? contactsErrorObj.message
                 : "Could not load WhatsApp contacts."}
@@ -205,12 +205,12 @@ export default function SettingsPageV2() {
           ) : (
             <div className="flex flex-col gap-2 mb-3">
               {contactsError ? (
-                <div className="text-sm text-[oklch(55%_0.01_265)]">Unable to load contacts</div>
+                <div className="text-sm text-[var(--tk-22)]">Unable to load contacts</div>
               ) : (contacts ?? []).length > 0 ? (
                 (contacts ?? []).map((c) => (
                   <div
                     key={c.id}
-                    className="flex items-center justify-between text-sm text-[oklch(80%_0.005_265)]"
+                    className="flex items-center justify-between text-sm text-[var(--tk-38)]"
                   >
                     <span>
                       {c.number} {c.enabled ? "" : "(disabled)"}
@@ -221,14 +221,14 @@ export default function SettingsPageV2() {
                         window.confirm(`Remove ${c.number} from alerts?`) && deleteContact.mutate(c.id)
                       }
                       disabled={deleteContact.isPending}
-                      className="text-xs text-[oklch(70.4%_0.191_22.216)] hover:text-[oklch(80%_0.01_22)] disabled:opacity-50"
+                      className="text-xs text-[var(--tk-30)] hover:text-[var(--tk-76)] disabled:opacity-50"
                     >
                       Remove
                     </button>
                   </div>
                 ))
               ) : (
-                <div className="text-sm text-[oklch(55%_0.01_265)]">No WhatsApp contacts yet.</div>
+                <div className="text-sm text-[var(--tk-22)]">No WhatsApp contacts yet.</div>
               )}
             </div>
           )}
@@ -248,12 +248,12 @@ export default function SettingsPageV2() {
                 onChange={(e) => setNewNumber(e.target.value)}
                 placeholder="+91..."
                 disabled={addContact.isPending}
-                className="bg-[oklch(17%_0.015_265)] border border-[oklch(30%_0.02_265)] rounded-lg px-3 py-2 text-sm text-[oklch(95%_0.005_265)] outline-none disabled:opacity-50"
+                className="bg-[var(--tk-33)] border border-[var(--tk-34)] rounded-lg px-3 py-2 text-sm text-[var(--tk-35)] outline-none disabled:opacity-50"
               />
               <button
                 type="submit"
                 disabled={!newNumber.trim() || addContact.isPending}
-                className="text-sm font-semibold px-4 py-2 rounded-lg bg-[oklch(85%_0.16_84)] text-[oklch(18%_0.02_84)] disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-sm font-semibold px-4 py-2 rounded-lg bg-[var(--tk-gold-fill)] text-[var(--tk-27)] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {addContact.isPending ? "Adding..." : "Add"}
               </button>
@@ -261,7 +261,7 @@ export default function SettingsPageV2() {
           )}
 
           {addContact.isError && (
-            <div className="bg-[oklch(18%_0.2_22)] border border-[oklch(70.4%_0.191_22.216)] rounded-lg px-4 py-3 mb-8 text-sm text-[oklch(70.4%_0.191_22.216)]">
+            <div className="bg-[var(--tk-31)] border border-[var(--tk-30)] rounded-lg px-4 py-3 mb-8 text-sm text-[var(--tk-30)]">
               {addContact.error instanceof Error ? addContact.error.message : "Could not add contact."}
             </div>
           )}
@@ -274,7 +274,7 @@ export default function SettingsPageV2() {
               <Link key={href} href={href} className="nw-step">
                 <Icon size={18} className="text-amber-300 shrink-0" />
                 <div>
-                  <div className="text-[13.5px] font-semibold text-[oklch(90%_0.005_265)]">{label}</div>
+                  <div className="text-[13.5px] font-semibold text-[var(--tk-25)]">{label}</div>
                   <div className="text-xs text-slate-400 mt-1">{description}</div>
                 </div>
               </Link>

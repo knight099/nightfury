@@ -24,7 +24,7 @@ export default function ConnectCameraPage() {
     <div className="space-y-6">
       <div className="flex items-baseline gap-3">
         <h1 className="text-xl font-bold">Connect a Camera</h1>
-        <Link href="/cameras" className="text-xs text-[#666666] hover:text-[#A3A3A3]">
+        <Link href="/cameras" className="text-xs text-[var(--tk-12)] hover:text-[var(--tk-13)]">
           back to cameras
         </Link>
       </div>
@@ -95,13 +95,13 @@ export default function ConnectCameraPage() {
 function ProgressIndicator({ current }: { current: 1 | 2 | 3 }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="text-xs text-[#A3A3A3]">Step {current} of 3</span>
+      <span className="text-xs text-[var(--tk-13)]">Step {current} of 3</span>
       <div className="flex items-center gap-1.5">
         {[1, 2, 3].map((n) => (
           <span
             key={n}
             className={`h-1.5 w-6 rounded-full ${
-              n <= current ? "bg-[#1E90FF]" : "bg-[#2A2A2A]"
+              n <= current ? "bg-[var(--tk-5)]" : "bg-[var(--tk-14)]"
             }`}
           />
         ))}
@@ -112,7 +112,7 @@ function ProgressIndicator({ current }: { current: 1 | 2 | 3 }) {
 
 function Card({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl bg-[#111111] border border-[#2A2A2A] rounded-lg p-6 space-y-4">
+    <div className="mx-auto max-w-2xl bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-6 space-y-4">
       {children}
     </div>
   );
@@ -129,55 +129,55 @@ function ChoiceStep({
 }) {
   return (
     <div className="mx-auto max-w-3xl">
-      <p className="text-sm text-[#A3A3A3] mb-4">
+      <p className="text-sm text-[var(--tk-13)] mb-4">
         Pick how your camera reaches Nightwatch.
       </p>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
           onClick={onDirectPath}
-          className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-6 space-y-3 hover:border-[#1E90FF] transition-colors block"
+          className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-6 space-y-3 hover:border-[var(--tk-5)] transition-colors block"
         >
-          <div className="flex items-center gap-2 text-[#F5F5F5]">
+          <div className="flex items-center gap-2 text-[var(--tk-1)]">
             <Link2 size={18} /> <span className="font-medium">Direct RTSP</span>
           </div>
-          <p className="text-sm text-[#A3A3A3]">
+          <p className="text-sm text-[var(--tk-13)]">
             Your NVR has a public RTSP URL we can pull from. Best when you already
             have port-forwarding or a static IP.
           </p>
-          <div className="flex items-center gap-1 text-xs text-[#1E90FF]">
+          <div className="flex items-center gap-1 text-xs text-[var(--tk-5)]">
             Add directly <ArrowRight size={12} />
           </div>
         </button>
         <button
           onClick={onDevicePath}
-          className="bg-[#111111] border border-[#1E90FF]/40 rounded-lg p-6 space-y-3 hover:border-[#1E90FF] transition-colors text-left relative"
+          className="bg-[var(--tk-16)] border border-[var(--tk-5)]/40 rounded-lg p-6 space-y-3 hover:border-[var(--tk-5)] transition-colors text-left relative"
         >
-          <div className="absolute -top-2.5 left-4 px-2 py-0.5 bg-[#1E90FF] text-white text-[10px] font-medium rounded-full">
+          <div className="absolute -top-2.5 left-4 px-2 py-0.5 bg-[var(--tk-5)] text-white text-[10px] font-medium rounded-full">
             Recommended
           </div>
-          <div className="flex items-center gap-2 text-[#F5F5F5]">
+          <div className="flex items-center gap-2 text-[var(--tk-1)]">
             <Tv2 size={18} /> <span className="font-medium">Nightwatch Device</span>
           </div>
-          <p className="text-sm text-[#A3A3A3]">
-            Your device shows a code like <span className="font-mono text-[#F5F5F5]">NW-4829</span> on screen.
+          <p className="text-sm text-[var(--tk-13)]">
+            Your device shows a code like <span className="font-mono text-[var(--tk-1)]">NW-4829</span> on screen.
             Enter it here to link it instantly — no configuration needed.
           </p>
-          <div className="flex items-center gap-1 text-xs text-[#1E90FF]">
+          <div className="flex items-center gap-1 text-xs text-[var(--tk-5)]">
             Enter code <ArrowRight size={12} />
           </div>
         </button>
         <button
           onClick={onAgentPath}
-          className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-6 space-y-3 hover:border-[#1E90FF] transition-colors text-left"
+          className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-6 space-y-3 hover:border-[var(--tk-5)] transition-colors text-left"
         >
-          <div className="flex items-center gap-2 text-[#F5F5F5]">
+          <div className="flex items-center gap-2 text-[var(--tk-1)]">
             <Router size={18} /> <span className="font-medium">DIY Agent</span>
           </div>
-          <p className="text-sm text-[#A3A3A3]">
+          <p className="text-sm text-[var(--tk-13)]">
             Install the agent yourself on a NAS, Pi, or OpenWRT — no port-forwarding
             needed. You generate a code from here, paste it into the agent.
           </p>
-          <div className="flex items-center gap-1 text-xs text-[#1E90FF]">
+          <div className="flex items-center gap-1 text-xs text-[var(--tk-5)]">
             Start pairing <ArrowRight size={12} />
           </div>
         </button>
@@ -225,27 +225,27 @@ function DirectRtspStep({ onDone }: { onDone: (cameraId: string) => void }) {
         <h2 className="text-base font-medium">Add direct RTSP camera</h2>
         <ProgressIndicator current={1} />
       </div>
-      <p className="text-sm text-[#A3A3A3]">
+      <p className="text-sm text-[var(--tk-13)]">
         Use this when your NVR or camera is reachable from the cloud by a public RTSP URL.
       </p>
 
       <div className="space-y-3">
         <div className="space-y-1">
-          <label className="text-xs text-[#A3A3A3]">Camera name</label>
+          <label className="text-xs text-[var(--tk-13)]">Camera name</label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Front door"
-            className="w-full px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm focus:border-[#1E90FF] outline-none"
+            className="w-full px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm focus:border-[var(--tk-5)] outline-none"
           />
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs text-[#A3A3A3]">Site</label>
+          <label className="text-xs text-[var(--tk-13)]">Site</label>
           <select
             value={siteId}
             onChange={(e) => setSiteId(e.target.value)}
-            className="w-full px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm focus:border-[#1E90FF] outline-none"
+            className="w-full px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm focus:border-[var(--tk-5)] outline-none"
           >
             {(sites || []).map((s) => (
               <option key={s.id} value={s.id}>
@@ -259,20 +259,20 @@ function DirectRtspStep({ onDone }: { onDone: (cameraId: string) => void }) {
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs text-[#A3A3A3]">RTSP URL</label>
+          <label className="text-xs text-[var(--tk-13)]">RTSP URL</label>
           <input
             value={rtspUrl}
             onChange={(e) => setRtspUrl(e.target.value)}
             placeholder="rtsp://user:pass@ip:554/stream"
-            className="w-full px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm focus:border-[#1E90FF] outline-none font-mono"
+            className="w-full px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm focus:border-[var(--tk-5)] outline-none font-mono"
           />
-          <div className="text-xs text-[#666666]">
+          <div className="text-xs text-[var(--tk-12)]">
             This should be reachable from the worker or the deployed backend path that pulls it.
           </div>
         </div>
 
         {errorMsg && (
-          <div className="text-xs text-red-400 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md p-2">
+          <div className="text-xs text-red-400 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md p-2">
             {errorMsg}
           </div>
         )}
@@ -281,13 +281,13 @@ function DirectRtspStep({ onDone }: { onDone: (cameraId: string) => void }) {
           <button
             onClick={() => mutation.mutate()}
             disabled={disabled}
-            className="px-3 py-1.5 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] transition-colors disabled:opacity-50"
+            className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] transition-colors disabled:opacity-50"
           >
             {mutation.isPending ? "Adding..." : "Add camera"}
           </button>
           <button
             onClick={() => window.history.back()}
-            className="px-3 py-1.5 bg-[#1A1A1A] border border-[#2A2A2A] text-[#A3A3A3] hover:text-[#F5F5F5] rounded-md text-sm transition-colors"
+            className="px-3 py-1.5 bg-[var(--tk-6)] border border-[var(--tk-14)] text-[var(--tk-13)] hover:text-[var(--tk-1)] rounded-md text-sm transition-colors"
           >
             Back
           </button>
@@ -363,7 +363,7 @@ function PairStep({
         <h2 className="text-base font-medium">Generate pair code</h2>
         <ProgressIndicator current={1} />
       </div>
-      <p className="text-sm text-[#A3A3A3]">
+      <p className="text-sm text-[var(--tk-13)]">
         Create a one-time code and use it to start the agent on your home device.
       </p>
 
@@ -372,37 +372,37 @@ function PairStep({
           <button
             onClick={() => mutation.mutate()}
             disabled={mutation.isPending}
-            className="px-3 py-1.5 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] transition-colors disabled:opacity-50"
+            className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] transition-colors disabled:opacity-50"
           >
             {mutation.isPending ? "Generating..." : expired ? "Generate new code" : "Generate pair code"}
           </button>
           {errorMsg && (
-            <div className="text-xs text-red-400 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md p-2">
+            <div className="text-xs text-red-400 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md p-2">
               {errorMsg}
             </div>
           )}
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="bg-[#0D0D0D] border border-[#2A2A2A] rounded-lg p-4 text-center space-y-1">
-            <div className="font-mono text-3xl tracking-[0.4em] text-[#F5F5F5]">
+          <div className="bg-[var(--tk-11)] border border-[var(--tk-14)] rounded-lg p-4 text-center space-y-1">
+            <div className="font-mono text-3xl tracking-[0.4em] text-[var(--tk-1)]">
               {pairCode.code}
             </div>
-            <div className="text-xs text-[#A3A3A3]">
+            <div className="text-xs text-[var(--tk-13)]">
               {countdown ? <>expires in {countdown.label}</> : null}
             </div>
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs text-[#A3A3A3]">
+            <div className="text-xs text-[var(--tk-13)]">
               Run this on your home device (NAS / Pi / OpenWRT):
             </div>
-            <pre className="bg-[#0D0D0D] border border-[#2A2A2A] rounded-md p-3 text-xs text-[#F5F5F5] overflow-x-auto whitespace-pre">
+            <pre className="bg-[var(--tk-11)] border border-[var(--tk-14)] rounded-md p-3 text-xs text-[var(--tk-1)] overflow-x-auto whitespace-pre">
 {dockerCommand}
             </pre>
             <button
               onClick={handleCopy}
-              className="flex items-center gap-1.5 px-2.5 py-1 bg-[#1A1A1A] border border-[#2A2A2A] text-[#A3A3A3] hover:text-[#F5F5F5] rounded-md text-xs transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1 bg-[var(--tk-6)] border border-[var(--tk-14)] text-[var(--tk-13)] hover:text-[var(--tk-1)] rounded-md text-xs transition-colors"
             >
               {copied ? <Check size={12} /> : <Copy size={12} />}
               {copied ? "Copied" : "Copy command"}
@@ -412,7 +412,7 @@ function PairStep({
           <div className="flex gap-2 pt-2">
             <button
               onClick={onContinue}
-              className="px-3 py-1.5 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] transition-colors"
+              className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] transition-colors"
             >
               I&apos;ve started the agent — wait for it to connect
             </button>
@@ -460,15 +460,15 @@ function WaitStep({
         <ProgressIndicator current={2} />
       </div>
       <div className="flex items-center gap-3 py-4">
-        <Loader2 size={18} className="animate-spin text-[#1E90FF]" />
-        <div className="text-sm text-[#A3A3A3]">
+        <Loader2 size={18} className="animate-spin text-[var(--tk-5)]" />
+        <div className="text-sm text-[var(--tk-13)]">
           Listening for your agent... Make sure the agent container is running.
         </div>
       </div>
       <div className="flex gap-2">
         <button
           onClick={onLater}
-          className="px-3 py-1.5 bg-[#1A1A1A] border border-[#2A2A2A] text-[#A3A3A3] hover:text-[#F5F5F5] rounded-md text-sm transition-colors"
+          className="px-3 py-1.5 bg-[var(--tk-6)] border border-[var(--tk-14)] text-[var(--tk-13)] hover:text-[var(--tk-1)] rounded-md text-sm transition-colors"
         >
           I&apos;ll do this later
         </button>
@@ -515,7 +515,7 @@ function DiscoveredCameraCard({
 
   if (pending) {
     return (
-      <div className="border border-[#2A2A2A] bg-[#1A1A1A] rounded-md p-3 text-xs text-[#A3A3A3]">
+      <div className="border border-[var(--tk-14)] bg-[var(--tk-6)] rounded-md p-3 text-xs text-[var(--tk-13)]">
         Finding {name}&apos;s stream URL — the agent is resolving this
         automatically on your network. You can continue; it&apos;ll be ready
         in a few seconds.
@@ -524,34 +524,34 @@ function DiscoveredCameraCard({
   }
 
   return (
-    <div className="border border-[#2A2A2A] bg-[#1A1A1A] rounded-md p-3 space-y-2">
+    <div className="border border-[var(--tk-14)] bg-[var(--tk-6)] rounded-md p-3 space-y-2">
       <input
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="Camera name"
-        className="w-full px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm focus:border-[#1E90FF] outline-none"
+        className="w-full px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm focus:border-[var(--tk-5)] outline-none"
       />
-      <div className="text-xs text-[#666666] font-mono break-all">{device.xaddr}</div>
+      <div className="text-xs text-[var(--tk-12)] font-mono break-all">{device.xaddr}</div>
       <div className="flex gap-2">
         <input
           value={user}
           onChange={(e) => setUser(e.target.value)}
           placeholder="NVR username"
-          className="flex-1 px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm focus:border-[#1E90FF] outline-none"
+          className="flex-1 px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm focus:border-[var(--tk-5)] outline-none"
         />
         <input
           type="password"
           value={pass}
           onChange={(e) => setPass(e.target.value)}
           placeholder="NVR password"
-          className="flex-1 px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm focus:border-[#1E90FF] outline-none"
+          className="flex-1 px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm focus:border-[var(--tk-5)] outline-none"
         />
       </div>
       {errorMsg && <div className="text-xs text-red-400">{errorMsg}</div>}
       <button
         onClick={() => mutation.mutate()}
         disabled={!name || mutation.isPending}
-        className="px-3 py-1.5 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] transition-colors disabled:opacity-50"
+        className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] transition-colors disabled:opacity-50"
       >
         {mutation.isPending ? "Enabling..." : "Enable"}
       </button>
@@ -605,12 +605,12 @@ function RegisterStep({
         <h2 className="text-base font-medium">Add a camera</h2>
         <ProgressIndicator current={3} />
       </div>
-      <p className="text-sm text-[#A3A3A3]">
+      <p className="text-sm text-[var(--tk-13)]">
         Tell the agent which camera to pull from over your local network.
       </p>
 
       {discovering && !discovered && (
-        <div className="flex items-center gap-2 text-sm text-[#A3A3A3] py-2">
+        <div className="flex items-center gap-2 text-sm text-[var(--tk-13)] py-2">
           <Loader2 size={14} className="animate-spin" />
           Scanning your network for cameras…
         </div>
@@ -632,7 +632,7 @@ function RegisterStep({
       )}
 
       {!hasDiscovered && !discovering && (
-        <p className="text-sm text-[#A3A3A3]">
+        <p className="text-sm text-[var(--tk-13)]">
           No cameras found automatically — enter the RTSP URL manually below.
         </p>
       )}
@@ -640,7 +640,7 @@ function RegisterStep({
       {hasDiscovered && !showManual && (
         <button
           onClick={() => setShowManual(true)}
-          className="text-sm underline text-[#A3A3A3] hover:text-[#F5F5F5]"
+          className="text-sm underline text-[var(--tk-13)] hover:text-[var(--tk-1)]"
         >
           I don&apos;t see my camera — enter manually
         </button>
@@ -649,21 +649,21 @@ function RegisterStep({
       {(showManual || !hasDiscovered) && (
       <div className="space-y-3">
         <div className="space-y-1">
-          <label className="text-xs text-[#A3A3A3]">Camera name</label>
+          <label className="text-xs text-[var(--tk-13)]">Camera name</label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Front door"
-            className="w-full px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm focus:border-[#1E90FF] outline-none"
+            className="w-full px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm focus:border-[var(--tk-5)] outline-none"
           />
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs text-[#A3A3A3]">Site</label>
+          <label className="text-xs text-[var(--tk-13)]">Site</label>
           <select
             value={siteId}
             onChange={(e) => setSiteId(e.target.value)}
-            className="w-full px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm focus:border-[#1E90FF] outline-none"
+            className="w-full px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm focus:border-[var(--tk-5)] outline-none"
           >
             {(sites || []).map((s) => (
               <option key={s.id} value={s.id}>
@@ -677,38 +677,38 @@ function RegisterStep({
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs text-[#A3A3A3]">RTSP URL (on your LAN)</label>
+          <label className="text-xs text-[var(--tk-13)]">RTSP URL (on your LAN)</label>
           <input
             value={rtspUrl}
             onChange={(e) => setRtspUrl(e.target.value)}
             placeholder="rtsp://192.168.1.10:554/Streaming/Channels/101"
-            className="w-full px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm focus:border-[#1E90FF] outline-none font-mono"
+            className="w-full px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm focus:border-[var(--tk-5)] outline-none font-mono"
           />
-          <div className="text-xs text-[#666666]">
+          <div className="text-xs text-[var(--tk-12)]">
             Find this in your NVR&apos;s network settings, or check the brand templates below.
           </div>
         </div>
 
-        <details className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-md">
-          <summary className="cursor-pointer px-3 py-2 text-xs text-[#A3A3A3] hover:text-[#F5F5F5]">
+        <details className="bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md">
+          <summary className="cursor-pointer px-3 py-2 text-xs text-[var(--tk-13)] hover:text-[var(--tk-1)]">
             Brand templates
           </summary>
           <div className="px-3 pb-3 space-y-2 text-xs">
             <div>
-              <div className="text-[#A3A3A3]">CP Plus</div>
-              <code className="text-[#1E90FF] break-all">
+              <div className="text-[var(--tk-13)]">CP Plus</div>
+              <code className="text-[var(--tk-5)] break-all">
                 rtsp://admin:&lt;password&gt;@&lt;nvr-ip&gt;:554/cam/realmonitor?channel=1&amp;subtype=0
               </code>
             </div>
             <div>
-              <div className="text-[#A3A3A3]">Hikvision</div>
-              <code className="text-[#1E90FF] break-all">
+              <div className="text-[var(--tk-13)]">Hikvision</div>
+              <code className="text-[var(--tk-5)] break-all">
                 rtsp://admin:&lt;password&gt;@&lt;nvr-ip&gt;:554/Streaming/Channels/101
               </code>
             </div>
             <div>
-              <div className="text-[#A3A3A3]">Dahua</div>
-              <code className="text-[#1E90FF] break-all">
+              <div className="text-[var(--tk-13)]">Dahua</div>
+              <code className="text-[var(--tk-5)] break-all">
                 rtsp://admin:&lt;password&gt;@&lt;nvr-ip&gt;:554/cam/realmonitor?channel=1&amp;subtype=0
               </code>
             </div>
@@ -716,7 +716,7 @@ function RegisterStep({
         </details>
 
         {errorMsg && (
-          <div className="text-xs text-red-400 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md p-2">
+          <div className="text-xs text-red-400 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md p-2">
             {errorMsg}
           </div>
         )}
@@ -725,7 +725,7 @@ function RegisterStep({
           <button
             onClick={() => mutation.mutate()}
             disabled={disabled}
-            className="px-3 py-1.5 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] transition-colors disabled:opacity-50"
+            className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] transition-colors disabled:opacity-50"
           >
             {mutation.isPending ? "Adding..." : "Add camera"}
           </button>
@@ -754,8 +754,8 @@ function ClaimStep({ onDone }: { onDone: (agentId: string) => void }) {
   return (
     <Card>
       <h2 className="text-base font-medium">Enter device code</h2>
-      <p className="text-sm text-[#A3A3A3]">
-        Your device displays a code like <span className="font-mono text-[#F5F5F5]">NW-4829</span> on its
+      <p className="text-sm text-[var(--tk-13)]">
+        Your device displays a code like <span className="font-mono text-[var(--tk-1)]">NW-4829</span> on its
         screen or logs. Enter it below to link it to your account.
       </p>
       <div className="space-y-3">
@@ -764,10 +764,10 @@ function ClaimStep({ onDone }: { onDone: (agentId: string) => void }) {
           onChange={(e) => setCode(e.target.value.replace(/[^0-9nwNW-]/g, ""))}
           placeholder="NW-0000"
           maxLength={7}
-          className="w-full px-4 py-3 bg-[#0D0D0D] border border-[#2A2A2A] rounded-lg font-mono text-2xl tracking-[0.4em] text-center text-[#F5F5F5] focus:outline-none focus:border-[#1E90FF] uppercase"
+          className="w-full px-4 py-3 bg-[var(--tk-11)] border border-[var(--tk-14)] rounded-lg font-mono text-2xl tracking-[0.4em] text-center text-[var(--tk-1)] focus:outline-none focus:border-[var(--tk-5)] uppercase"
         />
         {errorMsg && (
-          <div className="text-xs text-red-400 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md p-2">
+          <div className="text-xs text-red-400 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md p-2">
             {errorMsg}
           </div>
         )}
@@ -775,20 +775,20 @@ function ClaimStep({ onDone }: { onDone: (agentId: string) => void }) {
           <button
             onClick={() => mutation.mutate()}
             disabled={code.replace("NW-", "").replace("nw-", "").length < 4 || mutation.isPending}
-            className="px-4 py-2 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] transition-colors disabled:opacity-50 flex items-center gap-2"
+            className="glass-btn px-4 py-2 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] transition-colors disabled:opacity-50 flex items-center gap-2"
           >
             {mutation.isPending && <Loader2 size={14} className="animate-spin" />}
             {mutation.isPending ? "Linking..." : "Link device"}
           </button>
           <Link
             href="/cameras"
-            className="px-4 py-2 bg-[#1A1A1A] border border-[#2A2A2A] text-[#A3A3A3] hover:text-[#F5F5F5] rounded-md text-sm transition-colors"
+            className="px-4 py-2 bg-[var(--tk-6)] border border-[var(--tk-14)] text-[var(--tk-13)] hover:text-[var(--tk-1)] rounded-md text-sm transition-colors"
           >
             Cancel
           </Link>
         </div>
       </div>
-      <div className="text-xs text-[#666666] border-t border-[#2A2A2A] pt-3">
+      <div className="text-xs text-[var(--tk-12)] border-t border-[var(--tk-14)] pt-3">
         The code is shown on your device&apos;s display or in its startup logs.
         It expires after 10 minutes — restart the device to get a new one.
       </div>
@@ -809,10 +809,10 @@ function DoneStep({ cameraId }: { cameraId: string | null }) {
   return (
     <Card>
       <div className="flex flex-col items-center gap-3 py-6">
-        <div className="h-12 w-12 rounded-full bg-[#1E90FF]/15 border border-[#1E90FF] flex items-center justify-center">
-          <Check size={24} className="text-[#1E90FF]" />
+        <div className="h-12 w-12 rounded-full bg-[var(--tk-5)]/15 border border-[var(--tk-5)] flex items-center justify-center">
+          <Check size={24} className="text-[var(--tk-5)]" />
         </div>
-        <div className="text-sm text-[#F5F5F5]">Camera connected. Heading to dashboard...</div>
+        <div className="text-sm text-[var(--tk-1)]">Camera connected. Heading to dashboard...</div>
       </div>
     </Card>
   );

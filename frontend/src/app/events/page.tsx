@@ -90,7 +90,7 @@ export default function EventsPage() {
         <select
           value={eventType}
           onChange={(e) => { setEventType(e.target.value); setPage(1); }}
-          className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5]"
+          className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)]"
         >
           <option value="">All types</option>
           <option value="person">Person</option>
@@ -102,7 +102,7 @@ export default function EventsPage() {
         <select
           value={severity}
           onChange={(e) => { setSeverity(e.target.value); setPage(1); }}
-          className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5]"
+          className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)]"
         >
           <option value="">All severity</option>
           <option value="critical">Critical</option>
@@ -113,7 +113,7 @@ export default function EventsPage() {
         <select
           value={status}
           onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-          className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5]"
+          className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)]"
         >
           <option value="open">Open (needs attention)</option>
           <option value="new">Unacknowledged</option>
@@ -125,7 +125,7 @@ export default function EventsPage() {
       </div>
 
       {/* Event List */}
-      <div className="bg-[#111111] rounded-lg border border-[#2A2A2A] overflow-hidden">
+      <div className="bg-[var(--tk-16)] rounded-lg border border-[var(--tk-14)] overflow-hidden">
         {isError && <div className="p-3"><QueryError error={error} onRetry={refetch} what="events" /></div>}
         {isLoading && (
           <div className="p-3 space-y-2">
@@ -136,26 +136,26 @@ export default function EventsPage() {
         )}
         {!isLoading && !isError && events.length === 0 && (
           <div className="p-10 text-center">
-            <p className="text-sm text-[#A3A3A3]">Nothing here yet.</p>
-            <p className="mt-1 text-xs text-[#666666]">
+            <p className="text-sm text-[var(--tk-13)]">Nothing here yet.</p>
+            <p className="mt-1 text-xs text-[var(--tk-12)]">
               When a camera spots something, it shows up here with a snapshot and description.
             </p>
           </div>
         )}
-        <div className="divide-y divide-[#2A2A2A]">
+        <div className="divide-y divide-[var(--tk-14)]">
           {events.map((event: Event) => (
             <Link
               key={event.id}
               href={`/events/${event.id}`}
-              className="px-4 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 hover:bg-[#1A1A1A] transition-colors"
+              className="px-4 py-3 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 hover:bg-[var(--tk-6)] transition-colors"
             >
-              <div className="w-20 text-xs text-[#666666] font-mono shrink-0">
+              <div className="w-20 text-xs text-[var(--tk-12)] font-mono shrink-0">
                 {new Date(event.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
               </div>
               <div className="w-28 text-sm capitalize truncate shrink-0">{event.event_type.replace("_", " ")}</div>
               <SeverityBadge severity={event.severity} />
-              <div className="hidden md:block w-12 text-xs text-[#666666]">{(event.confidence * 100).toFixed(0)}%</div>
-              <div className="basis-full sm:basis-auto sm:flex-1 text-xs text-[#A3A3A3] truncate order-last sm:order-none">{event.description}</div>
+              <div className="hidden md:block w-12 text-xs text-[var(--tk-12)]">{(event.confidence * 100).toFixed(0)}%</div>
+              <div className="basis-full sm:basis-auto sm:flex-1 text-xs text-[var(--tk-13)] truncate order-last sm:order-none">{event.description}</div>
               {/* Workflow lane — "did somebody deal with it?". Deliberately
                   separate from the feedback lane below, which answers the
                   different question of whether the DETECTION was right. */}
@@ -192,19 +192,19 @@ export default function EventsPage() {
                       Resolve
                     </button>
                   ) : (
-                    <span className="px-2 py-0.5 rounded text-xs text-[#A3A3A3] bg-[#1A1A1A]">
+                    <span className="px-2 py-0.5 rounded text-xs text-[var(--tk-13)] bg-[var(--tk-6)]">
                       acknowledged
                     </span>
                   )
                 ) : (
-                  <span className="px-2 py-0.5 rounded text-xs text-[#666666] bg-[#1A1A1A]">
+                  <span className="px-2 py-0.5 rounded text-xs text-[var(--tk-12)] bg-[var(--tk-6)]">
                     {event.status}
                   </span>
                 )}
               </div>
               <div className="flex items-center gap-1">
                 {event.feedback ? (
-                  <span className="text-xs text-[#666666] px-2 py-0.5 bg-[#1A1A1A] rounded">
+                  <span className="text-xs text-[var(--tk-12)] px-2 py-0.5 bg-[var(--tk-6)] rounded">
                     {event.feedback}
                   </span>
                 ) : canFeedback ? (
@@ -233,7 +233,7 @@ export default function EventsPage() {
                     </button>
                   </>
                 ) : (
-                  <span className="text-xs text-[#666666]">pending</span>
+                  <span className="text-xs text-[var(--tk-12)]">pending</span>
                 )}
               </div>
             </Link>
@@ -243,14 +243,14 @@ export default function EventsPage() {
 
       {/* Pagination */}
       <div className="flex items-center justify-between">
-        <span className="text-xs text-[#666666]">
+        <span className="text-xs text-[var(--tk-12)]">
           Page {page} of {totalPages} ({data?.total || 0} events)
         </span>
         <div className="flex gap-2">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page === 1}
-            className="p-2.5 sm:p-1.5 rounded bg-[#1A1A1A] disabled:opacity-30 transition-colors hover:bg-[#222222]"
+            className="p-2.5 sm:p-1.5 rounded bg-[var(--tk-6)] disabled:opacity-30 transition-colors hover:bg-[var(--tk-79)]"
             aria-label="Previous page"
           >
             <ChevronLeft size={18} />
@@ -258,7 +258,7 @@ export default function EventsPage() {
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page === totalPages}
-            className="p-2.5 sm:p-1.5 rounded bg-[#1A1A1A] disabled:opacity-30 transition-colors hover:bg-[#222222]"
+            className="p-2.5 sm:p-1.5 rounded bg-[var(--tk-6)] disabled:opacity-30 transition-colors hover:bg-[var(--tk-79)]"
             aria-label="Next page"
           >
             <ChevronRight size={18} />

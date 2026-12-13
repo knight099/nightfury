@@ -609,10 +609,10 @@ export default function TestCameraPageV2() {
 
   const severityColor = (s: string) => {
     switch (s) {
-      case "critical": return "text-[oklch(70.4%_0.191_22.216)]";
-      case "high": return "text-[oklch(82.8%_0.189_84.429)]";
-      case "medium": return "text-[oklch(82.8%_0.189_84.429)]";
-      default: return "text-[oklch(79.2%_0.209_151.711)]";
+      case "critical": return "text-[var(--tk-30)]";
+      case "high": return "text-[var(--tk-68)]";
+      case "medium": return "text-[var(--tk-68)]";
+      default: return "text-[var(--tk-40)]";
     }
   };
 
@@ -623,12 +623,12 @@ export default function TestCameraPageV2() {
     <div className="max-w-[1400px] mx-auto px-12 pt-12 pb-20">
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <h1 className="text-xl font-bold text-[oklch(97%_0.005_265)]">Test Camera — AI Analysis</h1>
+        <h1 className="text-xl font-bold text-[var(--tk-42)]">Test Camera — AI Analysis</h1>
         <div className="flex gap-2 flex-wrap">
           <select
             value={sceneType}
             onChange={(e) => setSceneType(e.target.value)}
-            className="px-3 py-1.5 bg-[oklch(15%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-md text-sm text-[oklch(97%_0.005_265)] focus:outline-none focus:border-[oklch(85%_0.16_84)]"
+            className="px-3 py-1.5 bg-[var(--tk-24)] border border-[var(--tk-23)] rounded-md text-sm text-[var(--tk-42)] focus:outline-none focus:border-[var(--tk-26)]"
           >
             {SCENE_TYPES.map((t) => (
               <option key={t.value} value={t.value}>{t.label}</option>
@@ -637,7 +637,7 @@ export default function TestCameraPageV2() {
           <select
             value={aiProvider}
             onChange={(e) => setAiProvider(e.target.value as AIProvider)}
-            className="px-3 py-1.5 bg-[oklch(15%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-md text-sm text-[oklch(97%_0.005_265)] focus:outline-none focus:border-[oklch(85%_0.16_84)]"
+            className="px-3 py-1.5 bg-[var(--tk-24)] border border-[var(--tk-23)] rounded-md text-sm text-[var(--tk-42)] focus:outline-none focus:border-[var(--tk-26)]"
             title="Frame analysis provider"
           >
             {AI_PROVIDERS.map((provider) => (
@@ -648,8 +648,8 @@ export default function TestCameraPageV2() {
             onClick={() => setContextEditing(true)}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm transition-colors ${
               useContext
-                ? "bg-[oklch(85%_0.16_84)]/20 text-[oklch(85%_0.16_84)] border border-[oklch(85%_0.16_84)]"
-                : "bg-[oklch(15%_0.015_265)] text-[oklch(85%_0.005_265)] border border-[oklch(22%_0.015_265)] hover:text-[oklch(97%_0.005_265)]"
+                ? "bg-[var(--tk-gold-fill)]/20 text-[var(--tk-26)] border border-[var(--tk-26)]"
+                : "bg-[var(--tk-24)] text-[var(--tk-69)] border border-[var(--tk-23)] hover:text-[var(--tk-42)]"
             }`}
           >
             <MapPin size={14} /> Scene Context {useContext ? "ON" : "OFF"}
@@ -657,7 +657,7 @@ export default function TestCameraPageV2() {
           {!streaming ? (
             <button
               onClick={startCamera}
-              className="flex items-center gap-2 px-3 py-1.5 bg-[oklch(85%_0.16_84)] text-white rounded-md text-sm hover:bg-[oklch(82.8%_0.189_84.429)] transition-colors"
+              className="glass-btn flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-gold-fill)] text-white rounded-md text-sm hover:bg-[var(--tk-68)] transition-colors"
             >
               <Camera size={16} /> Start Camera
             </button>
@@ -666,7 +666,7 @@ export default function TestCameraPageV2() {
               <button
                 onClick={captureAndAnalyze}
                 disabled={analyzing || combinedCapturing}
-                className="flex items-center gap-2 px-3 py-1.5 bg-[oklch(85%_0.16_84)] text-white rounded-md text-sm hover:bg-[oklch(82.8%_0.189_84.429)] disabled:opacity-50 transition-colors"
+                className="glass-btn flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-gold-fill)] text-white rounded-md text-sm hover:bg-[var(--tk-68)] disabled:opacity-50 transition-colors"
               >
                 {analyzing ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
                 {analyzing ? "Analyzing..." : "Capture"}
@@ -674,7 +674,7 @@ export default function TestCameraPageV2() {
               <button
                 onClick={captureWithAudio}
                 disabled={analyzing || combinedCapturing}
-                className="flex items-center gap-2 px-3 py-1.5 bg-[oklch(15%_0.015_265)] text-[oklch(85%_0.005_265)] border border-[oklch(22%_0.015_265)] rounded-md text-sm hover:text-[oklch(97%_0.005_265)] hover:border-[oklch(85%_0.16_84)] disabled:opacity-50 transition-colors"
+                className="flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-24)] text-[var(--tk-69)] border border-[var(--tk-23)] rounded-md text-sm hover:text-[var(--tk-42)] hover:border-[var(--tk-26)] disabled:opacity-50 transition-colors"
                 title="Capture frame + 4s audio simultaneously"
               >
                 {combinedCapturing
@@ -686,15 +686,15 @@ export default function TestCameraPageV2() {
                 onClick={toggleAuto}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm transition-colors ${
                   autoMode
-                    ? "bg-[oklch(79.2%_0.209_151.711)] text-black"
-                    : "bg-[oklch(15%_0.015_265)] text-[oklch(85%_0.005_265)] border border-[oklch(22%_0.015_265)] hover:text-[oklch(97%_0.005_265)]"
+                    ? "bg-[var(--tk-40)] text-black"
+                    : "bg-[var(--tk-24)] text-[var(--tk-69)] border border-[var(--tk-23)] hover:text-[var(--tk-42)]"
                 }`}
               >
                 <Play size={16} /> {autoMode ? "Auto ON" : "Auto"}
               </button>
               <button
                 onClick={stopCamera}
-                className="flex items-center gap-2 px-3 py-1.5 bg-[oklch(15%_0.015_265)] text-[oklch(85%_0.005_265)] border border-[oklch(22%_0.015_265)] rounded-md text-sm hover:text-[oklch(70.4%_0.191_22.216)] transition-colors"
+                className="flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-24)] text-[var(--tk-69)] border border-[var(--tk-23)] rounded-md text-sm hover:text-[var(--tk-30)] transition-colors"
               >
                 <Square size={16} /> Stop
               </button>
@@ -711,20 +711,20 @@ export default function TestCameraPageV2() {
         />
       )}
 
-      {error && <p className="text-sm text-red-400 bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg p-3">{error}</p>}
+      {error && <p className="text-sm text-red-400 bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-lg p-3">{error}</p>}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-3">
-          <div className="relative bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg overflow-hidden aspect-video">
+          <div className="relative bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-lg overflow-hidden aspect-video">
             <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
             {!streaming && (
               <div className="absolute inset-0 flex items-center justify-center">
-                <p className="text-[oklch(55%_0.01_265)] text-sm">Click &quot;Start Camera&quot; to begin</p>
+                <p className="text-[var(--tk-22)] text-sm">Click &quot;Start Camera&quot; to begin</p>
               </div>
             )}
             {(analyzing || combinedCapturing) && (
               <div className="absolute top-2 right-2 flex items-center gap-1.5">
-                <div className="bg-[oklch(85%_0.16_84)] text-white text-xs px-2 py-1 rounded animate-pulse flex items-center gap-1">
+                <div className="bg-[var(--tk-gold-fill)] text-white text-xs px-2 py-1 rounded animate-pulse flex items-center gap-1">
                   {combinedCapturing && <Mic size={11} />}
                   {combinedCapturing ? `Recording ${combinedCountdown}s…` : "Analyzing…"}
                 </div>
@@ -820,22 +820,22 @@ export default function TestCameraPageV2() {
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div className="bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg p-2 text-xs space-y-0.5">
+            <div className="bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-lg p-2 text-xs space-y-0.5">
               <div className="flex items-center justify-between">
-                <span className="text-[oklch(55%_0.01_265)] uppercase text-[10px]">Session</span>
-                <a href="/app/usage" className="text-[10px] text-[oklch(85%_0.16_84)] hover:underline">All-time →</a>
+                <span className="text-[var(--tk-22)] uppercase text-[10px]">Session</span>
+                <a href="/app/usage" className="text-[10px] text-[var(--tk-26)] hover:underline">All-time →</a>
               </div>
-              <div className="text-[oklch(85%_0.005_265)]">
-                <span className="text-[oklch(97%_0.005_265)]">{formatDuration(Date.now() - sessionStartedAt)}</span> · {sessionStats.calls} calls · <span className="text-[oklch(79.2%_0.209_151.711)]">${sessionStats.cost_usd.toFixed(4)}</span>
+              <div className="text-[var(--tk-69)]">
+                <span className="text-[var(--tk-42)]">{formatDuration(Date.now() - sessionStartedAt)}</span> · {sessionStats.calls} calls · <span className="text-[var(--tk-40)]">${sessionStats.cost_usd.toFixed(4)}</span>
               </div>
-              <div className="text-[oklch(55%_0.01_265)] text-[10px]">{sessionStats.total_tokens.toLocaleString()} tokens · avg {sessionStats.calls ? Math.round(sessionStats.total_latency_ms / sessionStats.calls) : 0}ms</div>
+              <div className="text-[var(--tk-22)] text-[10px]">{sessionStats.total_tokens.toLocaleString()} tokens · avg {sessionStats.calls ? Math.round(sessionStats.total_latency_ms / sessionStats.calls) : 0}ms</div>
             </div>
-            <div className="bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg p-2 text-xs space-y-0.5">
-              <span className="text-[oklch(55%_0.01_265)] uppercase text-[10px]">Config</span>
-              <div className="text-[oklch(85%_0.005_265)]">
-                <span className="text-[oklch(85%_0.16_84)] capitalize">{sceneType.replace(/_/g, " ")}</span> · Context <span className={useContext ? "text-[oklch(79.2%_0.209_151.711)]" : "text-[oklch(55%_0.01_265)]"}>{useContext ? "ON" : "OFF"}</span>
+            <div className="bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-lg p-2 text-xs space-y-0.5">
+              <span className="text-[var(--tk-22)] uppercase text-[10px]">Config</span>
+              <div className="text-[var(--tk-69)]">
+                <span className="text-[var(--tk-26)] capitalize">{sceneType.replace(/_/g, " ")}</span> · Context <span className={useContext ? "text-[var(--tk-40)]" : "text-[var(--tk-22)]"}>{useContext ? "ON" : "OFF"}</span>
               </div>
-              <div className="text-[oklch(55%_0.01_265)] text-[10px]">
+              <div className="text-[var(--tk-22)] text-[10px]">
                 {aiProvider === "ollama" ? "Ollama qwen3.5:cloud" : aiProvider === "gemini" ? "Gemini 2.5 Flash" : "Local YOLO + Pose"}
               </div>
             </div>
@@ -845,16 +845,16 @@ export default function TestCameraPageV2() {
         </div>
 
         {/* Chat & event log panel */}
-        <div className="flex flex-col h-[calc(100vh-180px)] bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg overflow-hidden">
-          <div className="px-3 py-2 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+        <div className="flex flex-col h-[calc(100vh-180px)] bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-lg overflow-hidden">
+          <div className="px-3 py-2 border-b border-[var(--tk-23)] flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <MessageSquare size={16} className="text-[oklch(85%_0.16_84)]" />
-              <h3 className="text-sm font-semibold text-[oklch(97%_0.005_265)]">Live Chat & Events</h3>
+              <MessageSquare size={16} className="text-[var(--tk-26)]" />
+              <h3 className="text-sm font-semibold text-[var(--tk-42)]">Live Chat & Events</h3>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-[oklch(55%_0.01_265)]">{sessionStats.calls} calls · ${sessionStats.cost_usd.toFixed(4)}</span>
+              <span className="text-[10px] text-[var(--tk-22)]">{sessionStats.calls} calls · ${sessionStats.cost_usd.toFixed(4)}</span>
               {(eventLog.length > 0 || chatHistory.length > 0) && (
-                <button onClick={() => { setEventLog([]); setChatHistory([]); }} className="text-[oklch(55%_0.01_265)] hover:text-[oklch(70.4%_0.191_22.216)] transition-colors" title="Clear all">
+                <button onClick={() => { setEventLog([]); setChatHistory([]); }} className="text-[var(--tk-22)] hover:text-[var(--tk-30)] transition-colors" title="Clear all">
                   <Trash2 size={12} />
                 </button>
               )}
@@ -863,7 +863,7 @@ export default function TestCameraPageV2() {
 
           <div ref={chatScrollRef} className="flex-1 overflow-y-auto p-3 space-y-3">
             {eventLog.length === 0 && chatHistory.length === 0 && (
-              <div className="text-center text-xs text-[oklch(55%_0.01_265)] py-8 space-y-2">
+              <div className="text-center text-xs text-[var(--tk-22)] py-8 space-y-2">
                 <p>Capture a frame to see AI analysis here.</p>
                 <p>Use &quot;Capture + Audio&quot; to analyze both simultaneously.</p>
               </div>
@@ -871,7 +871,7 @@ export default function TestCameraPageV2() {
 
             {eventLog.length > 0 && (
               <div className="space-y-2">
-                <div className="text-[10px] text-[oklch(55%_0.01_265)] uppercase tracking-wide">Recent Captures (oldest first)</div>
+                <div className="text-[10px] text-[var(--tk-22)] uppercase tracking-wide">Recent Captures (oldest first)</div>
                 {eventLog.map((entry, idx) => (
                   <EventLogItem key={`${entry.captured_at}-${idx}`} entry={entry} severityColor={severityColor} />
                 ))}
@@ -879,11 +879,11 @@ export default function TestCameraPageV2() {
             )}
 
             {chatHistory.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-[oklch(22%_0.015_265)]">
-                <div className="text-[10px] text-[oklch(55%_0.01_265)] uppercase tracking-wide">Conversation</div>
+              <div className="space-y-2 pt-2 border-t border-[var(--tk-23)]">
+                <div className="text-[10px] text-[var(--tk-22)] uppercase tracking-wide">Conversation</div>
                 {chatHistory.map((msg, idx) => (
                   <div key={idx} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                    <div className={`max-w-[85%] rounded-lg p-2 text-xs ${msg.role === "user" ? "bg-[oklch(85%_0.16_84)] text-white" : "bg-[oklch(15%_0.015_265)] text-[oklch(97%_0.005_265)] border border-[oklch(22%_0.015_265)]"}`}>
+                    <div className={`max-w-[85%] rounded-lg p-2 text-xs ${msg.role === "user" ? "bg-[var(--tk-gold-fill)] text-white" : "bg-[var(--tk-24)] text-[var(--tk-42)] border border-[var(--tk-23)]"}`}>
                       <p className="whitespace-pre-wrap wrap-break-word">{msg.content}</p>
                       {msg.meta && <p className="mt-1 text-[9px] opacity-60">{msg.meta.total_tokens} tok · {msg.meta.latency_ms}ms</p>}
                     </div>
@@ -891,7 +891,7 @@ export default function TestCameraPageV2() {
                 ))}
                 {chatLoading && (
                   <div className="flex justify-start">
-                    <div className="bg-[oklch(15%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg p-2 text-xs text-[oklch(85%_0.005_265)] flex items-center gap-2">
+                    <div className="bg-[var(--tk-24)] border border-[var(--tk-23)] rounded-lg p-2 text-xs text-[var(--tk-69)] flex items-center gap-2">
                       <Loader2 size={12} className="animate-spin" /> Thinking...
                     </div>
                   </div>
@@ -900,11 +900,11 @@ export default function TestCameraPageV2() {
             )}
           </div>
 
-          <div className="border-t border-[oklch(22%_0.015_265)] p-2 space-y-2">
+          <div className="border-t border-[var(--tk-23)] p-2 space-y-2">
             <div className="flex flex-wrap gap-1">
               {["What's happening now?", "Any safety concerns?", "Count people and objects", "Summarize the last 5 captures"].map((q) => (
                 <button key={q} onClick={() => sendChat(q)} disabled={chatLoading}
-                  className="text-[10px] px-2 py-1 bg-[oklch(15%_0.015_265)] text-[oklch(85%_0.005_265)] border border-[oklch(22%_0.015_265)] rounded hover:text-[oklch(97%_0.005_265)] hover:border-[oklch(85%_0.16_84)] transition-colors disabled:opacity-50">
+                  className="text-[10px] px-2 py-1 bg-[var(--tk-24)] text-[var(--tk-69)] border border-[var(--tk-23)] rounded hover:text-[var(--tk-42)] hover:border-[var(--tk-26)] transition-colors disabled:opacity-50">
                   {q}
                 </button>
               ))}
@@ -913,15 +913,15 @@ export default function TestCameraPageV2() {
               <input
                 type="text" value={chatInput} onChange={(e) => setChatInput(e.target.value)}
                 placeholder="Ask about the scene..." disabled={chatLoading}
-                className="flex-1 px-3 py-1.5 text-xs bg-[oklch(17%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded text-[oklch(97%_0.005_265)] placeholder-[oklch(55%_0.01_265)] focus:outline-none focus:border-[oklch(85%_0.16_84)] disabled:opacity-50"
+                className="flex-1 px-3 py-1.5 text-xs bg-[var(--tk-33)] border border-[var(--tk-23)] rounded text-[var(--tk-42)] placeholder-[var(--tk-22)] focus:outline-none focus:border-[var(--tk-26)] disabled:opacity-50"
               />
               <button type="button" onClick={() => sendChat(chatInput || "What do you see in the current frame?", true)}
                 disabled={chatLoading || !lastFrameRef.current}
-                className="px-2 py-1.5 bg-[oklch(15%_0.015_265)] text-[oklch(85%_0.005_265)] border border-[oklch(22%_0.015_265)] rounded hover:text-[oklch(85%_0.16_84)] disabled:opacity-30 transition-colors" title="Send with current frame">
+                className="px-2 py-1.5 bg-[var(--tk-24)] text-[var(--tk-69)] border border-[var(--tk-23)] rounded hover:text-[var(--tk-26)] disabled:opacity-30 transition-colors" title="Send with current frame">
                 <Camera size={14} />
               </button>
               <button type="submit" disabled={chatLoading || !chatInput.trim()}
-                className="px-3 py-1.5 bg-[oklch(85%_0.16_84)] text-white rounded hover:bg-[oklch(82.8%_0.189_84.429)] disabled:opacity-50 transition-colors">
+                className="glass-btn px-3 py-1.5 bg-[var(--tk-gold-fill)] text-white rounded hover:bg-[var(--tk-68)] disabled:opacity-50 transition-colors">
                 <Send size={14} />
               </button>
             </form>
@@ -945,9 +945,9 @@ function formatDuration(ms: number): string {
 }
 
 const SOURCE_BADGE: Record<string, string> = {
-  combined: "bg-[oklch(85%_0.16_84)]/20 text-[oklch(85%_0.16_84)] border-[oklch(85%_0.16_84)]/30",
-  visual:   "bg-[oklch(79.2%_0.209_151.711)]/10 text-[oklch(79.2%_0.209_151.711)] border-[oklch(79.2%_0.209_151.711)]/20",
-  audio:    "bg-[oklch(82.8%_0.189_84.429)]/10 text-[oklch(82.8%_0.189_84.429)] border-[oklch(82.8%_0.189_84.429)]/20",
+  combined: "bg-[var(--tk-gold-fill)]/20 text-[var(--tk-26)] border-[var(--tk-26)]/30",
+  visual:   "bg-[var(--tk-40)]/10 text-[var(--tk-40)] border-[var(--tk-40)]/20",
+  audio:    "bg-[var(--tk-68)]/10 text-[var(--tk-68)] border-[var(--tk-68)]/20",
 };
 
 function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severityColor: (s: string) => string }) {
@@ -958,43 +958,43 @@ function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severity
   const totalObjects = (r.objects?.boxes || 0) + (r.objects?.bags || 0) + (r.objects?.pallets || 0) + (r.objects?.packages || 0);
 
   return (
-    <div className="bg-[oklch(15%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg p-2 space-y-1.5">
+    <div className="bg-[var(--tk-24)] border border-[var(--tk-23)] rounded-lg p-2 space-y-1.5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] text-[oklch(55%_0.01_265)] font-mono">{time}</span>
+          <span className="text-[10px] text-[var(--tk-22)] font-mono">{time}</span>
           {entry.source === "local" && (
-            <span className="text-[10px] text-[oklch(78%_0.15_300)] border border-[oklch(78%_0.15_300)]/20 rounded px-1" title="Handled by local YOLO — no Gemini call">
+            <span className="text-[10px] text-[var(--tk-77)] border border-[var(--tk-77)]/20 rounded px-1" title="Handled by local YOLO — no Gemini call">
               YOLO (local)
             </span>
           )}
           {entry.source === "gemini" && entry.escalationReason && (
-            <span className="text-[10px] text-[oklch(82.8%_0.189_84.429)] border border-[oklch(82.8%_0.189_84.429)]/20 rounded px-1" title={entry.escalationReason}>
+            <span className="text-[10px] text-[var(--tk-68)] border border-[var(--tk-68)]/20 rounded px-1" title={entry.escalationReason}>
               fell back to Gemini
             </span>
           )}
           {entry.source === "ollama" && (
-            <span className="text-[10px] text-[oklch(79.2%_0.209_151.711)] border border-[oklch(79.2%_0.209_151.711)]/20 rounded px-1" title={entry.escalationReason || "Analyzed by Ollama Cloud"}>
+            <span className="text-[10px] text-[var(--tk-40)] border border-[var(--tk-40)]/20 rounded px-1" title={entry.escalationReason || "Analyzed by Ollama Cloud"}>
               Ollama (MiniMax M3)
             </span>
           )}
-          {c && <span className="text-[10px] text-[oklch(85%_0.16_84)] border border-[oklch(85%_0.16_84)]/20 rounded px-1 flex items-center gap-0.5"><Camera size={9} /><Mic size={9} /> combined</span>}
-          {a && !c && <span className="text-[10px] text-[oklch(82.8%_0.189_84.429)] border border-[oklch(82.8%_0.189_84.429)]/20 rounded px-1 flex items-center gap-0.5"><Mic size={9} /> audio</span>}
+          {c && <span className="text-[10px] text-[var(--tk-26)] border border-[var(--tk-26)]/20 rounded px-1 flex items-center gap-0.5"><Camera size={9} /><Mic size={9} /> combined</span>}
+          {a && !c && <span className="text-[10px] text-[var(--tk-68)] border border-[var(--tk-68)]/20 rounded px-1 flex items-center gap-0.5"><Mic size={9} /> audio</span>}
         </div>
         <div className="flex items-center gap-2 text-[10px]">
-          {r.person_count > 0 && <span className="text-[oklch(85%_0.005_265)]">👤 {r.person_count}</span>}
-          {(r.vehicles?.length || 0) > 0 && <span className="text-[oklch(85%_0.005_265)]">🚘 {r.vehicles?.length}</span>}
-          {totalObjects > 0 && <span className="text-[oklch(85%_0.005_265)]">📦 {totalObjects}</span>}
+          {r.person_count > 0 && <span className="text-[var(--tk-69)]">👤 {r.person_count}</span>}
+          {(r.vehicles?.length || 0) > 0 && <span className="text-[var(--tk-69)]">🚘 {r.vehicles?.length}</span>}
+          {totalObjects > 0 && <span className="text-[var(--tk-69)]">📦 {totalObjects}</span>}
         </div>
       </div>
 
-      <p className="text-xs text-[oklch(85%_0.005_265)] leading-tight">{c ? c.scene_summary : r.scene_summary}</p>
+      <p className="text-xs text-[var(--tk-69)] leading-tight">{c ? c.scene_summary : r.scene_summary}</p>
       {entry.escalationReason && (
-        <p className="text-[10px] text-[oklch(82.8%_0.189_84.429)] italic">{entry.escalationReason}</p>
+        <p className="text-[10px] text-[var(--tk-68)] italic">{entry.escalationReason}</p>
       )}
 
       {/* Combined unified events */}
       {c && c.events.length > 0 && (
-        <div className="space-y-1 pt-1 border-t border-[oklch(22%_0.015_265)]">
+        <div className="space-y-1 pt-1 border-t border-[var(--tk-23)]">
           {c.events.map((e, idx) => (
             <div key={idx} className="text-xs flex items-start gap-1.5">
               <span className={`shrink-0 text-[9px] border rounded px-1 py-0.5 font-medium uppercase ${SOURCE_BADGE[e.source] ?? SOURCE_BADGE.visual}`}>
@@ -1002,13 +1002,13 @@ function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severity
               </span>
               <span>
                 <span className={`uppercase font-medium ${severityColor(e.severity)}`}>[{e.severity}]</span>{" "}
-                <span className="text-[oklch(97%_0.005_265)]">{e.event_type.replace(/_/g, " ")}</span>{" "}
-                <span className="text-[oklch(55%_0.01_265)]">— {e.description}</span>
+                <span className="text-[var(--tk-42)]">{e.event_type.replace(/_/g, " ")}</span>{" "}
+                <span className="text-[var(--tk-22)]">— {e.description}</span>
               </span>
             </div>
           ))}
           {c.audio && (
-            <div className="text-[9px] text-[oklch(55%_0.01_265)] flex items-center gap-1 pt-0.5">
+            <div className="text-[9px] text-[var(--tk-22)] flex items-center gap-1 pt-0.5">
               <Volume2 size={9} /> {c.audio.ambient_level} · {c.audio.dominant_sound}
               {c.audio.speech_detected && c.audio.speech_summary && <> · &quot;{c.audio.speech_summary}&quot;</>}
             </div>
@@ -1017,20 +1017,20 @@ function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severity
       )}
 
       {c && c.events.length === 0 && (
-        <div className="pt-1 border-t border-[oklch(22%_0.015_265)]">
-          <p className="text-[10px] text-[oklch(55%_0.01_265)] italic">No events · <Volume2 size={9} className="inline" /> {c.audio?.ambient_level} · {c.audio?.dominant_sound}</p>
+        <div className="pt-1 border-t border-[var(--tk-23)]">
+          <p className="text-[10px] text-[var(--tk-22)] italic">No events · <Volume2 size={9} className="inline" /> {c.audio?.ambient_level} · {c.audio?.dominant_sound}</p>
         </div>
       )}
 
       {/* Frame-only events (no combined) */}
       {!c && r.events.length > 0 && (
-        <div className="space-y-1 pt-1 border-t border-[oklch(22%_0.015_265)]">
-          <div className="text-[9px] text-[oklch(55%_0.01_265)] uppercase flex items-center gap-1"><Camera size={9} /> Visual</div>
+        <div className="space-y-1 pt-1 border-t border-[var(--tk-23)]">
+          <div className="text-[9px] text-[var(--tk-22)] uppercase flex items-center gap-1"><Camera size={9} /> Visual</div>
           {r.events.map((e, idx) => (
             <div key={idx} className="text-xs">
               <span className={`uppercase font-medium ${severityColor(e.severity)}`}>[{e.severity}]</span>{" "}
-              <span className="text-[oklch(97%_0.005_265)]">{e.event_type.replace(/_/g, " ")}</span>{" "}
-              <span className="text-[oklch(55%_0.01_265)]">— {e.description}</span>
+              <span className="text-[var(--tk-42)]">{e.event_type.replace(/_/g, " ")}</span>{" "}
+              <span className="text-[var(--tk-22)]">— {e.description}</span>
             </div>
           ))}
         </div>
@@ -1038,27 +1038,27 @@ function EventLogItem({ entry, severityColor }: { entry: EventLogEntry; severity
 
       {/* Standalone audio events */}
       {!c && a && (
-        <div className="pt-1 border-t border-[oklch(22%_0.015_265)] space-y-1">
-          <div className="text-[9px] text-[oklch(55%_0.01_265)] uppercase flex items-center gap-1"><Volume2 size={9} /> Audio · {a.ambient_level} · {a.dominant_sound}</div>
+        <div className="pt-1 border-t border-[var(--tk-23)] space-y-1">
+          <div className="text-[9px] text-[var(--tk-22)] uppercase flex items-center gap-1"><Volume2 size={9} /> Audio · {a.ambient_level} · {a.dominant_sound}</div>
           {a.events.map((e, idx) => (
             <div key={idx} className="text-xs">
               <span className={`uppercase font-medium ${severityColor(e.severity)}`}>[{e.severity}]</span>{" "}
-              <span className="text-[oklch(97%_0.005_265)]">{e.event_type.replace(/_/g, " ")}</span>{" "}
-              <span className="text-[oklch(55%_0.01_265)]">— {e.description}</span>
+              <span className="text-[var(--tk-42)]">{e.event_type.replace(/_/g, " ")}</span>{" "}
+              <span className="text-[var(--tk-22)]">— {e.description}</span>
             </div>
           ))}
         </div>
       )}
 
-      {!c && r.events.length === 0 && !a && <p className="text-[10px] text-[oklch(55%_0.01_265)] italic">No events</p>}
+      {!c && r.events.length === 0 && !a && <p className="text-[10px] text-[var(--tk-22)] italic">No events</p>}
     </div>
   );
 }
 
 function StatBox({ label, value, color = "oklch(97% 0.005 265)" }: { label: string; value: number | string; color?: string }) {
   return (
-    <div className="bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg p-2 text-center">
-      <div className="text-xs text-[oklch(55%_0.01_265)] uppercase">{label}</div>
+    <div className="bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-lg p-2 text-center">
+      <div className="text-xs text-[var(--tk-22)] uppercase">{label}</div>
       <div className="text-lg font-bold" style={{ color }}>{value}</div>
     </div>
   );
@@ -1078,19 +1078,19 @@ function BehindTheScenesPanel({
   const modelsReady = !!localStatus?.yolo_available && !!localStatus?.pose_available;
   const yoloOnly = !!localStatus?.yolo_available && !localStatus?.pose_available;
   return (
-    <div className="bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg p-2 text-xs space-y-1.5">
+    <div className="bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-lg p-2 text-xs space-y-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-[oklch(55%_0.01_265)] uppercase text-[10px]">Behind the scenes</span>
-        <span className={`text-[10px] flex items-center gap-1 ${modelsReady ? "text-[oklch(79.2%_0.209_151.711)]" : "text-[oklch(70.4%_0.191_22.216)]"}`}>
+        <span className="text-[var(--tk-22)] uppercase text-[10px]">Behind the scenes</span>
+        <span className={`text-[10px] flex items-center gap-1 ${modelsReady ? "text-[var(--tk-40)]" : "text-[var(--tk-30)]"}`}>
           <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ backgroundColor: modelsReady ? "oklch(79.2% 0.209 151.711)" : "oklch(70.4% 0.191 22.216)" }} />
           {modelsReady ? "Local YOLO + Pose ready" : yoloOnly ? "YOLO ready, pose unavailable" : "Local models unavailable"}
         </span>
       </div>
 
       {localResult && (
-        <div className="text-[oklch(85%_0.005_265)]">
+        <div className="text-[var(--tk-69)]">
           Last frame:{" "}
-          <span className={localResult.decision === "fastpath" ? "text-[oklch(79.2%_0.209_151.711)]" : "text-[oklch(82.8%_0.189_84.429)]"}>
+          <span className={localResult.decision === "fastpath" ? "text-[var(--tk-40)]" : "text-[var(--tk-68)]"}>
             {localResult.decision === "fastpath" && aiProvider === "local" ? "handled locally" : aiProvider === "ollama" ? "sent to Ollama" : "sent to Gemini"}
           </span>{" "}
           — {(localResult.max_confidence * 100).toFixed(0)}% vs {(localResult.fastpath_threshold * 100).toFixed(0)}% threshold
@@ -1100,23 +1100,23 @@ function BehindTheScenesPanel({
 
       <div className="grid grid-cols-3 gap-1.5 pt-1">
         <div className="text-center">
-          <div className="text-[oklch(97%_0.005_265)] font-bold tabular-nums">{pipelineStats.framesAnalyzedLocally}</div>
-          <div className="text-[9px] text-[oklch(55%_0.01_265)] uppercase">Frames checked</div>
+          <div className="text-[var(--tk-42)] font-bold tabular-nums">{pipelineStats.framesAnalyzedLocally}</div>
+          <div className="text-[9px] text-[var(--tk-22)] uppercase">Frames checked</div>
         </div>
         <div className="text-center">
-          <div className="text-[oklch(79.2%_0.209_151.711)] font-bold tabular-nums">{pipelineStats.framesFastpath}</div>
-          <div className="text-[9px] text-[oklch(55%_0.01_265)] uppercase">Handled locally</div>
+          <div className="text-[var(--tk-40)] font-bold tabular-nums">{pipelineStats.framesFastpath}</div>
+          <div className="text-[9px] text-[var(--tk-22)] uppercase">Handled locally</div>
         </div>
         <div className="text-center">
-          <div className="text-[oklch(82.8%_0.189_84.429)] font-bold tabular-nums">{pipelineStats.framesEscalated}</div>
-          <div className="text-[9px] text-[oklch(55%_0.01_265)] uppercase">{aiProvider === "ollama" ? "Sent to Ollama" : "Sent to Gemini"}</div>
+          <div className="text-[var(--tk-68)] font-bold tabular-nums">{pipelineStats.framesEscalated}</div>
+          <div className="text-[9px] text-[var(--tk-22)] uppercase">{aiProvider === "ollama" ? "Sent to Ollama" : "Sent to Gemini"}</div>
         </div>
       </div>
 
-      <div className="text-[oklch(55%_0.01_265)] text-[10px] pt-1 border-t border-[oklch(22%_0.015_265)]">
-        Video sent to {aiProvider === "ollama" ? "Ollama" : "Gemini"}: <span className="text-[oklch(85%_0.005_265)]">{pipelineStats.framesEscalated} frame{pipelineStats.framesEscalated === 1 ? "" : "s"}</span> (one still image per cloud capture — no continuous video is streamed)
+      <div className="text-[var(--tk-22)] text-[10px] pt-1 border-t border-[var(--tk-23)]">
+        Video sent to {aiProvider === "ollama" ? "Ollama" : "Gemini"}: <span className="text-[var(--tk-69)]">{pipelineStats.framesEscalated} frame{pipelineStats.framesEscalated === 1 ? "" : "s"}</span> (one still image per cloud capture — no continuous video is streamed)
         <br />
-        Audio sent to Gemini: <span className="text-[oklch(85%_0.005_265)]">{pipelineStats.audioSecondsSent}s across {pipelineStats.audioClipsSent} clip{pipelineStats.audioClipsSent === 1 ? "" : "s"}</span>
+        Audio sent to Gemini: <span className="text-[var(--tk-69)]">{pipelineStats.audioSecondsSent}s across {pipelineStats.audioClipsSent} clip{pipelineStats.audioClipsSent === 1 ? "" : "s"}</span>
       </div>
     </div>
   );
@@ -1131,23 +1131,23 @@ function SceneContextModal({ context, onSave, onClose }: {
 
   const fieldRow = (key: keyof SceneContext, label: string, placeholder: string) => (
     <div>
-      <label className="text-xs text-[oklch(85%_0.005_265)] mb-1 block">{label}</label>
+      <label className="text-xs text-[var(--tk-69)] mb-1 block">{label}</label>
       <input type="text" value={local[key]} onChange={(e) => setLocal({ ...local, [key]: e.target.value })}
         placeholder={placeholder}
-        className="w-full px-3 py-1.5 text-sm bg-[oklch(17%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded text-[oklch(97%_0.005_265)] placeholder-[oklch(55%_0.01_265)] focus:outline-none focus:border-[oklch(85%_0.16_84)]"
+        className="w-full px-3 py-1.5 text-sm bg-[var(--tk-33)] border border-[var(--tk-23)] rounded text-[var(--tk-42)] placeholder-[var(--tk-22)] focus:outline-none focus:border-[var(--tk-26)]"
       />
     </div>
   );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-2xl bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg p-6 max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-2xl bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-lg p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-lg font-semibold text-[oklch(97%_0.005_265)]">Scene Context</h2>
-            <p className="text-xs text-[oklch(55%_0.01_265)] mt-1">Tell the AI what&apos;s in the scene to reduce false positives.</p>
+            <h2 className="text-lg font-semibold text-[var(--tk-42)]">Scene Context</h2>
+            <p className="text-xs text-[var(--tk-22)] mt-1">Tell the AI what&apos;s in the scene to reduce false positives.</p>
           </div>
-          <button onClick={onClose} className="text-[oklch(55%_0.01_265)] hover:text-[oklch(97%_0.005_265)]"><X size={20} /></button>
+          <button onClick={onClose} className="text-[var(--tk-22)] hover:text-[var(--tk-42)]"><X size={20} /></button>
         </div>
         <div className="space-y-3 mb-4">
           {fieldRow("center", "Center", "e.g., loading dock with conveyor belt")}
@@ -1162,10 +1162,10 @@ function SceneContextModal({ context, onSave, onClose }: {
           {fieldRow("background", "Background / Other", "e.g., main entrance door, fire extinguisher on wall")}
         </div>
         <div className="flex items-center justify-between gap-2">
-          <button onClick={() => setLocal(EMPTY_CONTEXT)} className="text-xs text-[oklch(55%_0.01_265)] hover:text-[oklch(70.4%_0.191_22.216)]">Clear all</button>
+          <button onClick={() => setLocal(EMPTY_CONTEXT)} className="text-xs text-[var(--tk-22)] hover:text-[var(--tk-30)]">Clear all</button>
           <div className="flex gap-2">
-            <button onClick={() => onSave(local, false)} className="px-4 py-2 text-sm text-[oklch(85%_0.005_265)] hover:text-[oklch(97%_0.005_265)] transition-colors">Save & Disable</button>
-            <button onClick={() => onSave(local, true)} className="px-4 py-2 bg-[oklch(85%_0.16_84)] text-white text-sm rounded-md hover:bg-[oklch(82.8%_0.189_84.429)] transition-colors">Save & Use Context</button>
+            <button onClick={() => onSave(local, false)} className="px-4 py-2 text-sm text-[var(--tk-69)] hover:text-[var(--tk-42)] transition-colors">Save & Disable</button>
+            <button onClick={() => onSave(local, true)} className="glass-btn px-4 py-2 bg-[var(--tk-gold-fill)] text-white text-sm rounded-md hover:bg-[var(--tk-68)] transition-colors">Save & Use Context</button>
           </div>
         </div>
       </div>

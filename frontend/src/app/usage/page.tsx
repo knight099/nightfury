@@ -98,15 +98,15 @@ export default function UsagePage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
-          <h1 className="text-xl font-bold text-[#F5F5F5]">AI Usage</h1>
-          <p className="text-xs text-[#666666] mt-1">Token consumption, latency, and estimated cost</p>
+          <h1 className="text-xl font-bold text-[var(--tk-1)]">AI Usage</h1>
+          <p className="text-xs text-[var(--tk-12)] mt-1">Token consumption, latency, and estimated cost</p>
         </div>
         <div className="flex gap-2">
           {tab === "org" && (
             <select
               value={orgDays}
               onChange={(e) => setOrgDays(Number(e.target.value))}
-              className="px-3 py-1.5 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5]"
+              className="px-3 py-1.5 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)]"
             >
               <option value={1}>Last 24h</option>
               <option value={7}>Last 7 days</option>
@@ -117,14 +117,14 @@ export default function UsagePage() {
           )}
           <button
             onClick={() => tab === "org" ? orgRefetch() : refetch()}
-            className="flex items-center gap-2 px-3 py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded-md text-sm hover:text-[#F5F5F5] transition-colors"
+            className="flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded-md text-sm hover:text-[var(--tk-1)] transition-colors"
           >
             <RefreshCw size={14} /> Refresh
           </button>
           {tab === "mine" && (
             <button
               onClick={() => { if (confirm("Reset your Redis cache (DB history is preserved)?")) resetMutation.mutate(); }}
-              className="flex items-center gap-2 px-3 py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded-md text-sm hover:text-[#EF4444] transition-colors"
+              className="flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded-md text-sm hover:text-[var(--tk-18)] transition-colors"
             >
               <Trash2 size={14} /> Reset
             </button>
@@ -133,13 +133,13 @@ export default function UsagePage() {
       </div>
 
       {isOwner && (
-        <div className="flex gap-2 border-b border-[#2A2A2A]">
+        <div className="flex gap-2 border-b border-[var(--tk-14)]">
           <button
             onClick={() => setTab("mine")}
             className={`px-4 py-2 text-sm font-medium transition-colors -mb-px ${
               tab === "mine"
-                ? "text-[#1E90FF] border-b-2 border-[#1E90FF]"
-                : "text-[#A3A3A3] hover:text-[#F5F5F5]"
+                ? "text-[var(--tk-5)] border-b-2 border-[var(--tk-5)]"
+                : "text-[var(--tk-13)] hover:text-[var(--tk-1)]"
             }`}
           >
             My Usage (Redis · Test Camera)
@@ -148,8 +148,8 @@ export default function UsagePage() {
             onClick={() => setTab("org")}
             className={`px-4 py-2 text-sm font-medium transition-colors -mb-px ${
               tab === "org"
-                ? "text-[#1E90FF] border-b-2 border-[#1E90FF]"
-                : "text-[#A3A3A3] hover:text-[#F5F5F5]"
+                ? "text-[var(--tk-5)] border-b-2 border-[var(--tk-5)]"
+                : "text-[var(--tk-13)] hover:text-[var(--tk-1)]"
             }`}
           >
             Organization Usage (DB · All users)
@@ -172,10 +172,10 @@ export default function UsagePage() {
             <Stat label="Est. Cost" value={`$${agg.cost_usd.toFixed(4)}`} color="#4ADE80" />
           </div>
 
-          <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg overflow-hidden">
-            <div className="p-3 border-b border-[#2A2A2A] flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#F5F5F5]">Recent Calls ({history.length})</h2>
-              <span className="text-xs text-[#666666]">Last 100 calls (Redis)</span>
+          <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg overflow-hidden">
+            <div className="p-3 border-b border-[var(--tk-14)] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[var(--tk-1)]">Recent Calls ({history.length})</h2>
+              <span className="text-xs text-[var(--tk-12)]">Last 100 calls (Redis)</span>
             </div>
 
             {isError ? (
@@ -183,11 +183,11 @@ export default function UsagePage() {
             ) : isLoading ? (
               <div className="p-4 space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-8 rounded-md" />)}</div>
             ) : history.length === 0 ? (
-              <div className="p-6 text-center text-sm text-[#666666]">No usage yet. Try the <a href="/test-camera" className="text-[#1E90FF] hover:underline">Test Camera</a>.</div>
+              <div className="p-6 text-center text-sm text-[var(--tk-12)]">No usage yet. Try the <a href="/test-camera" className="text-[var(--tk-5)] hover:underline">Test Camera</a>.</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-[#0D0D0D] text-[#666666] uppercase text-[10px]">
+                  <thead className="bg-[var(--tk-11)] text-[var(--tk-12)] uppercase text-[10px]">
                     <tr>
                       <th className="text-left p-3">Time</th>
                       <th className="text-left p-3">Op</th>
@@ -200,14 +200,14 @@ export default function UsagePage() {
                   </thead>
                   <tbody>
                     {history.map((entry, idx) => (
-                      <tr key={idx} className="border-t border-[#2A2A2A] hover:bg-[#1A1A1A]">
-                        <td className="p-3 text-[#A3A3A3]">{new Date(entry.timestamp).toLocaleString()}</td>
-                        <td className="p-3 text-[#666666]">{entry.operation || "—"}</td>
-                        <td className="p-3 text-right text-[#1E90FF]">{entry.prompt_tokens.toLocaleString()}</td>
-                        <td className="p-3 text-right text-[#FBBF24]">{entry.output_tokens.toLocaleString()}</td>
-                        <td className="p-3 text-right text-[#F5F5F5]">{entry.total_tokens.toLocaleString()}</td>
-                        <td className="p-3 text-right text-[#A3A3A3]">{entry.latency_ms}ms</td>
-                        <td className="p-3 text-right text-[#4ADE80]">${entry.cost_usd.toFixed(5)}</td>
+                      <tr key={idx} className="border-t border-[var(--tk-14)] hover:bg-[var(--tk-6)]">
+                        <td className="p-3 text-[var(--tk-13)]">{new Date(entry.timestamp).toLocaleString()}</td>
+                        <td className="p-3 text-[var(--tk-12)]">{entry.operation || "—"}</td>
+                        <td className="p-3 text-right text-[var(--tk-5)]">{entry.prompt_tokens.toLocaleString()}</td>
+                        <td className="p-3 text-right text-[var(--tk-19)]">{entry.output_tokens.toLocaleString()}</td>
+                        <td className="p-3 text-right text-[var(--tk-1)]">{entry.total_tokens.toLocaleString()}</td>
+                        <td className="p-3 text-right text-[var(--tk-13)]">{entry.latency_ms}ms</td>
+                        <td className="p-3 text-right text-[var(--tk-10)]">${entry.cost_usd.toFixed(5)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -218,13 +218,13 @@ export default function UsagePage() {
         </>
       )}
 
-      <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-4">
-        <h3 className="text-sm font-semibold text-[#F5F5F5] mb-2">Pricing</h3>
-        <div className="text-xs text-[#A3A3A3] space-y-1">
-          <p>Model: <span className="text-[#1E90FF]">gemini-2.5-flash</span> (Vertex AI / gebra-ai / us-central1)</p>
-          <p>Input (text + image): <span className="text-[#F5F5F5]">$0.30 per 1M tokens</span></p>
-          <p>Output: <span className="text-[#F5F5F5]">$2.50 per 1M tokens</span></p>
-          <p className="text-[#666666] pt-1">Cost is an estimate — actual billing may differ. Adjust pricing constants in backend if Google updates rates.</p>
+      <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-4">
+        <h3 className="text-sm font-semibold text-[var(--tk-1)] mb-2">Pricing</h3>
+        <div className="text-xs text-[var(--tk-13)] space-y-1">
+          <p>Model: <span className="text-[var(--tk-5)]">gemini-2.5-flash</span> (Vertex AI / gebra-ai / us-central1)</p>
+          <p>Input (text + image): <span className="text-[var(--tk-1)]">$0.30 per 1M tokens</span></p>
+          <p>Output: <span className="text-[var(--tk-1)]">$2.50 per 1M tokens</span></p>
+          <p className="text-[var(--tk-12)] pt-1">Cost is an estimate — actual billing may differ. Adjust pricing constants in backend if Google updates rates.</p>
         </div>
       </div>
     </div>
@@ -233,8 +233,8 @@ export default function UsagePage() {
 
 function Stat({ label, value, color = "#F5F5F5" }: { label: string; value: string; color?: string }) {
   return (
-    <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-3">
-      <div className="text-xs text-[#666666] uppercase">{label}</div>
+    <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-3">
+      <div className="text-xs text-[var(--tk-12)] uppercase">{label}</div>
       <div className="text-xl font-bold mt-1" style={{ color }}>{value}</div>
     </div>
   );
@@ -242,7 +242,7 @@ function Stat({ label, value, color = "#F5F5F5" }: { label: string; value: strin
 
 function OrgUsageView({ data, loading, days }: { data: OrgUsageResponse | undefined; loading: boolean; days: number }) {
   if (loading) return <div className="space-y-3"><Skeleton className="h-20 rounded-lg" /><Skeleton className="h-40 rounded-lg" /></div>;
-  if (!data) return <p className="text-sm text-[#666666]">No data.</p>;
+  if (!data) return <p className="text-sm text-[var(--tk-12)]">No data.</p>;
 
   const agg = data.aggregate;
   const totalCost = agg.cost_usd;
@@ -258,17 +258,17 @@ function OrgUsageView({ data, loading, days }: { data: OrgUsageResponse | undefi
         <Stat label="Total Cost" value={`$${agg.cost_usd.toFixed(4)}`} color="#4ADE80" />
       </div>
 
-      <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg overflow-hidden">
-        <div className="p-3 border-b border-[#2A2A2A] flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#F5F5F5]">By User ({data.by_user.length})</h2>
-          <span className="text-xs text-[#666666]">Last {days} day{days === 1 ? "" : "s"}</span>
+      <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg overflow-hidden">
+        <div className="p-3 border-b border-[var(--tk-14)] flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[var(--tk-1)]">By User ({data.by_user.length})</h2>
+          <span className="text-xs text-[var(--tk-12)]">Last {days} day{days === 1 ? "" : "s"}</span>
         </div>
         {data.by_user.length === 0 ? (
-          <div className="p-6 text-center text-sm text-[#666666]">No usage in this period.</div>
+          <div className="p-6 text-center text-sm text-[var(--tk-12)]">No usage in this period.</div>
         ) : (
           <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-[#0D0D0D] text-[#666666] uppercase text-[10px]">
+            <thead className="bg-[var(--tk-11)] text-[var(--tk-12)] uppercase text-[10px]">
               <tr>
                 <th className="text-left p-3">User</th>
                 <th className="text-right p-3">Calls</th>
@@ -279,15 +279,15 @@ function OrgUsageView({ data, loading, days }: { data: OrgUsageResponse | undefi
             </thead>
             <tbody>
               {data.by_user.map((u) => (
-                <tr key={u.user_id} className="border-t border-[#2A2A2A] hover:bg-[#1A1A1A]">
+                <tr key={u.user_id} className="border-t border-[var(--tk-14)] hover:bg-[var(--tk-6)]">
                   <td className="p-3">
-                    <div className="text-[#F5F5F5]">{u.name}</div>
-                    <div className="text-[#666666] text-[10px]">@{u.username}</div>
+                    <div className="text-[var(--tk-1)]">{u.name}</div>
+                    <div className="text-[var(--tk-12)] text-[10px]">@{u.username}</div>
                   </td>
-                  <td className="p-3 text-right text-[#A3A3A3]">{u.calls.toLocaleString()}</td>
-                  <td className="p-3 text-right text-[#F5F5F5]">{u.total_tokens.toLocaleString()}</td>
-                  <td className="p-3 text-right text-[#4ADE80]">${u.cost_usd.toFixed(4)}</td>
-                  <td className="p-3 text-right text-[#1E90FF]">
+                  <td className="p-3 text-right text-[var(--tk-13)]">{u.calls.toLocaleString()}</td>
+                  <td className="p-3 text-right text-[var(--tk-1)]">{u.total_tokens.toLocaleString()}</td>
+                  <td className="p-3 text-right text-[var(--tk-10)]">${u.cost_usd.toFixed(4)}</td>
+                  <td className="p-3 text-right text-[var(--tk-5)]">
                     {totalCost > 0 ? ((u.cost_usd / totalCost) * 100).toFixed(1) : "0.0"}%
                   </td>
                 </tr>
@@ -298,17 +298,17 @@ function OrgUsageView({ data, loading, days }: { data: OrgUsageResponse | undefi
         )}
       </div>
 
-      <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg overflow-hidden">
-        <div className="p-3 border-b border-[#2A2A2A] flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#F5F5F5]">Recent Calls ({data.recent.length})</h2>
-          <span className="text-xs text-[#666666]">Postgres · audit trail</span>
+      <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg overflow-hidden">
+        <div className="p-3 border-b border-[var(--tk-14)] flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[var(--tk-1)]">Recent Calls ({data.recent.length})</h2>
+          <span className="text-xs text-[var(--tk-12)]">Postgres · audit trail</span>
         </div>
         {data.recent.length === 0 ? (
-          <div className="p-6 text-center text-sm text-[#666666]">No calls in this period.</div>
+          <div className="p-6 text-center text-sm text-[var(--tk-12)]">No calls in this period.</div>
         ) : (
           <div className="overflow-x-auto max-h-[600px]">
             <table className="w-full text-xs">
-              <thead className="bg-[#0D0D0D] text-[#666666] uppercase text-[10px] sticky top-0">
+              <thead className="bg-[var(--tk-11)] text-[var(--tk-12)] uppercase text-[10px] sticky top-0">
                 <tr>
                   <th className="text-left p-3">Time</th>
                   <th className="text-left p-3">User</th>
@@ -323,16 +323,16 @@ function OrgUsageView({ data, loading, days }: { data: OrgUsageResponse | undefi
               </thead>
               <tbody>
                 {data.recent.map((entry) => (
-                  <tr key={entry.id} className="border-t border-[#2A2A2A] hover:bg-[#1A1A1A]">
-                    <td className="p-3 text-[#A3A3A3]">{new Date(entry.timestamp).toLocaleString()}</td>
-                    <td className="p-3 text-[#F5F5F5]">@{entry.username}</td>
-                    <td className="p-3 text-[#666666]">{entry.operation}</td>
-                    <td className="p-3 text-[#666666]">{entry.model}</td>
-                    <td className="p-3 text-right text-[#1E90FF]">{entry.prompt_tokens.toLocaleString()}</td>
-                    <td className="p-3 text-right text-[#FBBF24]">{entry.output_tokens.toLocaleString()}</td>
-                    <td className="p-3 text-right text-[#F5F5F5]">{entry.total_tokens.toLocaleString()}</td>
-                    <td className="p-3 text-right text-[#A3A3A3]">{entry.latency_ms}ms</td>
-                    <td className="p-3 text-right text-[#4ADE80]">${entry.cost_usd.toFixed(5)}</td>
+                  <tr key={entry.id} className="border-t border-[var(--tk-14)] hover:bg-[var(--tk-6)]">
+                    <td className="p-3 text-[var(--tk-13)]">{new Date(entry.timestamp).toLocaleString()}</td>
+                    <td className="p-3 text-[var(--tk-1)]">@{entry.username}</td>
+                    <td className="p-3 text-[var(--tk-12)]">{entry.operation}</td>
+                    <td className="p-3 text-[var(--tk-12)]">{entry.model}</td>
+                    <td className="p-3 text-right text-[var(--tk-5)]">{entry.prompt_tokens.toLocaleString()}</td>
+                    <td className="p-3 text-right text-[var(--tk-19)]">{entry.output_tokens.toLocaleString()}</td>
+                    <td className="p-3 text-right text-[var(--tk-1)]">{entry.total_tokens.toLocaleString()}</td>
+                    <td className="p-3 text-right text-[var(--tk-13)]">{entry.latency_ms}ms</td>
+                    <td className="p-3 text-right text-[var(--tk-10)]">${entry.cost_usd.toFixed(5)}</td>
                   </tr>
                 ))}
               </tbody>

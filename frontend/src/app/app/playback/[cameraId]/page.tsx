@@ -26,10 +26,10 @@ export default function PlaybackPageV2({ params }: { params: Promise<{ cameraId:
   if (isError) {
     return (
       <div className="max-w-[820px] mx-auto px-12 py-12">
-        <Link href={`/app/cameras/${cameraId}`} className="text-[13px] text-[oklch(62%_0.01_265)] mb-4 inline-block">
+        <Link href={`/app/cameras/${cameraId}`} className="text-[13px] text-[var(--tk-32)] mb-4 inline-block">
           ← Back
         </Link>
-        <div className="mt-6 text-sm text-[oklch(70.4%_0.191_22.216)]">
+        <div className="mt-6 text-sm text-[var(--tk-30)]">
           {error instanceof Error ? error.message : "Failed to load events for this camera."}
         </div>
       </div>
@@ -39,10 +39,10 @@ export default function PlaybackPageV2({ params }: { params: Promise<{ cameraId:
   if (events.length === 0) {
     return (
       <div className="max-w-[820px] mx-auto px-12 py-12">
-        <Link href={`/app/cameras/${cameraId}`} className="text-[13px] text-[oklch(62%_0.01_265)] mb-4 inline-block">
+        <Link href={`/app/cameras/${cameraId}`} className="text-[13px] text-[var(--tk-32)] mb-4 inline-block">
           ← Back
         </Link>
-        <div className="mt-6 text-sm text-[oklch(55%_0.01_265)]">
+        <div className="mt-6 text-sm text-[var(--tk-22)]">
           No events to play back for this camera yet.
         </div>
       </div>
@@ -51,25 +51,25 @@ export default function PlaybackPageV2({ params }: { params: Promise<{ cameraId:
 
   return (
     <div className="max-w-[820px] mx-auto px-12 pt-12 pb-20">
-      <Link href={`/app/cameras/${cameraId}`} className="text-[13px] text-[oklch(62%_0.01_265)] mb-4 inline-block">
+      <Link href={`/app/cameras/${cameraId}`} className="text-[13px] text-[var(--tk-32)] mb-4 inline-block">
         ← Back
       </Link>
       <div className="flex items-baseline justify-between mb-4">
         <div className="text-2xl font-bold">{camera?.name ?? "Camera"} · Playback</div>
-        <div className="text-[13px] text-[oklch(58%_0.01_265)] font-mono">
+        <div className="text-[13px] text-[var(--tk-37)] font-mono">
           {new Date(current.timestamp).toLocaleString()}
         </div>
       </div>
 
-      <div className="h-[400px] rounded-[18px] overflow-hidden mb-4.5 bg-[oklch(11%_0.015_265)]">
+      <div className="h-[400px] rounded-[18px] overflow-hidden mb-4.5 bg-[var(--tk-57)]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={current.snapshot_url} alt={current.description} className="w-full h-full object-cover" />
       </div>
 
-      <div className="flex items-center gap-3.5 bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-[14px] px-5 py-4 mb-4.5">
+      <div className="flex items-center gap-3.5 bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-[14px] px-5 py-4 mb-4.5">
         <div className="flex-1 min-w-0">
-          <div className="text-[13.5px] text-[oklch(90%_0.005_265)]">{current.description}</div>
-          <div className="text-[11.5px] text-[oklch(55%_0.01_265)] mt-0.5">{current.event_type}</div>
+          <div className="text-[13.5px] text-[var(--tk-25)]">{current.description}</div>
+          <div className="text-[11.5px] text-[var(--tk-22)] mt-0.5">{current.event_type}</div>
         </div>
       </div>
 
@@ -77,7 +77,7 @@ export default function PlaybackPageV2({ params }: { params: Promise<{ cameraId:
         <button
           onClick={() => setIndex((i) => Math.max(0, i - 1))}
           disabled={index === 0}
-          className="w-[42px] h-[42px] rounded-full bg-[oklch(15%_0.015_265)] border border-[oklch(26%_0.015_265)] flex items-center justify-center flex-shrink-0 disabled:opacity-30"
+          className="w-[42px] h-[42px] rounded-full bg-[var(--tk-24)] border border-[var(--tk-66)] flex items-center justify-center flex-shrink-0 disabled:opacity-30"
         >
           ←
         </button>
@@ -86,14 +86,14 @@ export default function PlaybackPageV2({ params }: { params: Promise<{ cameraId:
             <button
               key={ev.id}
               onClick={() => setIndex(i)}
-              className={`w-2 h-2 rounded-full flex-shrink-0 ${i === index ? "bg-[oklch(85%_0.16_84)]" : "bg-[oklch(30%_0.02_265)]"}`}
+              className={`w-2 h-2 rounded-full flex-shrink-0 ${i === index ? "bg-[var(--tk-gold-fill)]" : "bg-[var(--tk-34)]"}`}
             />
           ))}
         </div>
         <button
           onClick={() => setIndex((i) => Math.min(events.length - 1, i + 1))}
           disabled={index === events.length - 1}
-          className="w-[42px] h-[42px] rounded-full bg-[oklch(15%_0.015_265)] border border-[oklch(26%_0.015_265)] flex items-center justify-center flex-shrink-0 disabled:opacity-30"
+          className="w-[42px] h-[42px] rounded-full bg-[var(--tk-24)] border border-[var(--tk-66)] flex items-center justify-center flex-shrink-0 disabled:opacity-30"
         >
           →
         </button>

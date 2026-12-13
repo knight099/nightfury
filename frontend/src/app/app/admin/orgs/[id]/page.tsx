@@ -75,7 +75,7 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
 
   if (!isSuperAdmin) {
     return (
-      <div className="max-w-[1040px] mx-auto px-12 py-12 text-sm text-[oklch(55%_0.01_265)]">
+      <div className="max-w-[1040px] mx-auto px-12 py-12 text-sm text-[var(--tk-22)]">
         Not authorized.
       </div>
     );
@@ -83,61 +83,61 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
 
   return (
     <div className="max-w-[1040px] mx-auto px-12 pt-12 pb-20">
-      <Link href="/app/admin" className="text-[13px] text-[oklch(62%_0.01_265)] mb-4 inline-block">
+      <Link href="/app/admin" className="text-[13px] text-[var(--tk-32)] mb-4 inline-block">
         ← Admin
       </Link>
 
       {healthLoading ? (
         <Skeleton className="h-24 w-full mb-8" />
       ) : healthError ? (
-        <div className="mb-8 text-sm text-[oklch(70.4%_0.191_22.216)]">Couldn&apos;t load org health.</div>
+        <div className="mb-8 text-sm text-[var(--tk-30)]">Couldn&apos;t load org health.</div>
       ) : org ? (
         <div className="mb-8">
           <div className="flex items-center gap-2 mb-1">
             <div className="text-[28px] font-bold tracking-tight">{org.name}</div>
             {org.deleted_at && (
-              <div className="text-[11px] font-semibold px-2 py-1 rounded-full bg-[oklch(70.4%_0.191_22.216_/_0.16)] text-[oklch(70.4%_0.191_22.216)]">
+              <div className="text-[11px] font-semibold px-2 py-1 rounded-full bg-[var(--tk-39)] text-[var(--tk-30)]">
                 Deleted
               </div>
             )}
           </div>
           {org.deleted_at && (
-            <div className="text-[12px] text-[oklch(58%_0.01_265)] mb-1">
+            <div className="text-[12px] text-[var(--tk-37)] mb-1">
               Deleted at {new Date(org.deleted_at).toLocaleString()}
             </div>
           )}
-          <div className="text-sm text-[oklch(58%_0.01_265)]">
+          <div className="text-sm text-[var(--tk-37)]">
             {org.camera_count} cameras ({org.cameras_online} online) · {org.events_last_24h} events (24h) ·{" "}
             {org.events_last_7d} events (7d)
           </div>
         </div>
       ) : (
-        <div className="mb-8 text-sm text-[oklch(55%_0.01_265)]">Org not found.</div>
+        <div className="mb-8 text-sm text-[var(--tk-22)]">Org not found.</div>
       )}
 
       <div className="flex gap-2 mb-2">
         <button
           onClick={handleDeleteOrg}
           hidden={!org || !!org.deleted_at} disabled={deleteOrg.isPending}
-          className="text-sm font-semibold px-4 py-2 rounded-lg text-[oklch(70.4%_0.191_22.216)] border border-[oklch(70.4%_0.191_22.216)] disabled:opacity-50"
+          className="text-sm font-semibold px-4 py-2 rounded-lg text-[var(--tk-30)] border border-[var(--tk-30)] disabled:opacity-50"
         >
           Delete org
         </button>
         <button
           onClick={() => window.confirm(`Restore ${org?.name}?`) && restoreOrg.mutate()}
           hidden={!org?.deleted_at} disabled={restoreOrg.isPending}
-          className="text-sm font-semibold px-4 py-2 rounded-lg text-[oklch(72%_0.01_265)] border border-[oklch(22%_0.015_265)] disabled:opacity-50"
+          className="text-sm font-semibold px-4 py-2 rounded-lg text-[var(--tk-28)] border border-[var(--tk-23)] disabled:opacity-50"
         >
           Restore org
         </button>
       </div>
       {deleteOrg.isError && (
-        <div className="mb-2 text-sm text-[oklch(70.4%_0.191_22.216)]">
+        <div className="mb-2 text-sm text-[var(--tk-30)]">
           Delete failed: {deleteOrg.error instanceof Error ? deleteOrg.error.message : "unknown error"}. Try again.
         </div>
       )}
       {restoreOrg.isError && (
-        <div className="mb-2 text-sm text-[oklch(70.4%_0.191_22.216)]">
+        <div className="mb-2 text-sm text-[var(--tk-30)]">
           Restore failed: {restoreOrg.error instanceof Error ? restoreOrg.error.message : "unknown error"}. Try again.
         </div>
       )}
@@ -147,13 +147,13 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
       {usersLoading ? (
         <Skeleton className="h-64 w-full" />
       ) : usersError ? (
-        <div className="text-sm text-[oklch(70.4%_0.191_22.216)]">
+        <div className="text-sm text-[var(--tk-30)]">
           {usersErrorObj instanceof Error ? usersErrorObj.message : "Could not load team."}
         </div>
       ) : (orgUsers ?? []).length > 0 ? (
         <div className="flex flex-col gap-2">
           {orgUsers!.map((u) => (
-            <div key={u.id} id={`member-${u.id}`} className="target:ring-2 target:ring-amber-300 bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-lg px-4 py-3">
+            <div key={u.id} id={`member-${u.id}`} className="target:ring-2 target:ring-amber-300 bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-lg px-4 py-3">
               <div className="flex flex-wrap gap-3 items-center justify-between text-sm">
                 <div>
                   {u.username} · {u.role}
@@ -161,21 +161,21 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
                 <div className="flex gap-2">
                   <button
                     onClick={() => setExpandedUserId(expandedUserId === u.id ? null : u.id)}
-                    className="text-[12px] text-[oklch(72%_0.01_265)]"
+                    className="text-[12px] text-[var(--tk-28)]"
                   >
                     Sessions
                   </button>
                   <button
                     onClick={() => window.confirm(`Sign ${u.username} out of all sessions?`) && forceLogout.mutate(u.id)}
                     disabled={forceLogout.isPending && forceLogout.variables === u.id}
-                    className="text-[12px] text-[oklch(70.4%_0.191_22.216)] disabled:opacity-50"
+                    className="text-[12px] text-[var(--tk-30)] disabled:opacity-50"
                   >
                     Force logout
                   </button>
                   <button
                     onClick={() => window.confirm(`Switch to ${u.username}’s workspace?`) && impersonate.mutate(u.id)}
                     disabled={impersonate.isPending || !u.is_active || u.role === "super_admin"}
-                    className="text-[12px] text-[oklch(85%_0.16_84)] disabled:opacity-50"
+                    className="text-[12px] text-[var(--tk-26)] disabled:opacity-50"
                   >
                     Login as
                   </button>
@@ -183,17 +183,17 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
               </div>
               {forceLogout.isSuccess && forceLogout.variables===u.id && <small role="status">Sessions closed</small>}
               {forceLogout.isError && forceLogout.variables === u.id && (
-                <div className="mt-2 text-[11px] text-[oklch(70.4%_0.191_22.216)]">
+                <div className="mt-2 text-[11px] text-[var(--tk-30)]">
                   Force logout failed: {forceLogout.error instanceof Error ? forceLogout.error.message : "unknown error"}. Try again.
                 </div>
               )}
               {impersonate.isError && impersonate.variables === u.id && (
-                <div className="mt-2 text-[12px] text-[oklch(70.4%_0.191_22.216)]">
+                <div className="mt-2 text-[12px] text-[var(--tk-30)]">
                   {impersonate.error instanceof Error ? impersonate.error.message : "Couldn't start impersonation."}
                 </div>
               )}
               {expandedUserId === u.id && (
-                <div className="mt-2 pt-2 border-t border-[oklch(22%_0.015_265)] text-[11px] text-[oklch(58%_0.01_265)]">
+                <div className="mt-2 pt-2 border-t border-[var(--tk-23)] text-[11px] text-[var(--tk-37)]">
                   {sessionsLoading
                     ? "Loading sessions..."
                     : sessionsError
@@ -208,7 +208,7 @@ export default function AdminOrgDetailPageV2({ params }: { params: Promise<{ id:
           ))}
         </div>
       ) : (
-        <div className="text-sm text-[oklch(55%_0.01_265)]">No team members yet.</div>
+        <div className="text-sm text-[var(--tk-22)]">No team members yet.</div>
       )}
     </div>
   );

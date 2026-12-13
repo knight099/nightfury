@@ -191,7 +191,7 @@ The backend has one dependency list, `pyproject.toml` + `uv.lock`; the Dockerfil
 - Supervisor manages multiple cameras, health reporting, auto-restart
 
 ### Frontend (36 routes, builds clean)
-- Next.js App Router + TypeScript + Tailwind + shadcn/ui, dark theme only
+- Next.js App Router + TypeScript + Tailwind + shadcn/ui; charcoal-black theme by default, pure-white light theme via the sun/moon toggle (`components/shared/ThemeToggle.tsx`, `<html data-theme>`, saved as `nw-theme`). Every colour is a token in `src/app/theme-tokens.css` (dark + light value); buttons are glass (`.glass-btn`)
 - Core: login, dashboard, events (+ detail, feedback, incident status), cameras (+ per-camera view, zones, sequences), alerts, digests, settings, usage, admin
 - Estate: `/fleet` (appliance capacity + coverage), `/wall` (video wall), `/map` (camera adjacency), `/setup` (agentic camera setup)
 - 11-step onboarding tour, help widget, persistent chat side panel (Ctrl/Cmd+K)
@@ -446,7 +446,7 @@ OpenAI, and small signaling messages ever reach cloud infra.
 - Don't add email-based auth — we use username only
 - Don't use JWT anywhere — sessions are server-side Redis
 - Don't stream video to cloud — only events leave the edge box
-- Don't use light mode — UI is dark-only
+- Don't hard-code a colour in the dashboard: use a `--tk-*` token (or add one with both a dark and a light value) so both themes keep working
 - Don't add ORM raw queries — SQLAlchemy models only
 - Don't hardcode IPs, ports, or credentials
 - Don't add features not in MVP_PLAN.md without explicit instruction

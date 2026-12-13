@@ -46,8 +46,8 @@ export default function WallPage() {
   if (!sites?.length) {
     return (
       <div className="space-y-2">
-        <h1 className="font-heading text-2xl font-bold text-[#F5F5F5]">Video wall</h1>
-        <p className="text-sm text-[#A3A3A3]">No sites yet.</p>
+        <h1 className="font-heading text-2xl font-bold text-[var(--tk-1)]">Video wall</h1>
+        <p className="text-sm text-[var(--tk-13)]">No sites yet.</p>
       </div>
     );
   }
@@ -56,8 +56,8 @@ export default function WallPage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#F5F5F5]">Video wall</h1>
-          <p className="mt-1 text-sm text-[#A3A3A3]">
+          <h1 className="font-heading text-2xl font-bold text-[var(--tk-1)]">Video wall</h1>
+          <p className="mt-1 text-sm text-[var(--tk-13)]">
             Live tiles connect only while on screen — scroll away and the
             appliance gets the capacity back.
           </p>
@@ -66,7 +66,7 @@ export default function WallPage() {
           <select
             value={activeSiteId ?? ""}
             onChange={(e) => setSiteId(e.target.value)}
-            className="rounded-md border border-[#2A2A2A] bg-[#1F1F1F] px-3 py-2 text-sm text-[#F5F5F5] transition-colors focus:border-[#1E90FF] focus:outline-none"
+            className="rounded-md border border-[var(--tk-14)] bg-[var(--tk-17)] px-3 py-2 text-sm text-[var(--tk-1)] transition-colors focus:border-[var(--tk-5)] focus:outline-none"
           >
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
@@ -77,7 +77,7 @@ export default function WallPage() {
           <select
             value={cols}
             onChange={(e) => setCols(Number(e.target.value))}
-            className="rounded-md border border-[#2A2A2A] bg-[#1F1F1F] px-3 py-2 text-sm text-[#F5F5F5] transition-colors focus:border-[#1E90FF] focus:outline-none"
+            className="rounded-md border border-[var(--tk-14)] bg-[var(--tk-17)] px-3 py-2 text-sm text-[var(--tk-1)] transition-colors focus:border-[var(--tk-5)] focus:outline-none"
           >
             <option value={2}>2 across</option>
             <option value={3}>3 across</option>
@@ -91,7 +91,7 @@ export default function WallPage() {
       ) : isLoading ? (
         <Skeleton className="h-96 w-full" />
       ) : online.length === 0 ? (
-        <p className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-6 text-sm text-[#A3A3A3]">
+        <p className="rounded-lg border border-[var(--tk-14)] bg-[var(--tk-16)] p-6 text-sm text-[var(--tk-13)]">
           No cameras are online at this site.
         </p>
       ) : (
@@ -106,16 +106,16 @@ export default function WallPage() {
       )}
 
       {offline.length > 0 && (
-        <section className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-4">
-          <h2 className="text-sm font-medium text-[#A3A3A3]">
+        <section className="rounded-lg border border-[var(--tk-14)] bg-[var(--tk-16)] p-4">
+          <h2 className="text-sm font-medium text-[var(--tk-13)]">
             Not available for live view ({offline.length})
           </h2>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
             {offline.map((c) => (
-              <li key={c.id} className="flex items-center gap-2 text-xs text-[#666666]">
+              <li key={c.id} className="flex items-center gap-2 text-xs text-[var(--tk-12)]">
                 <StatusDot status={c.status} />
                 {c.name}
-                <span className="text-[#444]">({c.status})</span>
+                <span className="text-[var(--tk-81)]">({c.status})</span>
               </li>
             ))}
           </ul>
@@ -156,7 +156,7 @@ function WallTile({ camera }: { camera: Camera }) {
   return (
     <div
       ref={ref}
-      className="relative aspect-video overflow-hidden rounded-lg border border-[#2A2A2A] bg-black"
+      className="relative aspect-video overflow-hidden rounded-lg border border-[var(--tk-14)] bg-black"
     >
       {visible && !error && (
         <WebRTCPlayer
@@ -169,7 +169,7 @@ function WallTile({ camera }: { camera: Camera }) {
 
       {error && (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center">
-          <p className={`text-xs ${atCapacity ? "text-amber-400" : "text-[#666666]"}`}>
+          <p className={`text-xs ${atCapacity ? "text-amber-400" : "text-[var(--tk-12)]"}`}>
             {atCapacity
               ? // Distinguished on purpose: this is a capacity limit the
                 // operator can act on (close tiles / show fewer), not a
@@ -179,7 +179,7 @@ function WallTile({ camera }: { camera: Camera }) {
           </p>
           <button
             onClick={() => setError(null)}
-            className="rounded border border-[#2A2A2A] px-2 py-1 text-xs text-[#A3A3A3] transition-colors hover:bg-[#1A1A1A]"
+            className="rounded border border-[var(--tk-14)] px-2 py-1 text-xs text-[var(--tk-13)] transition-colors hover:bg-[var(--tk-6)]"
           >
             Retry
           </button>
@@ -188,7 +188,7 @@ function WallTile({ camera }: { camera: Camera }) {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/80 to-transparent px-2 py-1.5">
         <StatusDot status={camera.status} />
-        <span className="truncate text-xs text-[#F5F5F5]">{camera.name}</span>
+        <span className="truncate text-xs text-[var(--tk-1)]">{camera.name}</span>
       </div>
     </div>
   );

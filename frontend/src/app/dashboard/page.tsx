@@ -96,10 +96,10 @@ export default function DashboardPage() {
         <h1 className="text-xl font-bold">Dashboard</h1>
         <Link href="/app/agents" className="rounded-lg border border-white/20 px-3 py-2 text-sm">Agents</Link>
         <Link href="/app" className="rounded-lg border border-amber-300/40 text-amber-300 px-3 py-2 text-sm">Try the new workspace →</Link>
-        <span className="text-xs text-[#666666]">
+        <span className="text-xs text-[var(--tk-12)]">
           Welcome, {user?.name}
           {user?.role === "super_admin" && (
-            <span className="ml-2 px-2 py-0.5 bg-[#1E90FF]/10 text-[#1E90FF] rounded text-xs">
+            <span className="ml-2 px-2 py-0.5 bg-[var(--tk-5)]/10 text-[var(--tk-5)] rounded text-xs">
               SUPER ADMIN
             </span>
           )}
@@ -111,13 +111,13 @@ export default function DashboardPage() {
         <div
           className={`flex items-center gap-3 px-4 py-3 rounded-lg border text-sm ${
             onlineCameras === totalCameras
-              ? "bg-[#4ADE80]/5 border-[#4ADE80]/20 text-[#4ADE80]"
-              : "bg-[#FBBF24]/5 border-[#FBBF24]/20 text-[#FBBF24]"
+              ? "bg-[var(--tk-10)]/5 border-[var(--tk-10)]/20 text-[var(--tk-10)]"
+              : "bg-[var(--tk-19)]/5 border-[var(--tk-19)]/20 text-[var(--tk-19)]"
           }`}
         >
           <span
             className={`inline-block w-2 h-2 rounded-full pulse-live ${
-              onlineCameras === totalCameras ? "bg-[#4ADE80]" : "bg-[#FBBF24]"
+              onlineCameras === totalCameras ? "bg-[var(--tk-10)]" : "bg-[var(--tk-19)]"
             }`}
           />
           {onlineCameras === totalCameras
@@ -136,19 +136,19 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-4">
-          <div className="lg:col-span-2 bg-[#111111] rounded-lg border border-[#2A2A2A] p-4">
+          <div className="lg:col-span-2 bg-[var(--tk-16)] rounded-lg border border-[var(--tk-14)] p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-sm font-medium">Event volume — last 24h</h2>
-              <span className="flex items-center gap-1.5 text-[10px] text-[#666666] font-mono tabular-nums">
-                <AlertTriangle size={12} className="text-[#1E90FF]" />
+              <span className="flex items-center gap-1.5 text-[10px] text-[var(--tk-12)] font-mono tabular-nums">
+                <AlertTriangle size={12} className="text-[var(--tk-5)]" />
                 {stats?.total_events ?? 0} total
               </span>
             </div>
             <TrendChart buckets={stats?.time_series || []} />
           </div>
-          <div className="bg-[#111111] rounded-lg border border-[#2A2A2A] p-4">
+          <div className="bg-[var(--tk-16)] rounded-lg border border-[var(--tk-14)] p-4">
             <div className="flex items-center gap-2 mb-3">
-              <Camera size={14} className="text-[#1E90FF]" />
+              <Camera size={14} className="text-[var(--tk-5)]" />
               <h2 className="text-sm font-medium">Busiest cameras</h2>
             </div>
             <CameraBreakdown rows={stats?.by_camera || []} />
@@ -164,15 +164,15 @@ export default function DashboardPage() {
       </div>
 
       {/* Narrative event feed */}
-      <div className="bg-[#111111] rounded-lg border border-[#2A2A2A]">
-        <div className="px-4 py-3 border-b border-[#2A2A2A] flex items-center gap-2">
+      <div className="bg-[var(--tk-16)] rounded-lg border border-[var(--tk-14)]">
+        <div className="px-4 py-3 border-b border-[var(--tk-14)] flex items-center gap-2">
           <h2 className="text-sm font-medium">What's been happening</h2>
-          <span className="flex items-center gap-1.5 text-[10px] text-[#4ADE80] uppercase tracking-wider font-mono">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#4ADE80] pulse-live" />
+          <span className="flex items-center gap-1.5 text-[10px] text-[var(--tk-10)] uppercase tracking-wider font-mono">
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--tk-10)] pulse-live" />
             Live
           </span>
         </div>
-        <div className="divide-y divide-[#2A2A2A]">
+        <div className="divide-y divide-[var(--tk-14)]">
           {eventsLoading && !eventsData && (
             <div className="p-4 space-y-2">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -182,8 +182,8 @@ export default function DashboardPage() {
           )}
           {!eventsLoading && events.length === 0 && (
             <div className="px-4 py-10 text-center">
-              <p className="text-sm text-[#A3A3A3]">All quiet for now.</p>
-              <p className="mt-1 text-xs text-[#666666]">
+              <p className="text-sm text-[var(--tk-13)]">All quiet for now.</p>
+              <p className="mt-1 text-xs text-[var(--tk-12)]">
                 Events show up here the moment your cameras spot something.
               </p>
             </div>
@@ -193,12 +193,12 @@ export default function DashboardPage() {
             return (
               <div
                 key={event.id}
-                className="px-4 py-3 flex items-start gap-3 hover:bg-[#1A1A1A] transition-colors fade-up"
+                className="px-4 py-3 flex items-start gap-3 hover:bg-[var(--tk-6)] transition-colors fade-up"
               >
                 <SeverityBadge severity={event.severity} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm text-[#F5F5F5] truncate">{event.description}</p>
-                  <p className="text-xs text-[#666666] mt-0.5">
+                  <p className="text-sm text-[var(--tk-1)] truncate">{event.description}</p>
+                  <p className="text-xs text-[var(--tk-12)] mt-0.5">
                     {cameraName} · {relativeTime(event.timestamp)}
                   </p>
                 </div>
@@ -210,13 +210,13 @@ export default function DashboardPage() {
 
       {/* Camera Grid */}
       {cameras && cameras.length > 0 && (
-        <div className="bg-[#111111] rounded-lg border border-[#2A2A2A]">
-          <div className="px-4 py-3 border-b border-[#2A2A2A]">
+        <div className="bg-[var(--tk-16)] rounded-lg border border-[var(--tk-14)]">
+          <div className="px-4 py-3 border-b border-[var(--tk-14)]">
             <h2 className="text-sm font-medium">Cameras</h2>
           </div>
           <div className="p-4 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
             {cameras.map((cam: CameraType) => (
-              <div key={cam.id} className="flex items-center gap-2 px-3 py-2 bg-[#1A1A1A] rounded-md">
+              <div key={cam.id} className="flex items-center gap-2 px-3 py-2 bg-[var(--tk-6)] rounded-md">
                 <StatusDot status={cam.status} />
                 <span className="text-xs truncate">{cam.name}</span>
               </div>
@@ -253,7 +253,7 @@ function AskBar() {
   };
 
   return (
-    <div className="bg-[#111111] rounded-lg border border-[#2A2A2A] p-3">
+    <div className="bg-[var(--tk-16)] rounded-lg border border-[var(--tk-14)] p-3">
       <div className="flex items-center gap-2">
         <input
           value={question}
@@ -262,24 +262,24 @@ function AskBar() {
             if (e.key === "Enter" && question.trim() && !askMutation.isPending) askMutation.mutate(question.trim());
           }}
           placeholder="Ask about your cameras… e.g. 'any unusual activity overnight?'"
-          className="flex-1 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md px-3 py-2 text-sm text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:border-[#1E90FF]"
+          className="flex-1 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md px-3 py-2 text-sm text-[var(--tk-1)] placeholder:text-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
         />
         <button
           onClick={() => question.trim() && askMutation.mutate(question.trim())}
           disabled={!question.trim() || askMutation.isPending}
-          className="p-2 bg-[#1E90FF] hover:bg-[#3BA0FF] disabled:opacity-40 rounded-md text-white transition-colors"
+          className="p-2 bg-[var(--tk-5)] hover:bg-[var(--tk-15)] disabled:opacity-40 rounded-md text-white transition-colors"
           aria-label="Ask"
         >
           <Send size={16} />
         </button>
       </div>
-      {askMutation.isPending && <p className="mt-2 text-xs text-[#666666]">Thinking…</p>}
+      {askMutation.isPending && <p className="mt-2 text-xs text-[var(--tk-12)]">Thinking…</p>}
       {exchange && !askMutation.isPending && (
-        <div className="mt-3 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md p-3">
-          <p className="text-sm text-[#F5F5F5] whitespace-pre-wrap">{exchange.a}</p>
+        <div className="mt-3 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md p-3">
+          <p className="text-sm text-[var(--tk-1)] whitespace-pre-wrap">{exchange.a}</p>
           <button
             onClick={continueInChat}
-            className="mt-2 text-xs text-[#1E90FF] hover:text-[#3BA0FF] transition-colors"
+            className="mt-2 text-xs text-[var(--tk-5)] hover:text-[var(--tk-15)] transition-colors"
           >
             Continue in chat →
           </button>
@@ -301,7 +301,7 @@ function TrendChart({ buckets }: { buckets: EventStatsTimeBucket[] }) {
 
   if (buckets.length === 0) {
     return (
-      <div className="h-40 flex items-center justify-center text-xs text-[#666666]">
+      <div className="h-40 flex items-center justify-center text-xs text-[var(--tk-12)]">
         No events in this window yet.
       </div>
     );
@@ -368,13 +368,13 @@ function TrendChart({ buckets }: { buckets: EventStatsTimeBucket[] }) {
           </>
         )}
       </svg>
-      <div className="flex justify-between text-[10px] text-[#666666] font-mono px-1">
+      <div className="flex justify-between text-[10px] text-[var(--tk-12)] font-mono px-1">
         <span>{firstLabel}</span>
         <span>{lastLabel}</span>
       </div>
       {hovered && (
         <div
-          className="absolute -top-1 px-2 py-1 bg-[#1A1A1A] border border-[#2A2A2A] rounded text-[10px] text-[#F5F5F5] whitespace-nowrap tabular-nums pointer-events-none"
+          className="absolute -top-1 px-2 py-1 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded text-[10px] text-[var(--tk-1)] whitespace-nowrap tabular-nums pointer-events-none"
           style={{ left: `${(hovered.x / width) * 100}%`, transform: "translate(-50%, -100%)" }}
         >
           {new Date(hovered.bucket.bucket).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} · {hovered.bucket.count} events
@@ -386,7 +386,7 @@ function TrendChart({ buckets }: { buckets: EventStatsTimeBucket[] }) {
 
 function CameraBreakdown({ rows }: { rows: { camera_id: string | null; camera_name: string; count: number }[] }) {
   if (rows.length === 0) {
-    return <div className="text-xs text-[#666666]">No events in this window yet.</div>;
+    return <div className="text-xs text-[var(--tk-12)]">No events in this window yet.</div>;
   }
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
@@ -394,10 +394,10 @@ function CameraBreakdown({ rows }: { rows: { camera_id: string | null; camera_na
       {rows.map((r) => (
         <div key={r.camera_id ?? "other"}>
           <div className="flex items-center justify-between text-xs mb-1">
-            <span className="text-[#A3A3A3] truncate">{r.camera_name}</span>
-            <span className="text-[#F5F5F5] font-mono tabular-nums">{r.count}</span>
+            <span className="text-[var(--tk-13)] truncate">{r.camera_name}</span>
+            <span className="text-[var(--tk-1)] font-mono tabular-nums">{r.count}</span>
           </div>
-          <div className="h-1.5 bg-[#1A1A1A] rounded-full overflow-hidden">
+          <div className="h-1.5 bg-[var(--tk-6)] rounded-full overflow-hidden">
             <div
               className="h-full rounded-full"
               style={{ width: `${(r.count / max) * 100}%`, backgroundColor: ACCENT }}
@@ -436,8 +436,8 @@ function MiniStat({ label, value, tone }: { label: string; value: string | numbe
   const numeric = typeof value === "number";
   const animated = useCountUp(numeric ? value : 0);
   return (
-    <div className="bg-[#111111] rounded-lg border border-[#2A2A2A] p-3 card-lift">
-      <div className="text-[10px] text-[#666666] uppercase tracking-wide mb-1">{label}</div>
+    <div className="bg-[var(--tk-16)] rounded-lg border border-[var(--tk-14)] p-3 card-lift">
+      <div className="text-[10px] text-[var(--tk-12)] uppercase tracking-wide mb-1">{label}</div>
       <div className={`text-lg font-bold font-heading tabular-nums ${tone === "critical" ? "text-red-400" : ""}`}>
         {numeric ? animated : value}
       </div>

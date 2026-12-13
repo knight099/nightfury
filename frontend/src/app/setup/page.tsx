@@ -29,18 +29,18 @@ function SuggestedAlert({ proposal, onDone }: { proposal: SetupProposal; onDone:
   const summary = `${suggestion.event_types.join(", ")} · ${suggestion.min_severity ?? "medium"}+`;
 
   if (created) {
-    return <p className="mt-2 text-xs text-[#4ADE80]">Suggested alert created ({summary})</p>;
+    return <p className="mt-2 text-xs text-[var(--tk-10)]">Suggested alert created ({summary})</p>;
   }
   if (proposal.status !== "approved") {
-    return <p className="mt-2 text-xs text-[#666666]">Suggested alert: {summary} — approve the camera first</p>;
+    return <p className="mt-2 text-xs text-[var(--tk-12)]">Suggested alert: {summary} — approve the camera first</p>;
   }
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-      <span className="text-[#A3A3A3]">Suggested alert: {summary}</span>
+      <span className="text-[var(--tk-13)]">Suggested alert: {summary}</span>
       <select
         value={channel}
         onChange={(e) => setChannel(e.target.value as "whatsapp" | "sms" | "call")}
-        className="rounded border border-[#2A2A2A] bg-[#1F1F1F] px-2 py-1 text-[#F5F5F5]"
+        className="rounded border border-[var(--tk-14)] bg-[var(--tk-17)] px-2 py-1 text-[var(--tk-1)]"
       >
         <option value="whatsapp">WhatsApp</option>
         <option value="sms">SMS</option>
@@ -50,12 +50,12 @@ function SuggestedAlert({ proposal, onDone }: { proposal: SetupProposal; onDone:
         value={phone}
         onChange={(e) => setPhone(e.target.value)}
         placeholder="+91 98765 43210"
-        className="w-40 rounded border border-[#2A2A2A] bg-[#1F1F1F] px-2 py-1 text-[#F5F5F5] focus:border-[#1E90FF]"
+        className="w-40 rounded border border-[var(--tk-14)] bg-[var(--tk-17)] px-2 py-1 text-[var(--tk-1)] focus:border-[var(--tk-5)]"
       />
       <button
         onClick={() => apply.mutate()}
         disabled={!phone.trim() || apply.isPending}
-        className="rounded border border-[#1E90FF]/50 px-2 py-1 text-[#1E90FF] transition-colors hover:bg-[#1E90FF]/10 disabled:opacity-40"
+        className="rounded border border-[var(--tk-5)]/50 px-2 py-1 text-[var(--tk-5)] transition-colors hover:bg-[var(--tk-5)]/10 disabled:opacity-40"
       >
         {apply.isPending ? "Creating…" : "Create this alert"}
       </button>
@@ -139,15 +139,15 @@ export default function SetupPage() {
   }
 
   if (!sites?.length) {
-    return <p className="text-sm text-[#A3A3A3]">No sites yet.</p>;
+    return <p className="text-sm text-[var(--tk-13)]">No sites yet.</p>;
   }
 
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#F5F5F5]">Camera setup</h1>
-          <p className="mt-1 max-w-2xl text-sm text-[#A3A3A3]">
+          <h1 className="font-heading text-2xl font-bold text-[var(--tk-1)]">Camera setup</h1>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--tk-13)]">
             Pick a batch of cameras. Each appliance watches its own cameras for
             a few minutes and proposes what they should detect. Nothing changes
             until you approve it.
@@ -156,7 +156,7 @@ export default function SetupPage() {
         <select
           value={activeSiteId ?? ""}
           onChange={(e) => { setSiteId(e.target.value); setRunId(null); }}
-          className="rounded-md border border-[#2A2A2A] bg-[#1F1F1F] px-3 py-2 text-sm text-[#F5F5F5] transition-colors focus:border-[#1E90FF] focus:outline-none"
+          className="rounded-md border border-[var(--tk-14)] bg-[var(--tk-17)] px-3 py-2 text-sm text-[var(--tk-1)] transition-colors focus:border-[var(--tk-5)] focus:outline-none"
         >
           {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
@@ -165,13 +165,13 @@ export default function SetupPage() {
       {!runId && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm text-[#A3A3A3]">
+            <span className="text-sm text-[var(--tk-13)]">
               {selected.size} of {BATCH_CAP} selected
             </span>
             <button
               disabled={selected.size === 0 || start.isPending}
               onClick={() => start.mutate()}
-              className="rounded-md bg-[#1E90FF] px-3 py-2 text-sm text-white transition-colors hover:bg-[#3BA0FF] disabled:opacity-40"
+              className="glass-btn rounded-md bg-[var(--tk-5)]/80 px-3 py-2 text-sm text-white transition-colors hover:bg-[var(--tk-15)] disabled:opacity-40"
             >
               {start.isPending ? "Starting…" : "Propose setup"}
             </button>
@@ -188,8 +188,8 @@ export default function SetupPage() {
                 onClick={() => toggle(c.id)}
                 className={`flex items-center gap-2 rounded-lg border p-3 text-left text-sm transition-colors ${
                   selected.has(c.id)
-                    ? "border-[#1E90FF] bg-[#1E90FF]/10 text-[#F5F5F5]"
-                    : "border-[#2A2A2A] bg-[#111111] text-[#A3A3A3] hover:bg-[#1A1A1A]"
+                    ? "border-[var(--tk-5)] bg-[var(--tk-5)]/10 text-[var(--tk-1)]"
+                    : "border-[var(--tk-14)] bg-[var(--tk-16)] text-[var(--tk-13)] hover:bg-[var(--tk-6)]"
                 }`}
               >
                 <StatusDot status={c.status} />
@@ -205,18 +205,18 @@ export default function SetupPage() {
       {run && (
         <section className="space-y-4">
           {run.pending > 0 && (
-            <p className="rounded-md border border-[#2A2A2A] bg-[#111111] px-3 py-2 text-sm text-[#A3A3A3]">
+            <p className="rounded-md border border-[var(--tk-14)] bg-[var(--tk-16)] px-3 py-2 text-sm text-[var(--tk-13)]">
               Watching {run.pending} of {run.camera_count} cameras… proposals
               appear as each appliance finishes.
             </p>
           )}
 
           {run.groups.map((g: SetupReviewGroup) => (
-            <article key={g.scene_type} className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-4">
+            <article key={g.scene_type} className="rounded-lg border border-[var(--tk-14)] bg-[var(--tk-16)] p-4">
               <header className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-heading text-lg font-semibold text-[#F5F5F5]">
+                <h2 className="font-heading text-lg font-semibold text-[var(--tk-1)]">
                   {g.label}
-                  <span className="ml-2 text-sm font-normal text-[#666666]">
+                  <span className="ml-2 text-sm font-normal text-[var(--tk-12)]">
                     {g.proposals.length} camera{g.proposals.length === 1 ? "" : "s"}
                   </span>
                 </h2>
@@ -224,7 +224,7 @@ export default function SetupPage() {
                   <button
                     onClick={() => approveGroup.mutate(g.scene_type)}
                     disabled={approveGroup.isPending}
-                    className="rounded-md bg-[#1E90FF] px-3 py-1.5 text-sm text-white transition-colors hover:bg-[#3BA0FF] disabled:opacity-40"
+                    className="glass-btn rounded-md bg-[var(--tk-5)]/80 px-3 py-1.5 text-sm text-white transition-colors hover:bg-[var(--tk-15)] disabled:opacity-40"
                   >
                     Approve all {g.proposals.length}
                   </button>
@@ -232,7 +232,7 @@ export default function SetupPage() {
               </header>
 
               {g.bulk_approvable && (
-                <p className="mt-1 font-mono text-xs text-[#666666]">
+                <p className="mt-1 font-mono text-xs text-[var(--tk-12)]">
                   {String((g.shared_config.enabled_events as string[])?.join(", ") ?? "")}
                   {" · "}
                   {String(g.shared_config.sensitivity ?? "")}
@@ -241,25 +241,25 @@ export default function SetupPage() {
 
               <ul className="mt-3 space-y-2">
                 {[...g.proposals, ...g.differing].map((p: SetupProposal) => (
-                  <li key={p.id} className="rounded-md border border-[#2A2A2A] bg-[#0D0D0D] p-3">
+                  <li key={p.id} className="rounded-md border border-[var(--tk-14)] bg-[var(--tk-11)] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm text-[#F5F5F5]">{cameraName(p.camera_id)}</span>
+                      <span className="text-sm text-[var(--tk-1)]">{cameraName(p.camera_id)}</span>
                       {p.status === "proposed" ? (
                         <button
                           onClick={() => approveOne.mutate(p.id)}
-                          className="rounded border border-[#1E90FF]/50 px-2 py-1 text-xs text-[#1E90FF] transition-colors hover:bg-[#1E90FF]/10"
+                          className="rounded border border-[var(--tk-5)]/50 px-2 py-1 text-xs text-[var(--tk-5)] transition-colors hover:bg-[var(--tk-5)]/10"
                         >
                           Approve
                         </button>
                       ) : (
-                        <span className="text-xs text-[#666666]">{p.status}</span>
+                        <span className="text-xs text-[var(--tk-12)]">{p.status}</span>
                       )}
                     </div>
                     {p.scene_description && (
-                      <p className="mt-1 text-xs text-[#A3A3A3]">{p.scene_description}</p>
+                      <p className="mt-1 text-xs text-[var(--tk-13)]">{p.scene_description}</p>
                     )}
                     {p.rationale && (
-                      <p className="mt-1 text-xs text-[#666666]">{p.rationale}</p>
+                      <p className="mt-1 text-xs text-[var(--tk-12)]">{p.rationale}</p>
                     )}
                     {p.error && <p className="mt-1 text-xs text-amber-400">{p.error}</p>}
                     <SuggestedAlert proposal={p} onDone={() => qc.invalidateQueries({ queryKey: ["setup-run", runId] })} />
@@ -270,10 +270,10 @@ export default function SetupPage() {
           ))}
 
           {run.pending === 0 && (
-            <p className="rounded-md border border-[#2A2A2A] bg-[#111111] px-3 py-3 text-sm text-[#A3A3A3]">
+            <p className="rounded-md border border-[var(--tk-14)] bg-[var(--tk-16)] px-3 py-3 text-sm text-[var(--tk-13)]">
               Next: tell Nightwatch which of these cameras are physically
               connected, so it can follow activity between them.{" "}
-              <Link href="/map" className="text-[#1E90FF] hover:underline">
+              <Link href="/map" className="text-[var(--tk-5)] hover:underline">
                 Open the camera map
               </Link>
             </p>

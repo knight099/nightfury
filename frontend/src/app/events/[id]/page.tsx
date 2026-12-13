@@ -65,7 +65,7 @@ export default function EventDetailPage() {
           <div className="md:col-span-2 space-y-3">
             <Skeleton className="w-full aspect-video rounded-lg" />
           </div>
-          <div className="space-y-3 bg-[#111111] border border-[#2A2A2A] rounded-lg p-4">
+          <div className="space-y-3 bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-4">
             {Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-4 w-full" />
             ))}
@@ -80,16 +80,16 @@ export default function EventDetailPage() {
     return (
       <div className="space-y-4">
         <BackLink />
-        <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-8 text-center">
-          <p className="text-[#F5F5F5] text-lg mb-2">
+        <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-8 text-center">
+          <p className="text-[var(--tk-1)] text-lg mb-2">
             {is404 ? "Event not found" : "Failed to load event"}
           </p>
-          <p className="text-[#A3A3A3] text-sm mb-4">
+          <p className="text-[var(--tk-13)] text-sm mb-4">
             {is404 ? "This event may have been deleted or you may not have access." : error.message}
           </p>
           <Link
             href="/events"
-            className="inline-block px-3 py-1.5 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] transition-colors"
+            className="glass-btn inline-block px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] transition-colors"
           >
             Back to events
           </Link>
@@ -112,10 +112,10 @@ export default function EventDetailPage() {
       <div className="flex items-center gap-3 flex-wrap">
         <h1 className="text-xl font-bold capitalize">{event.event_type.replace(/_/g, " ")}</h1>
         <SeverityBadge severity={event.severity} />
-        <span className="text-sm text-[#A3A3A3] font-mono">
+        <span className="text-sm text-[var(--tk-13)] font-mono">
           {dateStr} {timeStr}
         </span>
-        <span className="text-sm text-[#666666]">
+        <span className="text-sm text-[var(--tk-12)]">
           {(event.confidence * 100).toFixed(0)}% confidence
         </span>
       </div>
@@ -126,16 +126,16 @@ export default function EventDetailPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Media */}
-        <div className="md:col-span-2 bg-[#111111] border border-[#2A2A2A] rounded-lg p-4 space-y-3">
+        <div className="md:col-span-2 bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-4 space-y-3">
           {event.snapshot_url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={event.snapshot_url}
               alt={event.event_type}
-              className="w-full rounded-lg border border-[#2A2A2A]"
+              className="w-full rounded-lg border border-[var(--tk-14)]"
             />
           ) : (
-            <div className="w-full aspect-video rounded-lg border border-[#2A2A2A] bg-[#1A1A1A] flex items-center justify-center text-sm text-[#666666]">
+            <div className="w-full aspect-video rounded-lg border border-[var(--tk-14)] bg-[var(--tk-6)] flex items-center justify-center text-sm text-[var(--tk-12)]">
               No snapshot available
             </div>
           )}
@@ -144,7 +144,7 @@ export default function EventDetailPage() {
             <div className="space-y-3">
               <button
                 onClick={() => setShowClip((v) => !v)}
-                className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] hover:bg-[#1F1F1F] transition-colors"
+                className="glass-btn inline-flex items-center gap-2 px-3 py-1.5 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] hover:bg-[var(--tk-17)] transition-colors"
               >
                 {showClip ? <ChevronDown size={14} /> : <Play size={14} />}
                 {showClip ? "Hide clip" : "Play clip"}
@@ -154,7 +154,7 @@ export default function EventDetailPage() {
                   controls
                   preload="metadata"
                   src={event.clip_url}
-                  className="w-full rounded-lg border border-[#2A2A2A] bg-black"
+                  className="w-full rounded-lg border border-[var(--tk-14)] bg-black"
                 />
               )}
             </div>
@@ -162,22 +162,22 @@ export default function EventDetailPage() {
         </div>
 
         {/* Metadata */}
-        <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-4 space-y-4">
+        <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-4 space-y-4">
           <Section label="Description">
-            <p className="text-sm text-[#F5F5F5] leading-relaxed">{event.description}</p>
+            <p className="text-sm text-[var(--tk-1)] leading-relaxed">{event.description}</p>
           </Section>
 
           <Section label="Camera">
-            <p className="text-xs font-mono text-[#A3A3A3] break-all">{event.camera_id}</p>
+            <p className="text-xs font-mono text-[var(--tk-13)] break-all">{event.camera_id}</p>
           </Section>
 
           <Section label="Site">
-            <p className="text-xs font-mono text-[#A3A3A3] break-all">{event.site_id}</p>
+            <p className="text-xs font-mono text-[var(--tk-13)] break-all">{event.site_id}</p>
           </Section>
 
           <Section label="AI Model">
-            <p className="text-sm text-[#F5F5F5]">{event.ai_model || "—"}</p>
-            <p className="text-xs text-[#666666] mt-1">
+            <p className="text-sm text-[var(--tk-1)]">{event.ai_model || "—"}</p>
+            <p className="text-xs text-[var(--tk-12)] mt-1">
               Raw confidence: {event.confidence.toFixed(4)}
             </p>
           </Section>
@@ -185,14 +185,14 @@ export default function EventDetailPage() {
           <Section label="Feedback">
             {event.feedback ? (
               <div className="space-y-1">
-                <span className="inline-block px-2 py-0.5 text-xs rounded-full bg-[#1A1A1A] border border-[#2A2A2A] text-[#A3A3A3]">
+                <span className="inline-block px-2 py-0.5 text-xs rounded-full bg-[var(--tk-6)] border border-[var(--tk-14)] text-[var(--tk-13)]">
                   Marked as {event.feedback}
                 </span>
                 {event.feedback_label && (
-                  <p className="text-xs text-[#666666]">Label: {event.feedback_label}</p>
+                  <p className="text-xs text-[var(--tk-12)]">Label: {event.feedback_label}</p>
                 )}
                 {event.feedback_at && (
-                  <p className="text-xs text-[#666666]">
+                  <p className="text-xs text-[var(--tk-12)]">
                     {new Date(event.feedback_at).toLocaleString("en-IN")}
                   </p>
                 )}
@@ -217,7 +217,7 @@ export default function EventDetailPage() {
                   <button
                     onClick={() => setReclassifyOpen((v) => !v)}
                     disabled={feedbackMutation.isPending}
-                    className="px-3 py-1.5 text-xs rounded-md bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] hover:bg-[#1F1F1F] transition-colors disabled:opacity-50"
+                    className="glass-btn px-3 py-1.5 text-xs rounded-md bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] hover:bg-[var(--tk-17)] transition-colors disabled:opacity-50"
                   >
                     Reclassify
                   </button>
@@ -229,7 +229,7 @@ export default function EventDetailPage() {
                       value={reclassifyLabel}
                       onChange={(e) => setReclassifyLabel(e.target.value)}
                       placeholder="New label"
-                      className="flex-1 px-2 py-1.5 text-xs bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-[#F5F5F5] focus:outline-none focus:border-[#1E90FF]"
+                      className="flex-1 px-2 py-1.5 text-xs bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-[var(--tk-1)] focus:outline-none focus:border-[var(--tk-5)]"
                     />
                     <button
                       onClick={() =>
@@ -240,7 +240,7 @@ export default function EventDetailPage() {
                         })
                       }
                       disabled={!reclassifyLabel.trim() || feedbackMutation.isPending}
-                      className="px-3 py-1.5 text-xs rounded-md bg-[#1E90FF] text-white hover:bg-[#3BA0FF] transition-colors disabled:opacity-50"
+                      className="glass-btn px-3 py-1.5 text-xs rounded-md bg-[var(--tk-5)]/80 text-white hover:bg-[var(--tk-15)] transition-colors disabled:opacity-50"
                     >
                       Save
                     </button>
@@ -253,7 +253,7 @@ export default function EventDetailPage() {
                 )}
               </div>
             ) : (
-              <p className="text-xs text-[#666666]">No feedback yet</p>
+              <p className="text-xs text-[var(--tk-12)]">No feedback yet</p>
             )}
           </Section>
         </div>
@@ -266,7 +266,7 @@ function BackLink() {
   return (
     <Link
       href="/events"
-      className="inline-flex items-center gap-1 text-sm text-[#A3A3A3] hover:text-[#F5F5F5] transition-colors"
+      className="inline-flex items-center gap-1 text-sm text-[var(--tk-13)] hover:text-[var(--tk-1)] transition-colors"
     >
       <ArrowLeft size={14} /> Back to events
     </Link>
@@ -276,7 +276,7 @@ function BackLink() {
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="text-xs uppercase tracking-wide text-[#666666] mb-1">{label}</p>
+      <p className="text-xs uppercase tracking-wide text-[var(--tk-12)] mb-1">{label}</p>
       {children}
     </div>
   );

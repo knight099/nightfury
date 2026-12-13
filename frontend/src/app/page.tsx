@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Aperture, ArrowRight, Check, ChevronDown, X } from "lucide-react";
+import { Aperture, ArrowRight, Check, ChevronDown, ShieldCheck, X } from "lucide-react";
 import { SceneLoader } from "@/components/landing/SceneLoader";
-import { Counter, Reveal, ScrollLine, SplitWords, ThemeToggle, Tilt } from "@/components/landing/Motion";
+import { Counter, Reveal, ScrollLine, SplitWords, Tilt } from "@/components/landing/Motion";
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 
 /**
  * Landing page.
@@ -32,12 +33,10 @@ const DIM = "var(--l-dim)";
 const PANEL = "var(--l-panel)";
 const BODY = "var(--l-body)";
 
-const THEME_INIT = `(function(){try{var t=localStorage.getItem("nw-landing-theme");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}document.currentScript.parentElement.setAttribute("data-theme",t)}catch(e){}})()`;
 
 export default function LandingPage() {
   return (
-    <div data-theme="dark" suppressHydrationWarning className="nw-land relative min-h-screen bg-[var(--l-bg)] text-[var(--l-fg)] font-sans antialiased selection:bg-[#ffca64]/30">
-      <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
+    <div className="nw-land relative min-h-screen bg-[var(--l-bg)] text-[var(--l-fg)] font-sans antialiased selection:bg-[#ffca64]/30">
       <SceneLoader />
       <div aria-hidden className="nw-scrim pointer-events-none fixed inset-0 z-0 hidden lg:block" />
       <div className="relative z-10">
@@ -68,7 +67,7 @@ function Brand() {
 
 function PrimaryLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="nw-btn nw-btn-gold">
+    <Link href={href} className="lp-btn lp-btn-gold">
       {children}
     </Link>
   );
@@ -85,9 +84,9 @@ function Nav() {
         </Link>
         <nav className="flex items-center gap-6 text-[14px]" style={{ color: QUIET }}>
           <a href="#night" className="hidden hover:text-[var(--l-fg)] md:inline">A night</a>
-          <a href="#privacy" className="hidden hover:text-[var(--l-fg)] md:inline">Privacy</a>
+          <a href="#security" className="hidden hover:text-[var(--l-fg)] md:inline">Security</a>
           <a href="#install" className="hidden hover:text-[var(--l-fg)] md:inline">Installing</a>
-          <Link href="/login" className="nw-btn nw-btn-glass nw-btn-sm">Sign in</Link>
+          <Link href="/login" className="lp-btn lp-btn-glass lp-btn-sm">Sign in</Link>
           <ThemeToggle />
         </nav>
       </div>
@@ -107,7 +106,7 @@ function Hero() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--l-mint)] opacity-60" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--l-mint)]" />
             </span>
-            watching 8 cameras · 0 frames uploaded
+            on watch · every camera, all night
           </p>
         </Reveal>
         <h1 className="font-heading text-[42px] font-bold leading-[1.04] tracking-[-0.035em] sm:text-[62px]">
@@ -116,9 +115,10 @@ function Hero() {
         </h1>
         <Reveal delay={350}>
         <p className="mt-6 max-w-[34rem] text-[17px] leading-[1.65]" style={{ color: QUIET }}>
-          Nightwatch is a small box on your network. It watches the cameras you already have and
-          messages your duty manager when something needs a person, with a photo and a short note
-          on what it saw. The video itself stays in your building.
+          Nightwatch turns the cameras you already have into a night shift that never blinks. A small
+          box on your network watches every feed at once, tells people from cats and headlights, and
+          messages the right person with a photo the moment something needs one. If nobody answers,
+          it keeps going up the list until someone does.
         </p>
         </Reveal>
         <Reveal delay={500}>
@@ -126,7 +126,7 @@ function Hero() {
           <PrimaryLink href="/login">
             Book a pilot <ArrowRight size={16} aria-hidden />
           </PrimaryLink>
-          <a href="#night" className="nw-btn nw-btn-glass">
+          <a href="#night" className="lp-btn lp-btn-glass">
             What a night looks like
           </a>
         </div>
@@ -219,9 +219,9 @@ function SnapshotSketch() {
 /* ----------------------------------------------------------------- numbers */
 
 const NUMBERS: { n: number; suffix: string; label: string }[] = [
+  { n: 24, suffix: "/7", label: "every camera watched at once, no screens to stare at" },
+  { n: 5, suffix: " min", label: "before a box that goes silent is flagged and you are told" },
   { n: 0, suffix: "", label: "ports to open on your firewall" },
-  { n: 10, suffix: "s", label: "clip per event. No round-the-clock upload" },
-  { n: 6, suffix: "", label: "digits to pair a box to your account" },
   { n: 30, suffix: " days", label: "pilot on the cameras you already own" },
 ];
 
@@ -291,48 +291,111 @@ function OneNight() {
   );
 }
 
-/* ------------------------------------------------------------ what leaves */
+/* ------------------------------------------------------ system + security */
+
+const UPGRADE: [string, string][] = [
+  ["Every camera, watched", "Thirty feeds on an NVR nobody looks at become thirty feeds that are actually watched, all night, by something that doesn't get tired or distracted."],
+  ["The right person, fast", "A photo, a one-line note and three buttons: acknowledge, false alarm, sound the siren. By phone call, SMS, WhatsApp or email, as each rule says."],
+  ["Nobody answers? It escalates", "Unacknowledged alerts climb a ladder you set: duty manager, then security head, then the GM. Nothing waits silently in an inbox."],
+  ["Fewer 3am false alarms", "Before it rings a phone or sounds a siren it takes a second look at the photo, and holds back if the answer is no. Every rule shows its own false-alarm rate."],
+  ["Sirens and lights on cue", "Switch a siren or strobe on your premises from the alert itself, or automatically from a rule."],
+  ["A recap every morning", "What happened overnight, what was handled and by whom, on WhatsApp before the day shift arrives."],
+];
+
+const SECURITY: [string, string][] = [
+  ["Nothing to open", "The box only makes outgoing connections. No port forwarding, no VPN, no firewall changes, nothing for anyone to scan for."],
+  ["Locked to your account", "A box joins with a one-time code, then carries its own key bound to that device and your account. It only ever sees, and reports on, its own cameras."],
+  ["No standing keys on site", "The NVR password typed during setup is held for two minutes, never logged, then deleted. The box never holds a long-lived cloud key; it is handed short-lived ones as it needs them."],
+  ["Sign-ins that can't be borrowed", "Sessions are encrypted and bound to the device that signed in, expire on their own, and lock after repeated wrong passwords."],
+  ["Your data, walled off", "Every customer's records are separated in the database itself, not just in the app, and staff only see the sites they are given."],
+  ["Everything on the record", "Who acknowledged what, when, and what they wrote. Every action leaves a trail you can hand to an insurer or the police."],
+];
+
+const WORRIES: [string, string][] = [
+  ["Is it even working?", "If a box goes quiet, or the PC it runs on goes to sleep, you are told within minutes, with how many cameras are affected and whether they are still covered."],
+  ["What if the internet drops?", "The box keeps watching and keeps every event on its own disk, then sends them all when the line comes back. Nothing is lost."],
+  ["What if a box fails?", "On a site with more than one box, cameras move to a healthy one on their own, and you hear about it."],
+  ["Will it wake me for nothing?", "Test any new rule silently for a week first. It shows what would have fired before it ever messages anyone."],
+];
 
 function WhatLeaves() {
   return (
-    <section id="privacy" className="mx-auto max-w-[1120px] px-6 py-32">
-      <Reveal>
-      <h2 className="max-w-2xl font-heading text-[32px] font-bold leading-[1.1] tracking-[-0.03em]">
-        Your footage stays on the box.
-      </h2>
-      <p className="mt-4 max-w-[38rem] text-[16px] leading-[1.65]" style={{ color: QUIET }}>
-        Detection runs on the box in your building. There is no continuous upload to switch off,
-        because there isn&apos;t one. When something happens, we get a small package about that one
-        moment.
-      </p>
-      </Reveal>
+    <>
+      <section id="upgrade" className="mx-auto max-w-[1120px] px-6 py-32">
+        <Reveal>
+          <p className="font-mono text-[12.5px]" style={{ color: GOLD }}>Your system, upgraded</p>
+          <h2 className="mt-3 max-w-2xl font-heading text-[32px] font-bold leading-[1.1] tracking-[-0.03em] sm:text-[40px]">
+            Keep your cameras. Get a security team on top of them.
+          </h2>
+          <p className="mt-4 max-w-[38rem] text-[16px] leading-[1.65]" style={{ color: QUIET }}>
+            No new cameras, no new cabling, no rip-and-replace. Nightwatch plugs into the NVR you already
+            run and adds the part that was always missing: someone paying attention.
+          </p>
+        </Reveal>
+        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {UPGRADE.map(([k, v], i) => (
+            <Reveal key={k} from="zoom" delay={(i % 3) * 110}>
+              <div className="nw-glass nw-card3d h-full rounded-xl border p-6" style={{ borderColor: EDGE }}>
+                <h3 className="text-[15.5px] font-semibold">{k}</h3>
+                <p className="mt-2.5 text-[14.5px] leading-[1.6]" style={{ color: BODY }}>{v}</p>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+      </section>
 
-      <div className="mt-12 grid gap-5 md:grid-cols-2">
-        <Reveal from="left">
-        <div className="nw-glass nw-card3d h-full rounded-xl border p-7" style={{ borderColor: EDGE }}>
-          <h3 className="text-[15px] font-semibold">Stays in your building</h3>
-          <ul className="mt-4 space-y-3 text-[15px] leading-[1.55]" style={{ color: BODY }}>
-            <li>Every camera&apos;s video, all day and night</li>
-            <li>Your NVR address, usernames and passwords</li>
-            <li>A queue of events on disk if the internet drops, sent when it comes back</li>
-          </ul>
+      <section id="security" className="nw-glass border-t" style={{ borderColor: EDGE }}>
+        <div className="mx-auto grid max-w-[1120px] gap-12 px-6 py-28 lg:grid-cols-[0.8fr_1.2fr]">
+          <Reveal className="lg:sticky lg:top-28 lg:self-start">
+            <p className="font-mono text-[12.5px]" style={{ color: MINT }}>Security</p>
+            <h2 className="mt-3 font-heading text-[32px] font-bold leading-[1.1] tracking-[-0.03em]">
+              Security you never have to manage
+            </h2>
+            <p className="mt-4 max-w-sm text-[16px] leading-[1.65]" style={{ color: QUIET }}>
+              A security product shouldn&apos;t be the weakest thing on your network. Nightwatch is built
+              so there is nothing for you to configure, patch around or remember.
+            </p>
+          </Reveal>
+          <div className="grid gap-px overflow-hidden rounded-xl border sm:grid-cols-2" style={{ borderColor: EDGE, background: EDGE }}>
+            {SECURITY.map(([k, v], i) => (
+              <Reveal key={k} delay={i * 70}>
+                <div className="h-full p-6" style={{ background: "var(--l-bg)" }}>
+                  <h3 className="flex items-center gap-2.5 text-[15px] font-semibold">
+                    <ShieldCheck size={16} style={{ color: MINT }} aria-hidden />
+                    {k}
+                  </h3>
+                  <p className="mt-2.5 text-[14.5px] leading-[1.6]" style={{ color: BODY }}>{v}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
         </div>
+      </section>
+
+      <section id="worry-free" className="mx-auto max-w-[1120px] px-6 py-32">
+        <Reveal>
+          <p className="font-mono text-[12.5px]" style={{ color: GOLD }}>Worry-free</p>
+          <h2 className="mt-3 max-w-2xl font-heading text-[32px] font-bold leading-[1.1] tracking-[-0.03em] sm:text-[40px]">
+            The questions you stop asking yourself
+          </h2>
         </Reveal>
-        <Reveal from="right" delay={150}>
-        <div className="nw-glass nw-card3d h-full rounded-xl border p-7" style={{ borderColor: EDGE }}>
-          <h3 className="text-[15px] font-semibold">Leaves the building, per event</h3>
-          <ul className="mt-4 space-y-3 text-[15px] leading-[1.55]" style={{ color: BODY }}>
-            <li>One annotated photo and a 10-second clip</li>
-            <li>A sentence describing what was seen</li>
-            <li>For a frame the box can&apos;t judge alone, that single frame to an AI model for a second look</li>
-          </ul>
+        <div className="mt-12 grid gap-5 md:grid-cols-2">
+          {WORRIES.map(([k, v], i) => (
+            <Reveal key={k} from={i % 2 ? "right" : "left"} delay={i * 90}>
+              <div className="nw-glass nw-card3d flex h-full gap-4 rounded-xl border p-6" style={{ borderColor: EDGE }}>
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border" style={{ borderColor: EDGE, color: MINT }}>
+                  <Check size={16} aria-hidden />
+                </span>
+                <div>
+                  <h3 className="text-[16px] font-semibold">{k}</h3>
+                  <p className="mt-2 text-[14.5px] leading-[1.6]" style={{ color: BODY }}>{v}</p>
+                </div>
+              </div>
+            </Reveal>
+          ))}
         </div>
-        </Reveal>
-      </div>
-      <p className="mt-5 text-[13.5px]" style={{ color: DIM }}>
-        The box only makes outgoing connections. No port forwarding, no VPN into your network, nothing to open on the firewall.
-      </p>
-    </section>
+      </section>
+    </>
   );
 }
 
@@ -388,7 +451,7 @@ const DOES: string[] = [
 const DOESNT: string[] = [
   "Recognise faces. There is no face database and no way to build one",
   "Change your alert rules on its own. It suggests; a person approves",
-  "Upload your video around the clock, or let anyone connect into your network",
+  "Leave a door open: nothing on your network accepts connections from outside",
 ];
 
 function WontDo() {
@@ -472,7 +535,7 @@ function Footer() {
         </div>
         <nav className="flex flex-wrap gap-x-6 gap-y-2">
           <a href="#night" className="hover:text-[var(--l-fg)]">A night</a>
-          <a href="#privacy" className="hover:text-[var(--l-fg)]">Privacy</a>
+          <a href="#security" className="hover:text-[var(--l-fg)]">Security</a>
           <a href="#install" className="hover:text-[var(--l-fg)]">Installing</a>
           <Link href="/app/cameras/connect" className="hover:text-[var(--l-fg)]">Connect a box</Link>
           <Link href="/login" className="hover:text-[var(--l-fg)]">Sign in</Link>

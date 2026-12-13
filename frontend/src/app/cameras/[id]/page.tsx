@@ -119,12 +119,12 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
   if (!camera) {
     return (
       <div className="space-y-4">
-        <Link href="/cameras" className="inline-flex items-center gap-1 text-xs text-[#A3A3A3] hover:text-[#F5F5F5] transition-colors">
+        <Link href="/cameras" className="inline-flex items-center gap-1 text-xs text-[var(--tk-13)] hover:text-[var(--tk-1)] transition-colors">
           <ArrowLeft size={14} /> Back to cameras
         </Link>
-        <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-8 text-center">
-          <div className="text-sm text-[#F5F5F5]">Camera not found</div>
-          <div className="text-xs text-[#A3A3A3] mt-2">It may have been deleted or you don&apos;t have access.</div>
+        <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-8 text-center">
+          <div className="text-sm text-[var(--tk-1)]">Camera not found</div>
+          <div className="text-xs text-[var(--tk-13)] mt-2">It may have been deleted or you don&apos;t have access.</div>
         </div>
       </div>
     );
@@ -140,14 +140,14 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3 min-w-0">
-          <Link href="/cameras" className="inline-flex items-center gap-1 text-xs text-[#A3A3A3] hover:text-[#F5F5F5] transition-colors">
+          <Link href="/cameras" className="inline-flex items-center gap-1 text-xs text-[var(--tk-13)] hover:text-[var(--tk-1)] transition-colors">
             <ArrowLeft size={14} /> Back
           </Link>
           <h1 className="text-xl font-bold truncate">{camera.name}</h1>
           {camera.analysed === false && (
-            <span className="shrink-0 rounded bg-[#FBBF24]/15 px-2 py-0.5 text-xs text-[#FBBF24]" title="No edge box at this site can reach this camera">Not analysed</span>
+            <span className="shrink-0 rounded bg-[var(--tk-19)]/15 px-2 py-0.5 text-xs text-[var(--tk-19)]" title="No edge box at this site can reach this camera">Not analysed</span>
           )}
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#1A1A1A] border border-[#2A2A2A] rounded text-[10px] text-[#A3A3A3] uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded text-[10px] text-[var(--tk-13)] uppercase tracking-wider">
             <StatusDot status={camera.status} />
             {camera.status}
           </span>
@@ -156,13 +156,13 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowZones(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded-md text-xs hover:text-[#F5F5F5] hover:border-[#1E90FF] transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded-md text-xs hover:text-[var(--tk-1)] hover:border-[var(--tk-5)] transition-colors"
             >
               <Square size={12} /> Edit Zones
             </button>
             <button
               onClick={() => setShowSequence(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded-md text-xs hover:text-[#F5F5F5] hover:border-[#1E90FF] transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded-md text-xs hover:text-[var(--tk-1)] hover:border-[var(--tk-5)] transition-colors"
             >
               <ListOrdered size={12} /> Edit Sequence
             </button>
@@ -172,7 +172,7 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
                   deleteMutation.mutate();
                 }
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1A1A1A] text-red-400 border border-[#2A2A2A] rounded-md text-xs hover:bg-red-500/10 transition-colors"
+              className="glass-btn flex items-center gap-1.5 px-3 py-1.5 bg-[var(--tk-6)] text-red-400 border border-[var(--tk-14)] rounded-md text-xs hover:bg-red-500/10 transition-colors"
             >
               <Trash2 size={12} /> Delete
             </button>
@@ -182,7 +182,7 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-3">
-          <div className="relative w-full bg-[#111111] border border-[#2A2A2A] rounded-lg overflow-hidden" style={{ aspectRatio: "16 / 9" }}>
+          <div className="relative w-full bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg overflow-hidden" style={{ aspectRatio: "16 / 9" }}>
             {!webrtcFailed ? (
               <WebRTCPlayer
                 cameraId={id}
@@ -202,54 +202,54 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
                 draggable={false}
               />
             ) : (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[#666666]">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[var(--tk-12)]">
                 <VideoOff size={48} />
                 <span className="text-xs uppercase tracking-wider">No signal</span>
               </div>
             )}
           </div>
-          <div className="text-[10px] text-[#666666]">{lastFrameLabel}</div>
+          <div className="text-[10px] text-[var(--tk-12)]">{lastFrameLabel}</div>
         </div>
 
         <aside className="space-y-3">
-          <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-4 space-y-3">
-            <div className="text-xs font-medium text-[#F5F5F5]">Camera</div>
-            <div className="space-y-2 text-xs text-[#A3A3A3]">
+          <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-4 space-y-3">
+            <div className="text-xs font-medium text-[var(--tk-1)]">Camera</div>
+            <div className="space-y-2 text-xs text-[var(--tk-13)]">
               <div className="flex justify-between gap-3">
                 <span>Mode</span>
-                <span className="text-[#F5F5F5]">{camera.ingest_mode.replace("_", " ")}</span>
+                <span className="text-[var(--tk-1)]">{camera.ingest_mode.replace("_", " ")}</span>
               </div>
               <div className="flex justify-between gap-3">
                 <span>Sensitivity</span>
-                <span className="text-[#F5F5F5]">{camera.sensitivity}</span>
+                <span className="text-[var(--tk-1)]">{camera.sensitivity}</span>
               </div>
               <div className="flex justify-between gap-3">
                 <span>Zones</span>
-                <span className="text-[#F5F5F5]">{camera.detection_zones?.length ?? 0}</span>
+                <span className="text-[var(--tk-1)]">{camera.detection_zones?.length ?? 0}</span>
               </div>
               <div className="flex justify-between gap-3">
                 <span>Idle / Active fps</span>
-                <span className="text-[#F5F5F5]">{camera.idle_fps} / {camera.active_fps}</span>
+                <span className="text-[var(--tk-1)]">{camera.idle_fps} / {camera.active_fps}</span>
               </div>
               {camera.stream_key && (
                 <div className="space-y-1">
                   <div>Stream key</div>
-                  <code className="block text-[10px] text-[#1E90FF] break-all">{camera.stream_key}</code>
+                  <code className="block text-[10px] text-[var(--tk-5)] break-all">{camera.stream_key}</code>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-4 space-y-2">
-            <div className="text-xs font-medium text-[#F5F5F5]">Enabled events</div>
+          <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-4 space-y-2">
+            <div className="text-xs font-medium text-[var(--tk-1)]">Enabled events</div>
             <div className="flex flex-wrap gap-1.5">
               {camera.enabled_events.length === 0 && (
-                <span className="text-[10px] text-[#666666]">None enabled</span>
+                <span className="text-[10px] text-[var(--tk-12)]">None enabled</span>
               )}
               {camera.enabled_events.map((ev) => (
                 <span
                   key={ev}
-                  className="px-2 py-0.5 bg-[#1A1A1A] border border-[#2A2A2A] rounded text-[10px] text-[#A3A3A3]"
+                  className="px-2 py-0.5 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded text-[10px] text-[var(--tk-13)]"
                 >
                   {ev.replace("_", " ")}
                 </span>
@@ -259,8 +259,8 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
         </aside>
       </div>
 
-      <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg overflow-hidden">
-        <div className="px-4 py-3 border-b border-[#2A2A2A] text-sm font-medium">
+      <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg overflow-hidden">
+        <div className="px-4 py-3 border-b border-[var(--tk-14)] text-sm font-medium">
           Recent events
         </div>
         {eventsLoading ? (
@@ -270,16 +270,16 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
             ))}
           </div>
         ) : liveEvents.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#666666]">No events for this camera yet</div>
+          <div className="p-8 text-center text-sm text-[var(--tk-12)]">No events for this camera yet</div>
         ) : (
-          <div className="divide-y divide-[#2A2A2A]">
+          <div className="divide-y divide-[var(--tk-14)]">
             {liveEvents.map((event) => (
               <Link
                 key={event.id}
                 href={`/events/${event.id}`}
-                className="flex items-center gap-3 px-4 py-3 hover:bg-[#1A1A1A] transition-colors"
+                className="flex items-center gap-3 px-4 py-3 hover:bg-[var(--tk-6)] transition-colors"
               >
-                <div className="w-16 h-10 bg-[#1F1F1F] rounded overflow-hidden shrink-0">
+                <div className="w-16 h-10 bg-[var(--tk-17)] rounded overflow-hidden shrink-0">
                   {event.snapshot_url && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -290,13 +290,13 @@ export default function CameraDetailPage({ params }: { params: Promise<{ id: str
                     />
                   )}
                 </div>
-                <div className="w-20 text-xs text-[#666666] font-mono shrink-0">
+                <div className="w-20 text-xs text-[var(--tk-12)] font-mono shrink-0">
                   {new Date(event.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
                 </div>
                 <div className="w-28 text-sm truncate shrink-0">{event.event_type.replace("_", " ")}</div>
                 <SeverityBadge severity={event.severity} />
-                <div className="w-12 text-xs text-[#666666] shrink-0">{(event.confidence * 100).toFixed(0)}%</div>
-                <div className="flex-1 text-xs text-[#A3A3A3] truncate">{event.description}</div>
+                <div className="w-12 text-xs text-[var(--tk-12)] shrink-0">{(event.confidence * 100).toFixed(0)}%</div>
+                <div className="flex-1 text-xs text-[var(--tk-13)] truncate">{event.description}</div>
               </Link>
             ))}
           </div>

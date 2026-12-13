@@ -261,23 +261,23 @@ export function HelpWidget() {
         className={cn(
           "fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-50 w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition-all duration-300",
           isOpen
-            ? "bg-[#2A2A2A] rotate-0"
-            : "bg-[#1E90FF] hover:bg-[#3BA0FF] hover:scale-110"
+            ? "bg-[var(--tk-14)] rotate-0"
+            : "bg-[var(--tk-5)] hover:bg-[var(--tk-15)] hover:scale-110"
         )}
       >
-        {isOpen ? <X size={22} className="text-[#A3A3A3]" /> : <MessageCircleQuestion size={24} className="text-white" />}
+        {isOpen ? <X size={22} className="text-[var(--tk-13)]" /> : <MessageCircleQuestion size={24} className="text-[var(--tk-ink)]" />}
       </button>
 
       {/* Chat panel */}
       {isOpen && (
-        <div className="fixed inset-x-3 bottom-[148px] top-20 lg:inset-auto lg:bottom-24 lg:right-6 lg:top-auto z-50 w-auto lg:w-96 h-auto lg:h-[560px] bg-[#111111] border border-[#2A2A2A] rounded-xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-4 duration-300">
+        <div className="fixed inset-x-3 bottom-[148px] top-20 lg:inset-auto lg:bottom-24 lg:right-6 lg:top-auto z-50 w-auto lg:w-96 h-auto lg:h-[560px] bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-xl shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-4 duration-300">
           {/* Header */}
-          <div className="px-4 py-3 border-b border-[#2A2A2A] bg-[#0D0D0D]">
+          <div className="px-4 py-3 border-b border-[var(--tk-14)] bg-[var(--tk-11)]">
             <div className="flex items-center gap-2">
               <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
               <span className="text-sm font-medium">Nightwatch Help</span>
             </div>
-            <p className="text-[10px] text-[#666666] mt-0.5">Connection troubleshooting & setup guide</p>
+            <p className="text-[10px] text-[var(--tk-12)] mt-0.5">Connection troubleshooting & setup guide</p>
           </div>
 
           {/* Messages */}
@@ -294,8 +294,8 @@ export function HelpWidget() {
                   className={cn(
                     "px-3 py-2 rounded-lg text-xs leading-relaxed",
                     msg.role === "user"
-                      ? "bg-[#1E90FF] text-white rounded-br-sm"
-                      : "bg-[#1A1A1A] text-[#D4D4D4] rounded-bl-sm border border-[#2A2A2A]"
+                      ? "bg-[var(--tk-5)] text-white rounded-br-sm"
+                      : "bg-[var(--tk-6)] text-[var(--tk-89)] rounded-bl-sm border border-[var(--tk-14)]"
                   )}
                 >
                   <FormattedMessage content={msg.content} />
@@ -304,10 +304,10 @@ export function HelpWidget() {
             ))}
 
             {isTyping && (
-              <div className="flex gap-1 px-3 py-2 bg-[#1A1A1A] rounded-lg w-fit border border-[#2A2A2A]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#666666] animate-bounce" style={{ animationDelay: "0ms" }} />
-                <span className="w-1.5 h-1.5 rounded-full bg-[#666666] animate-bounce" style={{ animationDelay: "150ms" }} />
-                <span className="w-1.5 h-1.5 rounded-full bg-[#666666] animate-bounce" style={{ animationDelay: "300ms" }} />
+              <div className="flex gap-1 px-3 py-2 bg-[var(--tk-6)] rounded-lg w-fit border border-[var(--tk-14)]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--tk-12)] animate-bounce" style={{ animationDelay: "0ms" }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--tk-12)] animate-bounce" style={{ animationDelay: "150ms" }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--tk-12)] animate-bounce" style={{ animationDelay: "300ms" }} />
               </div>
             )}
 
@@ -322,7 +322,7 @@ export function HelpWidget() {
                   <button
                     key={action.id}
                     onClick={() => handleQuickAction(action.id)}
-                    className="px-2.5 py-1 text-[10px] bg-[#1A1A1A] border border-[#2A2A2A] rounded-full text-[#A3A3A3] hover:text-[#1E90FF] hover:border-[#1E90FF]/30 transition-colors"
+                    className="px-2.5 py-1 text-[10px] bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-full text-[var(--tk-13)] hover:text-[var(--tk-5)] hover:border-[var(--tk-5)]/30 transition-colors"
                   >
                     {action.label}
                   </button>
@@ -332,19 +332,19 @@ export function HelpWidget() {
           )}
 
           {/* Input */}
-          <div className="px-3 py-3 border-t border-[#2A2A2A] bg-[#0D0D0D]">
+          <div className="px-3 py-3 border-t border-[var(--tk-14)] bg-[var(--tk-11)]">
             <div className="flex items-center gap-2">
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Type your question..."
-                className="flex-1 px-3 py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded-lg text-xs text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+                className="flex-1 px-3 py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-lg text-xs text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
               />
               <button
                 onClick={handleSend}
                 disabled={!input.trim()}
-                className="p-2 rounded-lg bg-[#1E90FF] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[#3BA0FF] transition-colors"
+                className="p-2 rounded-lg bg-[var(--tk-5)] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[var(--tk-15)] transition-colors"
               >
                 <Send size={14} />
               </button>
@@ -362,11 +362,11 @@ function FormattedMessage({ content }: { content: string }) {
     <>
       {parts.map((part, i) => {
         if (part.startsWith("**") && part.endsWith("**")) {
-          return <strong key={i} className="text-[#F5F5F5] font-semibold">{part.slice(2, -2)}</strong>;
+          return <strong key={i} className="text-[var(--tk-1)] font-semibold">{part.slice(2, -2)}</strong>;
         }
         if (part.startsWith("`") && part.endsWith("`")) {
           return (
-            <code key={i} className="px-1 py-0.5 bg-[#0D0D0D] text-[#1E90FF] rounded text-[10px] font-mono">
+            <code key={i} className="px-1 py-0.5 bg-[var(--tk-11)] text-[var(--tk-5)] rounded text-[10px] font-mono">
               {part.slice(1, -1)}
             </code>
           );

@@ -53,15 +53,15 @@ export default function ChangePasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#0D0D0D]">
-      <div className="w-full max-w-sm p-8 bg-[#111111] rounded-lg border border-[#2A2A2A]">
+    <div className="min-h-screen flex items-center justify-center bg-[var(--tk-11)]">
+      <div className="w-full max-w-sm p-8 bg-[var(--tk-16)] rounded-lg border border-[var(--tk-14)]">
         <h1 className="text-2xl font-bold text-center mb-2">
-          <span className="text-[#1E90FF]">N</span>IGHTWATCH
+          <span className="text-[var(--tk-5)]">N</span>IGHTWATCH
         </h1>
-        <p className="text-sm text-[#FBBF24] text-center mb-2">
+        <p className="text-sm text-[var(--tk-19)] text-center mb-2">
           Password Change Required
         </p>
-        <p className="text-xs text-[#666666] text-center mb-6">
+        <p className="text-xs text-[var(--tk-12)] text-center mb-6">
           Your account has a one-time password. Please set a new password to continue.
         </p>
 
@@ -71,7 +71,7 @@ export default function ChangePasswordPage() {
             placeholder="New password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            className="w-full px-3 py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+            className="w-full px-3 py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
             required
             minLength={8}
           />
@@ -80,7 +80,7 @@ export default function ChangePasswordPage() {
             placeholder="Confirm new password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full px-3 py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+            className="w-full px-3 py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
             required
             minLength={8}
           />
@@ -90,7 +90,7 @@ export default function ChangePasswordPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2 bg-[#1E90FF] text-white rounded-md text-sm font-medium hover:bg-[#3BA0FF] disabled:opacity-50 transition-colors"
+            className="glass-btn w-full py-2 bg-[var(--tk-5)]/80 text-white rounded-md text-sm font-medium hover:bg-[var(--tk-15)] disabled:opacity-50 transition-colors"
           >
             {loading ? "..." : "Set New Password"}
           </button>

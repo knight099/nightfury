@@ -30,15 +30,15 @@ function Tooltip({ x, title, rows }: { x: number; title: string; rows: [string, 
   return (
     <div
       role="tooltip"
-      className="pointer-events-none absolute top-0 z-10 rounded-lg border border-white/10 bg-[#0d1117] px-3 py-2 text-[12px] shadow-lg"
+      className="pointer-events-none absolute top-0 z-10 rounded-lg border border-white/10 bg-[var(--tk-104)] px-3 py-2 text-[12px] shadow-lg"
       style={{ left: `${x}%`, transform: x > 60 ? "translateX(-105%)" : "translateX(5%)" }}
     >
-      <div className="font-semibold text-[#e6edf3] mb-1">{title}</div>
+      <div className="font-semibold text-[var(--tk-50)] mb-1">{title}</div>
       {rows.map(([label, value, color]) => (
-        <div key={label} className="flex items-center gap-2 text-[#a2afbd]">
+        <div key={label} className="flex items-center gap-2 text-[var(--tk-47)]">
           {color && <span className="inline-block h-2 w-2 rounded-sm" style={{ background: color }} />}
           <span className="flex-1">{label}</span>
-          <span className="font-mono text-[#e6edf3]">{value}</span>
+          <span className="font-mono text-[var(--tk-50)]">{value}</span>
         </div>
       ))}
     </div>
@@ -229,7 +229,7 @@ export function LineChart({
 
 export function Legend({ items }: { items: { name: string; color: string }[] }) {
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[#a2afbd] mb-2">
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--tk-47)] mb-2">
       {items.map((i) => (
         <span key={i.name} className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: i.color }} />

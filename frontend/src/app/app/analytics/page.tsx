@@ -36,9 +36,9 @@ function Panel({ title, note, children }: { title: string; note?: string; childr
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="nw-panel p-5">
-      <div className="text-[12px] text-[#a2afbd]">{label}</div>
+      <div className="text-[12px] text-[var(--tk-47)]">{label}</div>
       <div className="text-[28px] font-bold tracking-tight mt-1">{value}</div>
-      {sub && <div className="text-[12px] text-[#7d8996] mt-1">{sub}</div>}
+      {sub && <div className="text-[12px] text-[var(--tk-48)] mt-1">{sub}</div>}
     </div>
   );
 }
@@ -113,7 +113,7 @@ function View({ data }: { data: Analytics }) {
               {table && (
                 <table className="w-full mt-2 text-[12px]">
                   <thead>
-                    <tr className="text-left text-[#7d8996]">
+                    <tr className="text-left text-[var(--tk-48)]">
                       <th className="py-1">Day</th>
                       {legend.map((l) => (
                         <th key={l.name} className="py-1 text-right">{l.name}</th>
@@ -154,14 +154,14 @@ function View({ data }: { data: Analytics }) {
             <div className="space-y-2">
               {data.top_cameras.map((c) => (
                 <div key={c.camera_id} className="flex items-center gap-3 text-[13px]">
-                  <span className="w-36 truncate text-[#c9d1d9]" title={c.camera_name}>{c.camera_name}</span>
+                  <span className="w-36 truncate text-[var(--tk-49)]" title={c.camera_name}>{c.camera_name}</span>
                   <span className="flex-1 h-3">
                     <span
                       className="block h-3 rounded-r"
                       style={{ width: `${(c.count / maxCam) * 100}%`, background: SERIES[0] }}
                     />
                   </span>
-                  <span className="w-12 text-right font-mono text-[#e6edf3]">{c.count}</span>
+                  <span className="w-12 text-right font-mono text-[var(--tk-50)]">{c.count}</span>
                 </div>
               ))}
             </div>
@@ -240,7 +240,7 @@ export default function AnalyticsPage() {
           {RANGES.map((r) => (
             <button
               key={r}
-              className={`nw-btn ${range === r ? "!border-[#e0a63a] !text-[#f2c46d]" : ""}`}
+              className={`nw-btn ${range === r ? "!border-[var(--tk-51)] !text-[var(--tk-52)]" : ""}`}
               aria-pressed={range === r} onClick={() => setRange(r)}>
               {r} days
             </button>
@@ -254,7 +254,7 @@ export default function AnalyticsPage() {
           ))}
         </div>
       ) : isError ? (
-        <div role="alert" className="nw-panel p-6 text-[#eb6263]">
+        <div role="alert" className="nw-panel p-6 text-[var(--tk-53)]">
           Could not load analytics: {(error as Error)?.message}
         </div>
       ) : data ? (

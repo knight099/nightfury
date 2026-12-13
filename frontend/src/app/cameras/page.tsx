@@ -79,9 +79,9 @@ export default function CamerasPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-bold">Cameras</h1>
-          <span className="text-xs text-[#666666]">{cameraCount} total</span>
+          <span className="text-xs text-[var(--tk-12)]">{cameraCount} total</span>
           {isSuperAdmin && (
-            <label className="flex items-center gap-2 text-xs text-[#A3A3A3]">
+            <label className="flex items-center gap-2 text-xs text-[var(--tk-13)]">
               <input
                 type="checkbox"
                 checked={showDeleted}
@@ -96,13 +96,13 @@ export default function CamerasPage() {
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <Link
               href="/cameras/connect"
-              className="flex-1 sm:flex-none justify-center flex items-center gap-2 px-3 py-2.5 sm:py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded-md text-sm hover:text-[#F5F5F5] transition-colors"
+              className="flex-1 sm:flex-none justify-center flex items-center gap-2 px-3 py-2.5 sm:py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded-md text-sm hover:text-[var(--tk-1)] transition-colors"
             >
               <Link2 size={16} /> Connect Camera
             </Link>
             <button
               onClick={() => setShowAdd(true)}
-              className="flex-1 sm:flex-none justify-center flex items-center gap-2 px-3 py-2.5 sm:py-1.5 bg-[#1E90FF] text-white rounded-md text-sm hover:bg-[#3BA0FF] glow-accent-hover transition-colors"
+              className="glass-btn flex-1 sm:flex-none justify-center flex items-center gap-2 px-3 py-2.5 sm:py-1.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm hover:bg-[var(--tk-15)] glow-accent-hover transition-colors"
             >
               <Plus size={16} /> Add Camera
             </button>
@@ -123,18 +123,18 @@ export default function CamerasPage() {
           ))}
         </div>
       ) : cameraCount === 0 ? (
-        <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-10 text-center space-y-4">
-          <div className="mx-auto w-14 h-14 rounded-full bg-[#1E90FF]/10 flex items-center justify-center">
-            <Plus size={26} className="text-[#1E90FF]" />
+        <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-10 text-center space-y-4">
+          <div className="mx-auto w-14 h-14 rounded-full bg-[var(--tk-5)]/10 flex items-center justify-center">
+            <Plus size={26} className="text-[var(--tk-5)]" />
           </div>
-          <div className="text-base font-medium text-[#F5F5F5]">Add your first camera</div>
-          <div className="text-sm text-[#A3A3A3] max-w-sm mx-auto">
+          <div className="text-base font-medium text-[var(--tk-1)]">Add your first camera</div>
+          <div className="text-sm text-[var(--tk-13)] max-w-sm mx-auto">
             Once connected, Nightwatch watches it 24/7 and tells you the moment something happens.
           </div>
           {canManage && (
             <Link
               href="/cameras/connect"
-              className="inline-flex items-center gap-2 px-5 py-3 bg-[#1E90FF] text-white rounded-md text-sm font-medium hover:bg-[#3BA0FF] glow-accent transition-colors"
+              className="glass-btn inline-flex items-center gap-2 px-5 py-3 bg-[var(--tk-5)]/80 text-white rounded-md text-sm font-medium hover:bg-[var(--tk-15)] glow-accent transition-colors"
             >
               <Link2 size={16} /> Connect a camera
             </Link>
@@ -145,12 +145,12 @@ export default function CamerasPage() {
           {cameras?.map((cam: Camera) => (
             <div key={cam.id} className="relative">
               {cam.deleted_at ? (
-                <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#111111] border border-dashed border-[#2A2A2A] rounded-lg p-6" style={{ aspectRatio: "16 / 9" }}>
-                  <span className="text-sm font-medium text-[#A3A3A3]">{cam.name}</span>
-                  <span className="text-xs px-2 py-0.5 rounded bg-[#EF4444]/20 text-[#EF4444]">deleted</span>
+                <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[var(--tk-16)] border border-dashed border-[var(--tk-14)] rounded-lg p-6" style={{ aspectRatio: "16 / 9" }}>
+                  <span className="text-sm font-medium text-[var(--tk-13)]">{cam.name}</span>
+                  <span className="text-xs px-2 py-0.5 rounded bg-[var(--tk-18)]/20 text-[var(--tk-18)]">deleted</span>
                   <button
                     onClick={() => restoreMutation.mutate(cam.id)}
-                    className="mt-1 flex items-center gap-1 text-xs px-3 py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded-md hover:text-[#4ADE80] transition-colors"
+                    className="mt-1 flex items-center gap-1 text-xs px-3 py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded-md hover:text-[var(--tk-10)] transition-colors"
                   >
                     <RotateCcw size={12} /> Restore
                   </button>
@@ -166,7 +166,7 @@ export default function CamerasPage() {
                       e.stopPropagation();
                       setOpenMenuId(openMenuId === cam.id ? null : cam.id);
                     }}
-                    className="p-1 rounded bg-black/60 text-[#F5F5F5] hover:bg-black/80 transition-colors"
+                    className="p-1 rounded bg-black/60 text-[var(--tk-1)] hover:bg-black/80 transition-colors"
                     aria-label="Camera actions"
                   >
                     <MoreVertical size={14} />
@@ -174,14 +174,14 @@ export default function CamerasPage() {
                   {openMenuId === cam.id && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="absolute right-0 mt-1 w-36 bg-[#1A1A1A] border border-[#2A2A2A] rounded-md shadow-lg z-10 overflow-hidden"
+                      className="absolute right-0 mt-1 w-36 bg-[var(--tk-6)] border border-[var(--tk-14)] rounded-md shadow-lg z-10 overflow-hidden"
                     >
                       <button
                         onClick={() => {
                           setZonesCamera(cam);
                           setOpenMenuId(null);
                         }}
-                        className="flex items-center gap-2 w-full px-3 py-2 text-xs text-[#A3A3A3] hover:bg-[#111111] hover:text-[#F5F5F5] transition-colors"
+                        className="flex items-center gap-2 w-full px-3 py-2 text-xs text-[var(--tk-13)] hover:bg-[var(--tk-16)] hover:text-[var(--tk-1)] transition-colors"
                       >
                         <Square size={12} /> Edit Zones
                       </button>
@@ -192,7 +192,7 @@ export default function CamerasPage() {
                           }
                           setOpenMenuId(null);
                         }}
-                        className="flex items-center gap-2 w-full px-3 py-2 text-xs text-red-400 hover:bg-[#111111] transition-colors"
+                        className="flex items-center gap-2 w-full px-3 py-2 text-xs text-red-400 hover:bg-[var(--tk-16)] transition-colors"
                       >
                         <Trash2 size={12} /> Delete
                       </button>
@@ -249,22 +249,22 @@ function AddCameraForm({ sites, onClose }: { sites: Site[]; onClose: () => void 
 
   if (result) {
     return (
-      <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-4 space-y-3">
+      <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-4 space-y-3">
         <h3 className="text-sm font-medium text-green-400">Camera created! Push your stream to:</h3>
         <div className="text-xs space-y-2">
-          <div>Endpoint: <code className="text-[#1E90FF]">{result.ingest_endpoint}</code></div>
-          <div>Stream Key: <code className="text-[#1E90FF]">{result.stream_key}</code></div>
+          <div>Endpoint: <code className="text-[var(--tk-5)]">{result.ingest_endpoint}</code></div>
+          <div>Stream Key: <code className="text-[var(--tk-5)]">{result.stream_key}</code></div>
         </div>
-        <button onClick={onClose} className="text-xs text-[#666666] hover:text-[#F5F5F5]">Close</button>
+        <button onClick={onClose} className="text-xs text-[var(--tk-12)] hover:text-[var(--tk-1)]">Close</button>
       </div>
     );
   }
 
   return (
-    <div className="bg-[#111111] border border-[#2A2A2A] rounded-lg p-4 space-y-4">
+    <div className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg p-4 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <h3 className="text-sm font-medium">Add Camera (advanced)</h3>
-        <Link href="/cameras/connect" className="text-xs text-[#1E90FF] hover:text-[#3BA0FF] transition-colors shrink-0">
+        <Link href="/cameras/connect" className="text-xs text-[var(--tk-5)] hover:text-[var(--tk-15)] transition-colors shrink-0">
           Not technical? Use the guided setup →
         </Link>
       </div>
@@ -273,12 +273,12 @@ function AddCameraForm({ sites, onClose }: { sites: Site[]; onClose: () => void 
           placeholder="Camera name (e.g. Front Gate)"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="px-3 py-2.5 sm:py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-sm focus:outline-none focus:border-[#1E90FF]"
+          className="px-3 py-2.5 sm:py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-sm focus:outline-none focus:border-[var(--tk-5)]"
         />
         <select
           value={siteId}
           onChange={(e) => setSiteId(e.target.value)}
-          className="px-3 py-2.5 sm:py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-sm focus:outline-none focus:border-[#1E90FF]"
+          className="px-3 py-2.5 sm:py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-sm focus:outline-none focus:border-[var(--tk-5)]"
         >
           {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           {sites.length === 0 && <option value="">No sites — create one first</option>}
@@ -286,7 +286,7 @@ function AddCameraForm({ sites, onClose }: { sites: Site[]; onClose: () => void 
         <select
           value={mode}
           onChange={(e) => setMode(e.target.value)}
-          className="px-3 py-2.5 sm:py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-sm focus:outline-none focus:border-[#1E90FF]"
+          className="px-3 py-2.5 sm:py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-sm focus:outline-none focus:border-[var(--tk-5)]"
         >
           <option value="rtsp_pull">RTSP Pull (I provide URL)</option>
           <option value="rtmp_push">RTMP Push (give me endpoint)</option>
@@ -297,11 +297,11 @@ function AddCameraForm({ sites, onClose }: { sites: Site[]; onClose: () => void 
           placeholder="rtsp://user:pass@ip:554/stream"
           value={rtspUrl}
           onChange={(e) => setRtspUrl(e.target.value)}
-          className="w-full px-3 py-2.5 sm:py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-sm font-mono focus:outline-none focus:border-[#1E90FF]"
+          className="w-full px-3 py-2.5 sm:py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-sm font-mono focus:outline-none focus:border-[var(--tk-5)]"
         />
       )}
       <div>
-        <span className="text-[11px] text-[#A3A3A3]">How alert should this camera be?</span>
+        <span className="text-[11px] text-[var(--tk-13)]">How alert should this camera be?</span>
         <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[
             { value: "low", title: "Fewer alerts", desc: "Only clear, obvious activity" },
@@ -314,18 +314,18 @@ function AddCameraForm({ sites, onClose }: { sites: Site[]; onClose: () => void 
               onClick={() => setSensitivity(opt.value)}
               className={`text-left p-3 rounded-lg border transition-colors ${
                 sensitivity === opt.value
-                  ? "border-[#1E90FF] bg-[#1E90FF]/10"
-                  : "border-[#2A2A2A] bg-[#1A1A1A] hover:border-[#3A3A3A]"
+                  ? "border-[var(--tk-5)] bg-[var(--tk-5)]/10"
+                  : "border-[var(--tk-14)] bg-[var(--tk-6)] hover:border-[var(--tk-21)]"
               }`}
             >
-              <div className="text-xs font-medium text-[#F5F5F5]">{opt.title}</div>
-              <div className="mt-0.5 text-[11px] text-[#A3A3A3]">{opt.desc}</div>
+              <div className="text-xs font-medium text-[var(--tk-1)]">{opt.title}</div>
+              <div className="mt-0.5 text-[11px] text-[var(--tk-13)]">{opt.desc}</div>
             </button>
           ))}
         </div>
       </div>
       <div>
-        <span className="text-[11px] text-[#A3A3A3]">What should this camera watch for?</span>
+        <span className="text-[11px] text-[var(--tk-13)]">What should this camera watch for?</span>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {eventOptions.map((ev) => (
             <button
@@ -336,8 +336,8 @@ function AddCameraForm({ sites, onClose }: { sites: Site[]; onClose: () => void 
               }
               className={`px-3 py-2 rounded-full text-xs capitalize border transition-colors ${
                 events.includes(ev)
-                  ? "border-[#1E90FF] bg-[#1E90FF]/10 text-[#1E90FF]"
-                  : "border-[#2A2A2A] bg-[#1A1A1A] text-[#A3A3A3] hover:text-[#F5F5F5]"
+                  ? "border-[var(--tk-5)] bg-[var(--tk-5)]/10 text-[var(--tk-5)]"
+                  : "border-[var(--tk-14)] bg-[var(--tk-6)] text-[var(--tk-13)] hover:text-[var(--tk-1)]"
               }`}
             >
               {ev.replace(/_/g, " ")}
@@ -349,11 +349,11 @@ function AddCameraForm({ sites, onClose }: { sites: Site[]; onClose: () => void 
         <button
           onClick={() => createMutation.mutate()}
           disabled={!name || !siteId}
-          className="px-5 py-2.5 bg-[#1E90FF] text-white rounded-md text-sm font-medium hover:bg-[#3BA0FF] glow-accent-hover disabled:opacity-50 transition-colors"
+          className="glass-btn px-5 py-2.5 bg-[var(--tk-5)]/80 text-white rounded-md text-sm font-medium hover:bg-[var(--tk-15)] glow-accent-hover disabled:opacity-50 transition-colors"
         >
           Create camera
         </button>
-        <button onClick={onClose} className="px-4 py-2.5 text-[#A3A3A3] hover:text-[#F5F5F5] text-sm transition-colors">Cancel</button>
+        <button onClick={onClose} className="px-4 py-2.5 text-[var(--tk-13)] hover:text-[var(--tk-1)] text-sm transition-colors">Cancel</button>
       </div>
     </div>
   );

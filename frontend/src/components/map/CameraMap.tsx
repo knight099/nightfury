@@ -111,16 +111,16 @@ export function CameraMap({ className }: { className?: string }) {
   }
 
   if (!sites?.length) {
-    return <p className="text-sm text-[#A3A3A3]">No sites yet.</p>;
+    return <p className="text-sm text-[var(--tk-13)]">No sites yet.</p>;
   }
 
   return (
     <div className={className}>
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[#F5F5F5]">Camera map</h1>
-          <p className="mt-1 max-w-2xl text-sm text-[#A3A3A3]">{MAP_INTRO_COPY}</p>
-          <p className="mt-1 max-w-2xl text-xs text-[#666666]">{MAP_PRIVACY_CAVEAT}</p>
+          <h1 className="font-heading text-2xl font-bold text-[var(--tk-1)]">Camera map</h1>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--tk-13)]">{MAP_INTRO_COPY}</p>
+          <p className="mt-1 max-w-2xl text-xs text-[var(--tk-12)]">{MAP_PRIVACY_CAVEAT}</p>
         </div>
         <select
           value={activeSiteId ?? ""}
@@ -128,7 +128,7 @@ export function CameraMap({ className }: { className?: string }) {
             setSiteId(e.target.value);
             setSelected(null);
           }}
-          className="rounded-md border border-[#2A2A2A] bg-[#1F1F1F] px-3 py-2 text-sm text-[#F5F5F5] transition-colors focus:border-[#1E90FF] focus:outline-none"
+          className="rounded-md border border-[var(--tk-14)] bg-[var(--tk-17)] px-3 py-2 text-sm text-[var(--tk-1)] transition-colors focus:border-[var(--tk-5)] focus:outline-none"
         >
           {sites.map((s) => (
             <option key={s.id} value={s.id}>
@@ -139,13 +139,13 @@ export function CameraMap({ className }: { className?: string }) {
       </header>
 
       {selected && (
-        <div className="mb-3 flex items-center gap-3 rounded-md border border-[#1E90FF]/40 bg-[#1E90FF]/5 px-3 py-2">
-          <span className="text-sm text-[#F5F5F5]">
+        <div className="mb-3 flex items-center gap-3 rounded-md border border-[var(--tk-5)]/40 bg-[var(--tk-5)]/5 px-3 py-2">
+          <span className="text-sm text-[var(--tk-1)]">
             Now click the camera that <strong>{byId[selected]?.name}</strong> connects to.
           </span>
           <button
             onClick={() => setSelected(null)}
-            className="ml-auto text-xs text-[#A3A3A3] transition-colors hover:text-[#F5F5F5]"
+            className="ml-auto text-xs text-[var(--tk-13)] transition-colors hover:text-[var(--tk-1)]"
           >
             Cancel
           </button>
@@ -155,7 +155,7 @@ export function CameraMap({ className }: { className?: string }) {
       {camsLoading || connLoading ? (
         <Skeleton className="h-64 w-full" />
       ) : (cameras ?? []).length === 0 ? (
-        <p className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-6 text-sm text-[#A3A3A3]">
+        <p className="rounded-lg border border-[var(--tk-14)] bg-[var(--tk-16)] p-6 text-sm text-[var(--tk-13)]">
           No cameras at this site yet.
         </p>
       ) : (
@@ -169,13 +169,13 @@ export function CameraMap({ className }: { className?: string }) {
                 onClick={() => handleClick(camera.id)}
                 className={`flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors ${
                   isSelected
-                    ? "border-[#1E90FF] bg-[#1E90FF]/10"
+                    ? "border-[var(--tk-5)] bg-[var(--tk-5)]/10"
                     : isLinked
                       ? "border-green-400/50 bg-green-400/5 hover:bg-green-400/10"
-                      : "border-[#2A2A2A] bg-[#111111] hover:bg-[#1A1A1A]"
+                      : "border-[var(--tk-14)] bg-[var(--tk-16)] hover:bg-[var(--tk-6)]"
                 }`}
               >
-                <span className="flex items-center gap-2 text-sm text-[#F5F5F5]">
+                <span className="flex items-center gap-2 text-sm text-[var(--tk-1)]">
                   <StatusDot status={camera.status} />
                   <span className="truncate">{camera.name}</span>
                 </span>
@@ -191,11 +191,11 @@ export function CameraMap({ className }: { className?: string }) {
       )}
 
       <section className="mt-6">
-        <h2 className="font-heading text-lg font-semibold text-[#F5F5F5]">
+        <h2 className="font-heading text-lg font-semibold text-[var(--tk-1)]">
           Connections
         </h2>
         {(connections ?? []).length === 0 ? (
-          <p className="mt-2 text-sm text-[#666666]">
+          <p className="mt-2 text-sm text-[var(--tk-12)]">
             No connections yet — click two cameras above to link them.
           </p>
         ) : (
@@ -203,11 +203,11 @@ export function CameraMap({ className }: { className?: string }) {
             {(connections ?? []).map((conn: CameraConnection) => (
               <li
                 key={conn.id}
-                className="flex flex-wrap items-center gap-2 rounded-md border border-[#2A2A2A] bg-[#111111] px-3 py-2"
+                className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--tk-14)] bg-[var(--tk-16)] px-3 py-2"
               >
-                <span className="text-sm text-[#F5F5F5]">
+                <span className="text-sm text-[var(--tk-1)]">
                   {byId[conn.camera_a_id]?.name ?? "?"}
-                  <span className="mx-2 text-[#666666]">↔</span>
+                  <span className="mx-2 text-[var(--tk-12)]">↔</span>
                   {byId[conn.camera_b_id]?.name ?? "?"}
                 </span>
                 <input
@@ -218,7 +218,7 @@ export function CameraMap({ className }: { className?: string }) {
                       relabel.mutate({ id: conn.id, label: e.target.value });
                     }
                   }}
-                  className="ml-auto w-48 rounded-md border border-[#2A2A2A] bg-[#1F1F1F] px-2 py-1 text-xs text-[#F5F5F5] transition-colors focus:border-[#1E90FF] focus:outline-none"
+                  className="ml-auto w-48 rounded-md border border-[var(--tk-14)] bg-[var(--tk-17)] px-2 py-1 text-xs text-[var(--tk-1)] transition-colors focus:border-[var(--tk-5)] focus:outline-none"
                 />
                 <button
                   onClick={() => remove.mutate(conn.id)}

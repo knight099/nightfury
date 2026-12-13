@@ -38,9 +38,9 @@ export function CameraTile({ camera, lastEventAt }: CameraTileProps) {
   return (
     <Link
       href={`/cameras/${camera.id}`}
-      className="group relative block bg-[#111111] border border-[#2A2A2A] rounded-lg overflow-hidden hover:border-[#1E90FF] transition-colors"
+      className="group relative block bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg overflow-hidden hover:border-[var(--tk-5)] transition-colors"
     >
-      <div className="relative w-full bg-[#1F1F1F]" style={{ aspectRatio: "16 / 9" }}>
+      <div className="relative w-full bg-[var(--tk-17)]" style={{ aspectRatio: "16 / 9" }}>
         {frame?.url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -54,7 +54,7 @@ export function CameraTile({ camera, lastEventAt }: CameraTileProps) {
             draggable={false}
           />
         ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[#666666]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[var(--tk-12)]">
             <VideoOff size={32} />
             <span className="text-[10px] uppercase tracking-wider">No signal</span>
           </div>
@@ -63,12 +63,12 @@ export function CameraTile({ camera, lastEventAt }: CameraTileProps) {
         <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-2 bg-gradient-to-t from-black/80 to-transparent">
           <div className="flex items-center gap-2 min-w-0">
             <span className={`inline-block w-2 h-2 rounded-full ${dotColor}`} />
-            <span className="text-xs font-medium text-[#F5F5F5] truncate">{camera.name}</span>
+            <span className="text-xs font-medium text-[var(--tk-1)] truncate">{camera.name}</span>
             {camera.analysed === false && (
-              <span className="shrink-0 rounded bg-[#FBBF24]/15 px-1.5 py-0.5 text-[10px] text-[#FBBF24]">Not analysed</span>
+              <span className="shrink-0 rounded bg-[var(--tk-19)]/15 px-1.5 py-0.5 text-[10px] text-[var(--tk-19)]">Not analysed</span>
             )}
           </div>
-          <span className="text-[10px] text-[#A3A3A3] shrink-0 ml-2">
+          <span className="text-[10px] text-[var(--tk-13)] shrink-0 ml-2">
             {lastEventAt ? `last event ${relativeTime(lastEventAt)}` : "no events"}
           </span>
         </div>

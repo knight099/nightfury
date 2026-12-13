@@ -28,7 +28,7 @@ Web dashboard for managing cameras, viewing events, configuring alerts, and prov
 - Tour: driver.js, Help: custom chat widget with local knowledge base
 
 ## Key Decisions Already Made — Don't Change
-- Dark mode ONLY (no light mode toggle)
+- Charcoal dark by default, pure-white light via ThemeToggle (`<html data-theme>`); colours are `--tk-*` tokens in `src/app/theme-tokens.css`; buttons use `.glass-btn`
 - Username-based login (not email)
 - Token is opaque (can't decode client-side — don't try to extract user info from it)
 - Fonts: Inter body / Space Grotesk headings / JetBrains Mono data (next/font)
@@ -95,5 +95,5 @@ const { data, isLoading } = useQuery({
 - Forgetting auth guard in new page layouts
 - Not invalidating queries after mutations
 - Using `"use server"` or Server Actions (we don't use them — all data via API client)
-- Adding light mode styles or white backgrounds
+- Hard-coding colours instead of `--tk-*` tokens (breaks one of the two themes)
 - Storing server data in Zustand (use TanStack Query for that)

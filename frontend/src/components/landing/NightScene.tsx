@@ -147,8 +147,8 @@ export default function NightScene() {
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    const land = el.closest<HTMLElement>(".nw-land");
-    let pal = PALETTES[land?.dataset.theme === "light" ? "light" : "dark"];
+    const land = document.documentElement;
+    let pal = PALETTES[land.dataset.theme === "light" ? "light" : "dark"];
     renderer.setClearColor(pal.bg, 1);
     el.appendChild(renderer.domElement);
 
@@ -347,13 +347,13 @@ export default function NightScene() {
     };
     applyPalette();
     const themeWatch = new MutationObserver(() => {
-      const next = PALETTES[land?.dataset.theme === "light" ? "light" : "dark"];
+      const next = PALETTES[land.dataset.theme === "light" ? "light" : "dark"];
       if (next === pal) return;
       pal = next;
       applyPalette();
       if (still) frame();
     });
-    if (land) themeWatch.observe(land, { attributes: true, attributeFilter: ["data-theme"] });
+    themeWatch.observe(land, { attributes: true, attributeFilter: ["data-theme"] });
 
     const resize = () => {
       const w = el.clientWidth;

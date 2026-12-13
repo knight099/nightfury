@@ -178,7 +178,7 @@ the flag is on. Shared V2 styling primitives live in `components/v2/ui.tsx`; use
 re-deriving the oklch palette.
 
 ## Critical Rules
-- NEVER use light mode colors — this is a dark-only UI
+- NEVER hard-code a hex or oklch colour: use a `--tk-*` token from `src/app/theme-tokens.css` (dark = charcoal, light = pure white, toggled by `<html data-theme>`)
 - NEVER store sensitive data in localStorage except the session token
 - NEVER skip the auth guard in layouts — all data routes must be protected
 - NEVER make API calls without setting the token first

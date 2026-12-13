@@ -33,7 +33,7 @@ export default function DigestsPageV2() {
       <div className="text-[28px] font-bold tracking-tight mb-6">Digests</div>
 
       {prefsError ? (
-        <div className="mb-8 text-sm text-[oklch(70.4%_0.191_22.216)]">
+        <div className="mb-8 text-sm text-[var(--tk-30)]">
           {prefsErrorObj instanceof Error
             ? prefsErrorObj.message
             : "Couldn't load your digest schedule."}
@@ -61,7 +61,7 @@ export default function DigestsPageV2() {
             </label>
           </div>
           {updatePrefs.isError && (
-            <div className="mt-2 text-[13px] text-[oklch(70.4%_0.191_22.216)]">
+            <div className="mt-2 text-[13px] text-[var(--tk-30)]">
               {updatePrefs.error instanceof Error
                 ? `Couldn't save that change: ${updatePrefs.error.message}`
                 : "Couldn't save that change."}
@@ -73,7 +73,7 @@ export default function DigestsPageV2() {
       {isLoading ? (
         <Skeleton className="h-96 w-full" />
       ) : isError ? (
-        <div className="p-6 text-sm text-center text-[oklch(70.4%_0.191_22.216)] border border-[oklch(70.4%_0.191_22.216)] rounded-[14px] bg-[oklch(18%_0.2_22)]">
+        <div className="p-6 text-sm text-center text-[var(--tk-30)] border border-[var(--tk-30)] rounded-[14px] bg-[var(--tk-31)]">
           Failed to load digests: {error?.message || "Unknown error"}
         </div>
       ) : (
@@ -83,16 +83,16 @@ export default function DigestsPageV2() {
               <Link
                 key={d.id}
                 href={`/app/digests/${d.id}`}
-                className="block bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-[14px] px-5 py-4"
+                className="block bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-[14px] px-5 py-4"
               >
                 <div className="text-sm font-semibold mb-1">{d.payload.headline}</div>
-                <div className="text-xs text-[oklch(58%_0.01_265)]">
+                <div className="text-xs text-[var(--tk-37)]">
                   {new Date(d.range_start).toLocaleDateString()} · {d.event_count} events
                 </div>
               </Link>
             ))
           ) : (
-            <div className="text-sm text-[oklch(55%_0.01_265)]">No digests yet.</div>
+            <div className="text-sm text-[var(--tk-22)]">No digests yet.</div>
           )}
         </div>
       )}

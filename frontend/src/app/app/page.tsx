@@ -50,7 +50,7 @@ export default function Overview() {
     <div className="nw-page">
       <header className="nw-head">
         <div>
-          <p className="text-[13px] text-[#8a96a5] mb-1">
+          <p className="text-[13px] text-[var(--tk-71)] mb-1">
             {now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
           </p>
           <h1>
@@ -83,12 +83,12 @@ export default function Overview() {
                 </button>
               </>
             ) : (
-              <span className="text-[#a2afbd]">Checking cameras…</span>
+              <span className="text-[var(--tk-47)]">Checking cameras…</span>
             )}
           </div>
         ) : empty ? (
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="!text-[15px] !mt-0 !text-[#eff3f8]">
+            <p className="!text-[15px] !mt-0 !text-[var(--tk-72)]">
               {canManage
                 ? "No cameras yet. Plug in your edge box and pair it to get started."
                 : "No cameras are shared with you yet. Ask an owner or admin to add you to a site."}
@@ -102,7 +102,7 @@ export default function Overview() {
         ) : (
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start">
             <div>
-              <p className="!mt-0 !text-[18px] !leading-snug !text-[#eff3f8] font-semibold">
+              <p className="!mt-0 !text-[18px] !leading-snug !text-[var(--tk-72)] font-semibold">
                 {trouble.length === 0
                   ? `All ${list.length} cameras are being watched.`
                   : `${healthy.length} of ${list.length} cameras are being watched.`}
@@ -123,21 +123,21 @@ export default function Overview() {
               </div>
             </div>
             {trouble.length > 0 && (
-              <ul className="text-[14px] divide-y divide-[#222a35] border-t border-[#222a35] lg:border-t-0">
+              <ul className="text-[14px] divide-y divide-[var(--tk-73)] border-t border-[var(--tk-73)] lg:border-t-0">
                 {trouble.slice(0, 4).map((c) => (
                   <li key={c.id}>
-                    <Link href={`/app/cameras/${c.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-white group">
+                    <Link href={`/app/cameras/${c.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-[var(--tk-ink)] group">
                       <span className="min-w-0 truncate">
                         <span className="font-semibold">{c.name}</span>
-                        <span className="text-[#a2afbd]"> is {problem(c)}</span>
+                        <span className="text-[var(--tk-47)]"> is {problem(c)}</span>
                       </span>
-                      <ArrowRight size={15} className="shrink-0 text-[#6b7684] group-hover:text-white" />
+                      <ArrowRight size={15} className="shrink-0 text-[var(--tk-74)] group-hover:text-[var(--tk-ink)]" />
                     </Link>
                   </li>
                 ))}
                 {trouble.length > 4 && (
                   <li className="py-2.5">
-                    <Link href="/app/cameras" className="text-[#ffca64]">
+                    <Link href="/app/cameras" className="text-[var(--tk-75)]">
                       {trouble.length - 4} more →
                     </Link>
                   </li>
@@ -156,7 +156,7 @@ export default function Overview() {
           </div>
           <div className="nw-panel overflow-hidden">
             {open.isError ? (
-              <div className="p-6 text-sm text-[#a2afbd]">
+              <div className="p-6 text-sm text-[var(--tk-47)]">
                 Couldn&apos;t load events.{" "}
                 <button className="underline underline-offset-4" onClick={() => open.refetch()}>
                   Try again
@@ -171,7 +171,7 @@ export default function Overview() {
                 />
               ))
             ) : (
-              <div className="p-6 text-sm text-[#a2afbd]">
+              <div className="p-6 text-sm text-[var(--tk-47)]">
                 {open.isLoading ? "Loading…" : "Nothing open. New events will show up here as they happen."}
               </div>
             )}
@@ -190,7 +190,7 @@ export default function Overview() {
               ))}
             </div>
           ) : (
-            <div className="nw-panel p-6 text-sm text-[#a2afbd]">
+            <div className="nw-panel p-6 text-sm text-[var(--tk-47)]">
               {empty ? "Pictures from your cameras will show here." : cameras.isError ? "Cameras unavailable." : "Loading…"}
             </div>
           )}

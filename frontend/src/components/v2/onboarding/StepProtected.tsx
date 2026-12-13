@@ -50,13 +50,13 @@ export function StepProtected({
     return (
       <Card className="space-y-3">
         <div className="flex flex-col items-center gap-3 py-4 text-center">
-          <div className="h-12 w-12 rounded-full bg-[oklch(85%_0.16_84)]/15 border border-[oklch(85%_0.16_84)] flex items-center justify-center">
-            <Check size={24} className="text-[oklch(85%_0.16_84)]" />
+          <div className="h-12 w-12 rounded-full bg-[var(--tk-gold-fill)]/15 border border-[var(--tk-26)] flex items-center justify-center">
+            <Check size={24} className="text-[var(--tk-26)]" />
           </div>
-          <div className="text-[15px] font-semibold text-[oklch(97%_0.005_265)]">
+          <div className="text-[15px] font-semibold text-[var(--tk-42)]">
             Person detected — you&apos;re protected
           </div>
-          <p className="text-[13px] text-[oklch(72%_0.01_265)] max-w-[46ch]">
+          <p className="text-[13px] text-[var(--tk-28)] max-w-[46ch]">
             Nightwatch is watching and will alert your configured contacts when it sees activity.
           </p>
         </div>
@@ -68,7 +68,7 @@ export function StepProtected({
     <Card className="space-y-4">
       <div>
         <h2 className="text-[15px] font-semibold">Test your alerts</h2>
-        <p className="text-[13px] text-[oklch(72%_0.01_265)] mt-1">
+        <p className="text-[13px] text-[var(--tk-28)] mt-1">
           Two quick checks: does the notification reach you, and does a real event get detected.
         </p>
       </div>
@@ -89,19 +89,19 @@ export function StepProtected({
             <div
               className={
                 notifyMutation.data?.delivered
-                  ? "text-[oklch(79.2%_0.209_151.711)]"
-                  : "text-[oklch(70.4%_0.191_22.216)]"
+                  ? "text-[var(--tk-40)]"
+                  : "text-[var(--tk-30)]"
               }
             >
               {notifyMutation.data?.delivered ? "✓" : "✗"} {notifyMutation.data?.detail}
             </div>
-            <div className="text-[oklch(90%_0.005_265)]">Now walk through your watch area.</div>
+            <div className="text-[var(--tk-25)]">Now walk through your watch area.</div>
             {timedOut ? (
-              <div className="text-[oklch(70.4%_0.191_22.216)]">
+              <div className="text-[var(--tk-30)]">
                 No event detected in 2 minutes.
               </div>
             ) : (
-              <div className="flex items-center gap-2 text-[oklch(72%_0.01_265)]">
+              <div className="flex items-center gap-2 text-[var(--tk-28)]">
                 <Loader2 size={12} className="animate-spin" /> Waiting for a real camera event…
               </div>
             )}

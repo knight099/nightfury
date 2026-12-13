@@ -150,17 +150,17 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
       onClick={onBackdropClick}
     >
       <div
-        className="bg-[#111111] border border-[#2A2A2A] rounded-lg w-[95vw] max-w-[1000px] max-h-[90vh] overflow-hidden flex flex-col lg:flex-row"
+        className="bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg w-[95vw] max-w-[1000px] max-h-[90vh] overflow-hidden flex flex-col lg:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Conversational compiler */}
-        <div className="lg:w-[340px] shrink-0 border-b lg:border-b-0 lg:border-r border-[#2A2A2A] flex flex-col max-h-[40vh] lg:max-h-none">
-          <div className="px-4 py-3 border-b border-[#2A2A2A]">
+        <div className="lg:w-[340px] shrink-0 border-b lg:border-b-0 lg:border-r border-[var(--tk-14)] flex flex-col max-h-[40vh] lg:max-h-none">
+          <div className="px-4 py-3 border-b border-[var(--tk-14)]">
             <h2 className="text-sm font-medium">Describe the procedure</h2>
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {chatMessages.length === 0 ? (
-              <div className="text-xs text-[#666666]">
+              <div className="text-xs text-[var(--tk-12)]">
                 e.g. &ldquo;flag if someone leaves without paying at the counter and text the manager&rdquo;
               </div>
             ) : (
@@ -169,8 +169,8 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
                   <div
                     className={`max-w-[90%] px-3 py-2 rounded-lg text-xs whitespace-pre-wrap break-words ${
                       m.role === "user"
-                        ? "bg-[#1A1A1A] border border-[#1E90FF] text-[#F5F5F5]"
-                        : "bg-[#1A1A1A] border border-[#2A2A2A] text-[#F5F5F5]"
+                        ? "bg-[var(--tk-6)] border border-[var(--tk-5)] text-[var(--tk-1)]"
+                        : "bg-[var(--tk-6)] border border-[var(--tk-14)] text-[var(--tk-1)]"
                     }`}
                   >
                     {m.content}
@@ -179,10 +179,10 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
               ))
             )}
             {turnMutation.isPending && (
-              <div className="text-xs text-[#666666]">Thinking…</div>
+              <div className="text-xs text-[var(--tk-12)]">Thinking…</div>
             )}
           </div>
-          <div className="border-t border-[#2A2A2A] p-2 flex items-end gap-2">
+          <div className="border-t border-[var(--tk-14)] p-2 flex items-end gap-2">
             <textarea
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
@@ -195,12 +195,12 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
               disabled={turnMutation.isPending}
               rows={2}
               placeholder="Describe the procedure…"
-              className="flex-1 resize-none bg-[#1F1F1F] border border-[#2A2A2A] rounded-md px-2 py-1.5 text-xs text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:border-[#1E90FF]"
+              className="flex-1 resize-none bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md px-2 py-1.5 text-xs text-[var(--tk-1)] placeholder:text-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
             />
             <button
               onClick={sendChat}
               disabled={turnMutation.isPending || !chatInput.trim()}
-              className="px-3 py-1.5 bg-[#1E90FF] text-white rounded text-xs hover:bg-[#3BA0FF] transition-colors disabled:opacity-50"
+              className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded text-xs hover:bg-[var(--tk-15)] transition-colors disabled:opacity-50"
             >
               Send
             </button>
@@ -209,37 +209,37 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
 
         {/* Manual editor + review */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[#2A2A2A]">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--tk-14)]">
             <h2 className="text-sm font-medium">Step Sequence — {camera.name}</h2>
-            <button onClick={onBackdropClick} className="text-[#A3A3A3] hover:text-[#F5F5F5] text-lg leading-none" aria-label="Close">
+            <button onClick={onBackdropClick} className="text-[var(--tk-13)] hover:text-[var(--tk-1)] text-lg leading-none" aria-label="Close">
               ×
             </button>
           </div>
 
           <div className="p-4 space-y-3 overflow-auto flex-1">
             {zoneNames.length === 0 && (
-              <div className="text-xs text-[#666666]">No zones defined yet — draw zones first via Edit zones, then steps can reference them.</div>
+              <div className="text-xs text-[var(--tk-12)]">No zones defined yet — draw zones first via Edit zones, then steps can reference them.</div>
             )}
 
             {steps.map((step, i) => (
-              <div key={i} className="bg-[#1A1A1A] border border-[#2A2A2A] rounded p-3 space-y-2">
+              <div key={i} className="bg-[var(--tk-6)] border border-[var(--tk-14)] rounded p-3 space-y-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-[#666666] w-5">{i + 1}.</span>
+                  <span className="text-[10px] text-[var(--tk-12)] w-5">{i + 1}.</span>
                   <input
                     value={step.name}
                     onChange={(e) => updateStep(i, { name: e.target.value })}
                     placeholder="Step name"
-                    className="flex-1 px-2 py-1 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-xs focus:border-[#1E90FF] outline-none"
+                    className="flex-1 px-2 py-1 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-xs focus:border-[var(--tk-5)] outline-none"
                   />
-                  <button onClick={() => moveStep(i, -1)} disabled={i === 0} className="text-[#A3A3A3] hover:text-[#F5F5F5] disabled:opacity-30 text-xs px-1">↑</button>
-                  <button onClick={() => moveStep(i, 1)} disabled={i === steps.length - 1} className="text-[#A3A3A3] hover:text-[#F5F5F5] disabled:opacity-30 text-xs px-1">↓</button>
-                  <button onClick={() => removeStep(i)} className="text-[#A3A3A3] hover:text-red-400 text-xs px-1">Delete</button>
+                  <button onClick={() => moveStep(i, -1)} disabled={i === 0} className="text-[var(--tk-13)] hover:text-[var(--tk-1)] disabled:opacity-30 text-xs px-1">↑</button>
+                  <button onClick={() => moveStep(i, 1)} disabled={i === steps.length - 1} className="text-[var(--tk-13)] hover:text-[var(--tk-1)] disabled:opacity-30 text-xs px-1">↓</button>
+                  <button onClick={() => removeStep(i)} className="text-[var(--tk-13)] hover:text-red-400 text-xs px-1">Delete</button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <select
                     value={step.zone}
                     onChange={(e) => updateStep(i, { zone: e.target.value })}
-                    className="px-2 py-1 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-xs focus:border-[#1E90FF] outline-none"
+                    className="px-2 py-1 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-xs focus:border-[var(--tk-5)] outline-none"
                   >
                     {zoneNames.length === 0 && <option value="">no zones</option>}
                     {zoneNames.map((z) => (
@@ -249,7 +249,7 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
                   <select
                     value={step.pose ?? ""}
                     onChange={(e) => updateStep(i, { pose: (e.target.value || null) as StepSequenceStep["pose"] })}
-                    className="px-2 py-1 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-xs focus:border-[#1E90FF] outline-none"
+                    className="px-2 py-1 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-xs focus:border-[var(--tk-5)] outline-none"
                   >
                     {POSE_OPTIONS.map((opt) => (
                       <option key={opt.label} value={opt.value ?? ""}>{opt.label}</option>
@@ -261,7 +261,7 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
                     value={step.max_seconds ?? ""}
                     onChange={(e) => updateStep(i, { max_seconds: e.target.value ? Number(e.target.value) : null })}
                     placeholder="max seconds (optional)"
-                    className="w-40 px-2 py-1 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-xs focus:border-[#1E90FF] outline-none"
+                    className="w-40 px-2 py-1 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-xs focus:border-[var(--tk-5)] outline-none"
                   />
                 </div>
               </div>
@@ -269,7 +269,7 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
 
             <button
               onClick={addStep}
-              className="px-3 py-1.5 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded text-xs hover:text-[#F5F5F5] transition-colors"
+              className="px-3 py-1.5 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded text-xs hover:text-[var(--tk-1)] transition-colors"
             >
               + Add Step
             </button>
@@ -285,19 +285,19 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
             )}
 
             {draftAlertRule && (
-              <div className="bg-[#1A1A1A] border border-[#2A2A2A] rounded p-3 space-y-2">
+              <div className="bg-[var(--tk-6)] border border-[var(--tk-14)] rounded p-3 space-y-2">
                 <div className="text-xs font-medium flex items-center justify-between">
                   <span>Notification — {draftAlertRule.name}</span>
                   <button
                     onClick={() => setDraftAlertRule(null)}
-                    className="text-[10px] text-[#A3A3A3] hover:text-red-400"
+                    className="text-[10px] text-[var(--tk-13)] hover:text-red-400"
                   >
                     Remove
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {draftAlertRule.notify_channels.map((ch) => (
-                    <span key={ch} className="px-2 py-0.5 bg-[#1F1F1F] border border-[#2A2A2A] rounded-full text-[10px] uppercase tracking-wide text-[#A3A3A3]">
+                    <span key={ch} className="px-2 py-0.5 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-full text-[10px] uppercase tracking-wide text-[var(--tk-13)]">
                       {ch}
                     </span>
                   ))}
@@ -307,7 +307,7 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
                     value={draftAlertRule.webhook_url ?? ""}
                     onChange={(e) => setDraftAlertRule({ ...draftAlertRule, webhook_url: e.target.value })}
                     placeholder="Webhook URL"
-                    className="w-full px-2 py-1 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-xs focus:border-[#1E90FF] outline-none"
+                    className="w-full px-2 py-1 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-xs focus:border-[var(--tk-5)] outline-none"
                   />
                 )}
                 {draftAlertRule.notify_channels.includes("email") && (
@@ -323,7 +323,7 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
                       })
                     }
                     placeholder="Destination email address"
-                    className="w-full px-2 py-1 bg-[#1F1F1F] border border-[#2A2A2A] rounded text-xs focus:border-[#1E90FF] outline-none"
+                    className="w-full px-2 py-1 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-xs focus:border-[var(--tk-5)] outline-none"
                   />
                 )}
                 {alertRuleError && <div className="text-xs text-red-400">{alertRuleError}</div>}
@@ -333,14 +333,14 @@ export function SequenceEditor({ camera, onClose, expectedAgentId }: { camera: C
             {saveError && <div className="text-xs text-red-400">Save failed: {saveError}</div>}
           </div>
 
-          <div className="flex justify-end gap-2 p-4 border-t border-[#2A2A2A]">
+          <div className="flex justify-end gap-2 p-4 border-t border-[var(--tk-14)]">
             <button
               onClick={() => {
                 setSaveError(null);
                 saveMutation.mutate();
               }}
               disabled={!canSave}
-              className="px-3 py-1.5 bg-[#1E90FF] text-white rounded text-xs hover:bg-[#3BA0FF] transition-colors disabled:opacity-50"
+              className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white rounded text-xs hover:bg-[var(--tk-15)] transition-colors disabled:opacity-50"
             >
               {saveMutation.isPending ? "Saving..." : "Save Sequence"}
             </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -43,10 +44,10 @@ export function Sidebar() {
   const { user, logout } = useAuthStore();
 
   return (
-    <aside className="fixed left-0 top-0 z-40 h-screen w-56 border-r border-[#2A2A2A] bg-[#0D0D0D] flex flex-col">
-      <div className="p-4 border-b border-[#2A2A2A]">
-        <h1 className="text-lg font-bold text-[#F5F5F5]" data-tour="logo">
-          <span className="text-[#1E90FF]">N</span>IGHTWATCH
+    <aside className="fixed left-0 top-0 z-40 h-screen w-56 border-r border-[var(--tk-14)] bg-[var(--tk-11)] flex flex-col">
+      <div className="p-4 border-b border-[var(--tk-14)]">
+        <h1 className="text-lg font-bold text-[var(--tk-1)]" data-tour="logo">
+          <span className="text-[var(--tk-5)]">N</span>IGHTWATCH
         </h1>
       </div>
 
@@ -62,8 +63,8 @@ export function Sidebar() {
               className={cn(
                 "flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
                 active
-                  ? "bg-[#1E90FF]/10 text-[#1E90FF]"
-                  : "text-[#A3A3A3] hover:text-[#F5F5F5] hover:bg-[#1A1A1A]"
+                  ? "bg-[var(--tk-5)]/10 text-[var(--tk-5)]"
+                  : "text-[var(--tk-13)] hover:text-[var(--tk-1)] hover:bg-[var(--tk-6)]"
               )}
             >
               <Icon size={18} />
@@ -78,8 +79,8 @@ export function Sidebar() {
             className={cn(
               "flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
               pathname.startsWith("/settings")
-                ? "bg-[#1E90FF]/10 text-[#1E90FF]"
-                : "text-[#A3A3A3] hover:text-[#F5F5F5] hover:bg-[#1A1A1A]"
+                ? "bg-[var(--tk-5)]/10 text-[var(--tk-5)]"
+                : "text-[var(--tk-13)] hover:text-[var(--tk-1)] hover:bg-[var(--tk-6)]"
             )}
           >
             <Settings size={18} />
@@ -94,8 +95,8 @@ export function Sidebar() {
             className={cn(
               "flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
               pathname.startsWith("/admin")
-                ? "bg-[#1E90FF]/10 text-[#1E90FF]"
-                : "text-[#A3A3A3] hover:text-[#F5F5F5] hover:bg-[#1A1A1A]"
+                ? "bg-[var(--tk-5)]/10 text-[var(--tk-5)]"
+                : "text-[var(--tk-13)] hover:text-[var(--tk-1)] hover:bg-[var(--tk-6)]"
             )}
           >
             <Shield size={18} />
@@ -104,20 +105,21 @@ export function Sidebar() {
         )}
       </nav>
 
-      <div className="p-3 border-t border-[#2A2A2A] space-y-1">
+      <div className="p-3 border-t border-[var(--tk-14)] space-y-1">
         <button
           onClick={() => startOnboardingTour()}
-          className="flex items-center gap-3 px-3 py-2 rounded-md text-sm text-[#A3A3A3] hover:text-[#1E90FF] hover:bg-[#1A1A1A] w-full transition-colors"
+          className="flex items-center gap-3 px-3 py-2 rounded-md text-sm text-[var(--tk-13)] hover:text-[var(--tk-5)] hover:bg-[var(--tk-6)] w-full transition-colors"
         >
           <HelpCircle size={18} />
           Quick Tour
         </button>
-        <div className="px-3 py-1 text-xs text-[#666666]">
+        <div className="flex items-center justify-between px-3 py-1 text-xs text-[var(--tk-12)]">
           {user?.username}
+          <ThemeToggle />
         </div>
         <button
           onClick={() => { api.logout().catch(() => {}); logout(); }}
-          className="flex items-center gap-3 px-3 py-2 rounded-md text-sm text-[#A3A3A3] hover:text-[#EF4444] hover:bg-[#1A1A1A] w-full transition-colors"
+          className="flex items-center gap-3 px-3 py-2 rounded-md text-sm text-[var(--tk-13)] hover:text-[var(--tk-18)] hover:bg-[var(--tk-6)] w-full transition-colors"
         >
           <LogOut size={18} />
           Logout

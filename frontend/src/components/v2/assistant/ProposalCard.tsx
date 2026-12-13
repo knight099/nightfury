@@ -55,13 +55,13 @@ export function ProposalCard({
 
   return (
     <div
-      className="rounded-[14px] border bg-[oklch(12%_0.015_265)] p-4"
+      className="rounded-[14px] border bg-[var(--tk-58)] p-4"
       style={{
         borderColor: isReadOnly ? "oklch(22% 0.015 265)" : "oklch(85% 0.16 84)",
       }}
     >
       <div className="flex items-start justify-between gap-3 mb-2">
-        <div className="text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)]">
+        <div className="text-[11px] uppercase tracking-[0.04em] text-[var(--tk-22)]">
           {KIND_LABEL[proposal.kind]}
         </div>
         {isReadOnly && (
@@ -75,15 +75,15 @@ export function ProposalCard({
         )}
       </div>
 
-      <div className="text-[14px] text-[oklch(97%_0.005_265)] leading-relaxed mb-3">
+      <div className="text-[14px] text-[var(--tk-42)] leading-relaxed mb-3">
         {proposal.summary}
       </div>
 
       {details.length > 0 && (
-        <div className="text-[12.5px] text-[oklch(55%_0.01_265)] space-y-1 mb-4">
+        <div className="text-[12.5px] text-[var(--tk-22)] space-y-1 mb-4">
           {details.map(([key, value]) => (
             <div key={key} className="flex gap-2">
-              <span className="text-[oklch(72%_0.01_265)]">{key}:</span>
+              <span className="text-[var(--tk-28)]">{key}:</span>
               <span className="truncate">{value}</span>
             </div>
           ))}
@@ -91,7 +91,7 @@ export function ProposalCard({
       )}
 
       {(applyMutation.isError || rejectMutation.isError) && (
-        <div className="text-[12.5px] text-[oklch(70.4%_0.191_22.216)] mb-3">
+        <div className="text-[12.5px] text-[var(--tk-30)] mb-3">
           {(applyMutation.error ?? rejectMutation.error) instanceof Error
             ? (applyMutation.error ?? rejectMutation.error)!.message
             : "Something went wrong."}

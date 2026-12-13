@@ -21,14 +21,14 @@ export function ReidSettingCard() {
         <div className="text-base font-bold">Cross-camera re-identification</div>
         {data && <Pill tone={on ? "green" : "neutral"}>{on ? "On" : "Off"}</Pill>}
       </div>
-      <p className="text-sm text-[oklch(75%_0.01_265)] mt-2 max-w-2xl">
+      <p className="text-sm text-[var(--tk-88)] mt-2 max-w-2xl">
         Edge boxes describe what each person in an event is wearing, so an event can show similar-looking
         people seen on other cameras at the same site. No faces are used. Descriptions are kept as long as
         their events; turning this off deletes them all.
       </p>
-      {data?.caveat && <p className="text-xs text-[oklch(55%_0.01_265)] mt-2 max-w-2xl">{data.caveat}</p>}
+      {data?.caveat && <p className="text-xs text-[var(--tk-22)] mt-2 max-w-2xl">{data.caveat}</p>}
       {save.isError && (
-        <p role="alert" className="text-sm text-[oklch(70.4%_0.191_22.216)] mt-3">
+        <p role="alert" className="text-sm text-[var(--tk-30)] mt-3">
           {save.error instanceof Error ? save.error.message : "Could not save."}
         </p>
       )}

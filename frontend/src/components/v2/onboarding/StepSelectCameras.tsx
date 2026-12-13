@@ -82,10 +82,10 @@ export function NvrCredentialCard({
   const foundChannels = channels?.channels ?? [];
 
   return (
-    <div className="border border-[oklch(22%_0.015_265)] bg-[oklch(15%_0.015_265)] rounded-md p-3 space-y-3">
-      <div className="text-[12.5px] text-[oklch(97%_0.005_265)] font-medium">
+    <div className="border border-[var(--tk-23)] bg-[var(--tk-24)] rounded-md p-3 space-y-3">
+      <div className="text-[12.5px] text-[var(--tk-42)] font-medium">
         {device.name !== "unknown" ? device.name : "NVR"}{" "}
-        <span className="text-[oklch(55%_0.01_265)] font-mono text-[11px]">{device.xaddr}</span>
+        <span className="text-[var(--tk-22)] font-mono text-[11px]">{device.xaddr}</span>
       </div>
 
       {!resolving && (
@@ -117,7 +117,7 @@ export function NvrCredentialCard({
       )}
 
       {resolving && foundChannels.length === 0 && (
-        <div className="flex items-center gap-2 text-[12.5px] text-[oklch(72%_0.01_265)] py-1">
+        <div className="flex items-center gap-2 text-[12.5px] text-[var(--tk-28)] py-1">
           <Loader2 size={14} className="animate-spin" />
           Reading channels from the NVR…
         </div>
@@ -125,7 +125,7 @@ export function NvrCredentialCard({
 
       {resolving && foundChannels.length > 0 && (
         <div className="space-y-2">
-          <div className="text-[11.5px] text-[oklch(72%_0.01_265)]">
+          <div className="text-[11.5px] text-[var(--tk-28)]">
             Found {foundChannels.length} channel{foundChannels.length === 1 ? "" : "s"}. Pick which
             ones to protect.
           </div>
@@ -133,7 +133,7 @@ export function NvrCredentialCard({
             {foundChannels.map((ch, i) => (
               <label
                 key={ch.profile_token}
-                className="flex items-center gap-2 text-[12.5px] text-[oklch(90%_0.005_265)] cursor-pointer"
+                className="flex items-center gap-2 text-[12.5px] text-[var(--tk-25)] cursor-pointer"
               >
                 <input
                   type="checkbox"

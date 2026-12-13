@@ -25,18 +25,18 @@ export default function DigestsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <h1 className="text-2xl font-bold text-[#F5F5F5]">Digests</h1>
+      <h1 className="text-2xl font-bold text-[var(--tk-1)]">Digests</h1>
 
-      <section className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-4">
-        <h2 className="mb-3 text-sm font-semibold text-[#F5F5F5]">
+      <section className="rounded-lg border border-[var(--tk-14)] bg-[var(--tk-16)] p-4">
+        <h2 className="mb-3 text-sm font-semibold text-[var(--tk-1)]">
           Generate a digest
         </h2>
         <RangePicker onRange={(r) => create.mutate(r)} />
         {create.isPending && (
-          <p className="mt-2 text-xs text-[#A3A3A3]">Generating…</p>
+          <p className="mt-2 text-xs text-[var(--tk-13)]">Generating…</p>
         )}
         {create.isError && (
-          <p className="mt-2 text-xs text-[#EF4444]">
+          <p className="mt-2 text-xs text-[var(--tk-18)]">
             {(create.error as Error).message}
           </p>
         )}
@@ -45,7 +45,7 @@ export default function DigestsPage() {
       <DigestSettings />
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-[#F5F5F5]">History</h2>
+        <h2 className="text-sm font-semibold text-[var(--tk-1)]">History</h2>
         {isLoading && (
           <div className="space-y-3">
             {Array.from({ length: 3 }).map((_, i) => (
@@ -54,7 +54,7 @@ export default function DigestsPage() {
           </div>
         )}
         {data?.items.length === 0 && (
-          <p className="text-[#666666] text-sm">No digests yet.</p>
+          <p className="text-[var(--tk-12)] text-sm">No digests yet.</p>
         )}
         {data?.items.map((d) => (
           <DigestCard key={d.id} digest={d} />

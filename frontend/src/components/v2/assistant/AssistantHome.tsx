@@ -121,7 +121,7 @@ export default function AssistantHome() {
       {isEmpty ? (
         <div className="flex-1 flex flex-col items-center justify-center px-5 text-center py-24">
           <div className="text-4xl font-bold tracking-tight mb-2.5">What do you want to know?</div>
-          <div className="text-[15px] text-[oklch(58%_0.01_265)] mb-8 max-w-[480px]">
+          <div className="text-[15px] text-[var(--tk-37)] mb-8 max-w-[480px]">
             Ask about any camera, event, or moment — or tell it what to watch for.
           </div>
           <div className="flex flex-wrap gap-2 justify-center max-w-[600px]">
@@ -129,7 +129,7 @@ export default function AssistantHome() {
               <button
                 key={s}
                 onClick={() => send(s)}
-                className="text-[13px] px-4 py-2.5 rounded-full border border-[oklch(24%_0.015_265)] bg-[oklch(13%_0.015_265)] text-[oklch(78%_0.01_265)] hover:bg-[oklch(16%_0.015_265)] transition-colors"
+                className="glass-btn text-[13px] px-4 py-2.5 rounded-full border border-[var(--tk-61)] bg-[var(--tk-36)] text-[var(--tk-62)] hover:bg-[var(--tk-103)] transition-colors"
               >
                 {s}
               </button>
@@ -141,12 +141,12 @@ export default function AssistantHome() {
           {messages.map((msg) => (
             <div key={msg.id} className={msg.role === "user" ? "self-end" : "self-start w-full"}>
               {msg.role === "user" ? (
-                <div className="rounded-2xl px-4 py-2.5 text-sm max-w-[440px] bg-[oklch(85%_0.16_84)] text-[oklch(18%_0.02_84)]">
+                <div className="rounded-2xl px-4 py-2.5 text-sm max-w-[440px] bg-[var(--tk-gold-fill)] text-[var(--tk-27)]">
                   {msg.text}
                 </div>
               ) : (
                 <div className="flex flex-col gap-3 max-w-[560px]">
-                  <div className="rounded-2xl px-4 py-2.5 text-sm bg-[oklch(15%_0.015_265)] text-[oklch(90%_0.005_265)] w-fit">
+                  <div className="rounded-2xl px-4 py-2.5 text-sm bg-[var(--tk-24)] text-[var(--tk-25)] w-fit">
                     {msg.text}
                   </div>
                   {msg.proposals && msg.proposals.length > 0 && (
@@ -163,7 +163,7 @@ export default function AssistantHome() {
 
           {sendMutation.isPending && (
             <div className="self-start">
-              <div className="rounded-2xl px-4 py-2.5 text-sm max-w-[440px] bg-[oklch(15%_0.015_265)] text-[oklch(58%_0.01_265)]">
+              <div className="rounded-2xl px-4 py-2.5 text-sm max-w-[440px] bg-[var(--tk-24)] text-[var(--tk-37)]">
                 Thinking…
               </div>
             </div>
@@ -185,19 +185,19 @@ export default function AssistantHome() {
       )}
 
       <div className="px-6 pt-5 pb-9 flex flex-col items-center gap-2">
-        <div className="flex gap-2.5 w-full max-w-[640px] bg-[oklch(14%_0.015_265)] border border-[oklch(26%_0.015_265)] rounded-full py-2 pl-5.5 pr-2">
+        <div className="flex gap-2.5 w-full max-w-[640px] bg-[var(--tk-65)] border border-[var(--tk-66)] rounded-full py-2 pl-5.5 pr-2">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && send(input)}
             placeholder="Ask about anything happening right now"
             disabled={sendMutation.isPending}
-            className="flex-1 bg-transparent border-none text-[14.5px] text-[oklch(95%_0.005_265)] outline-none disabled:opacity-50"
+            className="flex-1 bg-transparent border-none text-[14.5px] text-[var(--tk-35)] outline-none disabled:opacity-50"
           />
           <button
             onClick={() => send(input)}
             disabled={sendMutation.isPending || !input.trim()}
-            className="bg-[oklch(85%_0.16_84)] text-[oklch(18%_0.02_84)] w-[38px] h-[38px] rounded-full flex items-center justify-center flex-shrink-0 disabled:opacity-50"
+            className="bg-[var(--tk-gold-fill)] text-[var(--tk-27)] w-[38px] h-[38px] rounded-full flex items-center justify-center flex-shrink-0 disabled:opacity-50"
           >
             →
           </button>

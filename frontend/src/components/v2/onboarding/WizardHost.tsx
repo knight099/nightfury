@@ -46,7 +46,7 @@ function ProgressRail({ state }: { state: OnboardingState }) {
           />
         ))}
       </div>
-      <div className="text-[11.5px] text-[oklch(55%_0.01_265)]">{STATE_LABELS[state]}</div>
+      <div className="text-[11.5px] text-[var(--tk-22)]">{STATE_LABELS[state]}</div>
     </div>
   );
 }
@@ -67,8 +67,8 @@ export function WizardHost({ agentId }: { agentId: string }) {
   if (isLoading && !data) {
     return (
       <Card className="flex items-center justify-center gap-3 py-8">
-        <Loader2 size={18} className="animate-spin text-[oklch(85%_0.16_84)]" />
-        <div className="text-[13px] text-[oklch(72%_0.01_265)]">Loading setup status…</div>
+        <Loader2 size={18} className="animate-spin text-[var(--tk-26)]" />
+        <div className="text-[13px] text-[var(--tk-28)]">Loading setup status…</div>
       </Card>
     );
   }
@@ -76,7 +76,7 @@ export function WizardHost({ agentId }: { agentId: string }) {
   if (error || !data) {
     return (
       <Card>
-        <div className="text-[13px] text-[oklch(70.4%_0.191_22.216)]">
+        <div className="text-[13px] text-[var(--tk-30)]">
           Could not load setup status. Refresh to try again.
         </div>
       </Card>
@@ -88,7 +88,7 @@ export function WizardHost({ agentId }: { agentId: string }) {
       <ProgressRail state={data.state} />
       <WizardStep agentId={agentId} status={data} />
       {!data.agent_online && data.state !== "waiting_claim" && (
-        <div className="mt-4 text-[11.5px] text-[oklch(70.4%_0.191_22.216)]">
+        <div className="mt-4 text-[11.5px] text-[var(--tk-30)]">
           {data.failure_reason ?? "Box is not reporting in."}
         </div>
       )}
@@ -102,7 +102,7 @@ function WizardStep({ agentId, status }: { agentId: string; status: OnboardingSt
       return (
         <Card className="space-y-2">
           <div className="text-[15px] font-semibold">Waiting for your box</div>
-          <p className="text-[13px] text-[oklch(72%_0.01_265)] leading-relaxed">
+          <p className="text-[13px] text-[var(--tk-28)] leading-relaxed">
             Once it powers on and reaches the internet, this page updates on its own — no need to
             refresh.
           </p>

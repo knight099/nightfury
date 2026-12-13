@@ -36,10 +36,10 @@ export default function DigestDetailPageV2({
   if (isError) {
     return (
       <div className="max-w-[820px] mx-auto px-12 pt-12 pb-20">
-        <Link href="/app/digests" className="text-[13px] text-[oklch(62%_0.01_265)] mb-4 inline-block">
+        <Link href="/app/digests" className="text-[13px] text-[var(--tk-32)] mb-4 inline-block">
           ← Digests
         </Link>
-        <div className="p-6 text-sm text-center text-[oklch(70.4%_0.191_22.216)] border border-[oklch(70.4%_0.191_22.216)] rounded-[14px] bg-[oklch(18%_0.2_22)]">
+        <div className="p-6 text-sm text-center text-[var(--tk-30)] border border-[var(--tk-30)] rounded-[14px] bg-[var(--tk-31)]">
           {error instanceof Error ? error.message : "Couldn't load this digest."}
         </div>
       </div>
@@ -49,10 +49,10 @@ export default function DigestDetailPageV2({
   if (!digest) {
     return (
       <div className="max-w-[820px] mx-auto px-12 pt-12 pb-20">
-        <Link href="/app/digests" className="text-[13px] text-[oklch(62%_0.01_265)] mb-4 inline-block">
+        <Link href="/app/digests" className="text-[13px] text-[var(--tk-32)] mb-4 inline-block">
           ← Digests
         </Link>
-        <div className="text-sm text-[oklch(55%_0.01_265)]">Digest not found.</div>
+        <div className="text-sm text-[var(--tk-22)]">Digest not found.</div>
       </div>
     );
   }
@@ -61,16 +61,16 @@ export default function DigestDetailPageV2({
 
   return (
     <div className="max-w-[820px] mx-auto px-12 pt-12 pb-20">
-      <Link href="/app/digests" className="text-[13px] text-[oklch(62%_0.01_265)] mb-4 inline-block">
+      <Link href="/app/digests" className="text-[13px] text-[var(--tk-32)] mb-4 inline-block">
         ← Digests
       </Link>
 
-      <div className="text-[11px] uppercase tracking-wide text-[oklch(55%_0.01_265)] mb-1">
+      <div className="text-[11px] uppercase tracking-wide text-[var(--tk-22)] mb-1">
         {p.period}
       </div>
       <div className="text-[26px] font-bold tracking-tight mb-2">{p.headline}</div>
       {p.degraded && (
-        <div className="inline-block text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[oklch(82.8%_0.189_84.429_/_0.16)] text-[oklch(82.8%_0.189_84.429)] mb-4">
+        <div className="inline-block text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--tk-67)] text-[var(--tk-68)] mb-4">
           Limited summary
         </div>
       )}
@@ -84,7 +84,7 @@ export default function DigestDetailPageV2({
 
       <div className="mb-6">
         <div className="text-base font-bold mb-2">Summary</div>
-        <div className="text-sm text-[oklch(85%_0.005_265)] leading-relaxed">{p.narrative}</div>
+        <div className="text-sm text-[var(--tk-69)] leading-relaxed">{p.narrative}</div>
       </div>
 
       {p.highlights.length > 0 && (
@@ -94,12 +94,12 @@ export default function DigestDetailPageV2({
             {p.highlights.map((h, i) => (
               <div
                 key={i}
-                className="bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-[14px] px-4 py-3"
+                className="bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-[14px] px-4 py-3"
               >
-                <div className="text-[11.5px] text-[oklch(55%_0.01_265)] font-mono mb-1">
+                <div className="text-[11.5px] text-[var(--tk-22)] font-mono mb-1">
                   {new Date(h.time).toLocaleString()} · {h.camera_name}
                 </div>
-                <div className="text-[13px] text-[oklch(90%_0.005_265)]">{h.why_notable}</div>
+                <div className="text-[13px] text-[var(--tk-25)]">{h.why_notable}</div>
               </div>
             ))}
           </div>
@@ -109,7 +109,7 @@ export default function DigestDetailPageV2({
       {p.quiet_periods.length > 0 && (
         <div>
           <div className="text-base font-bold mb-2">Quiet periods</div>
-          <ul className="text-sm text-[oklch(65%_0.01_265)] list-disc pl-5">
+          <ul className="text-sm text-[var(--tk-70)] list-disc pl-5">
             {p.quiet_periods.map((q, i) => (
               <li key={i}>{q}</li>
             ))}
@@ -122,8 +122,8 @@ export default function DigestDetailPageV2({
 
 function Stat({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="bg-[oklch(13%_0.015_265)] border border-[oklch(22%_0.015_265)] rounded-[14px] p-3.5">
-      <div className="text-[11px] uppercase text-[oklch(55%_0.01_265)]">{label}</div>
+    <div className="bg-[var(--tk-36)] border border-[var(--tk-23)] rounded-[14px] p-3.5">
+      <div className="text-[11px] uppercase text-[var(--tk-22)]">{label}</div>
       <div className="text-xl font-bold mt-1">{value}</div>
     </div>
   );

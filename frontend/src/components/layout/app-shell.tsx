@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -91,22 +92,23 @@ export function AppShell({
       </div>
 
       {/* Mobile top bar */}
-      <header className="lg:hidden fixed top-0 inset-x-0 z-40 h-14 flex items-center justify-between px-4 bg-[#0D0D0D]/90 backdrop-blur border-b border-[#2A2A2A]">
+      <header className="lg:hidden fixed top-0 inset-x-0 z-40 h-14 flex items-center justify-between px-4 bg-[var(--tk-11)]/90 backdrop-blur border-b border-[var(--tk-14)]">
         <h1 className="text-base font-bold font-heading">
-          <span className="text-[#1E90FF]">N</span>IGHTWATCH
+          <span className="text-[var(--tk-5)]">N</span>IGHTWATCH
         </h1>
         <div className="flex items-center gap-1">
+          <ThemeToggle className="mr-1" />
           <button
             onClick={toggleChat}
             aria-label="Open chat"
-            className="p-2.5 rounded-md text-[#A3A3A3] hover:text-[#F5F5F5] hover:bg-[#1A1A1A] transition-colors"
+            className="p-2.5 rounded-md text-[var(--tk-13)] hover:text-[var(--tk-1)] hover:bg-[var(--tk-6)] transition-colors"
           >
             <MessageSquare size={20} />
           </button>
           <button
             onClick={() => setMoreOpen(true)}
             aria-label="More options"
-            className="p-2.5 rounded-md text-[#A3A3A3] hover:text-[#F5F5F5] hover:bg-[#1A1A1A] transition-colors"
+            className="p-2.5 rounded-md text-[var(--tk-13)] hover:text-[var(--tk-1)] hover:bg-[var(--tk-6)] transition-colors"
           >
             <MoreHorizontal size={20} />
           </button>
@@ -123,7 +125,7 @@ export function AppShell({
       </main>
 
       {/* Mobile bottom tab bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0D0D0D]/95 backdrop-blur border-t border-[#2A2A2A] pb-safe">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--tk-11)]/95 backdrop-blur border-t border-[var(--tk-14)] pb-safe">
         <div className="grid grid-cols-4 h-16">
           {primaryTabs.map((tab) => {
             const Icon = tab.icon;
@@ -134,7 +136,7 @@ export function AppShell({
                 href={tab.href}
                 className={cn(
                   "flex flex-col items-center justify-center gap-1 text-[11px] transition-colors",
-                  active ? "text-[#1E90FF]" : "text-[#A3A3A3] active:text-[#F5F5F5]"
+                  active ? "text-[var(--tk-5)]" : "text-[var(--tk-13)] active:text-[var(--tk-1)]"
                 )}
               >
                 <Icon size={22} strokeWidth={active ? 2.4 : 2} />
@@ -152,13 +154,13 @@ export function AppShell({
             className="absolute inset-0 bg-black/60"
             onClick={() => setMoreOpen(false)}
           />
-          <div className="absolute bottom-0 inset-x-0 bg-[#111111] border-t border-[#2A2A2A] rounded-t-2xl p-4 pb-safe fade-up">
+          <div className="absolute bottom-0 inset-x-0 bg-[var(--tk-16)] border-t border-[var(--tk-14)] rounded-t-2xl p-4 pb-safe fade-up">
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm font-semibold">More</span>
               <button
                 onClick={() => setMoreOpen(false)}
                 aria-label="Close"
-                className="p-2 rounded-md text-[#A3A3A3] hover:text-[#F5F5F5]"
+                className="p-2 rounded-md text-[var(--tk-13)] hover:text-[var(--tk-1)]"
               >
                 <X size={18} />
               </button>
@@ -170,9 +172,9 @@ export function AppShell({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="flex items-center gap-3 px-4 py-3.5 rounded-lg bg-[#1A1A1A] text-sm text-[#F5F5F5] active:bg-[#222222] transition-colors"
+                    className="flex items-center gap-3 px-4 py-3.5 rounded-lg bg-[var(--tk-6)] text-sm text-[var(--tk-1)] active:bg-[var(--tk-79)] transition-colors"
                   >
-                    <Icon size={18} className="text-[#1E90FF]" />
+                    <Icon size={18} className="text-[var(--tk-5)]" />
                     {item.label}
                   </Link>
                 );
@@ -180,9 +182,9 @@ export function AppShell({
               {user?.role === "super_admin" && (
                 <Link
                   href="/admin"
-                  className="flex items-center gap-3 px-4 py-3.5 rounded-lg bg-[#1A1A1A] text-sm text-[#F5F5F5] active:bg-[#222222] transition-colors"
+                  className="flex items-center gap-3 px-4 py-3.5 rounded-lg bg-[var(--tk-6)] text-sm text-[var(--tk-1)] active:bg-[var(--tk-79)] transition-colors"
                 >
-                  <Shield size={18} className="text-[#1E90FF]" />
+                  <Shield size={18} className="text-[var(--tk-5)]" />
                   Admin
                 </Link>
               )}
@@ -191,9 +193,9 @@ export function AppShell({
                   setMoreOpen(false);
                   startOnboardingTour();
                 }}
-                className="flex items-center gap-3 px-4 py-3.5 rounded-lg bg-[#1A1A1A] text-sm text-[#F5F5F5] active:bg-[#222222] transition-colors"
+                className="flex items-center gap-3 px-4 py-3.5 rounded-lg bg-[var(--tk-6)] text-sm text-[var(--tk-1)] active:bg-[var(--tk-79)] transition-colors"
               >
-                <HelpCircle size={18} className="text-[#1E90FF]" />
+                <HelpCircle size={18} className="text-[var(--tk-5)]" />
                 Quick Tour
               </button>
               <button
@@ -201,13 +203,13 @@ export function AppShell({
                   api.logout().catch(() => {});
                   logout();
                 }}
-                className="flex items-center gap-3 px-4 py-3.5 rounded-lg bg-[#1A1A1A] text-sm text-[#EF4444] active:bg-[#222222] transition-colors"
+                className="flex items-center gap-3 px-4 py-3.5 rounded-lg bg-[var(--tk-6)] text-sm text-[var(--tk-18)] active:bg-[var(--tk-79)] transition-colors"
               >
                 <LogOut size={18} />
                 Logout
               </button>
             </div>
-            <div className="mt-3 px-1 text-xs text-[#666666]">
+            <div className="mt-3 px-1 text-xs text-[var(--tk-12)]">
               Signed in as {user?.username}
             </div>
           </div>

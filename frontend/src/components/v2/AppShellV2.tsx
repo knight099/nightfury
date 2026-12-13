@@ -30,7 +30,7 @@ export function AppShellV2({ children }: { children: React.ReactNode }) {
   api.setToken(token);
 
   return (
-    <div className="nw flex flex-col min-h-screen bg-[oklch(9%_0.015_265)] text-[oklch(97%_0.005_265)]">
+    <div className="nw flex flex-col min-h-screen bg-[var(--tk-59)] text-[var(--tk-42)]">
       <ImpersonationBanner />
       <div className="flex flex-col lg:flex-row flex-1 min-h-0">
         <SidebarV2 />

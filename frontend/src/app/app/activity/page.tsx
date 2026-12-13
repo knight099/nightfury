@@ -42,7 +42,7 @@ export default function ActivityPageV2() {
         onChange={(e) => setTyped(e.target.value)}
         placeholder='Search events: van gate, "loading dock", ladder -dog'
         aria-label="Search events"
-        className="w-full mb-4 px-4 py-2.5 rounded-[10px] text-[13px] bg-[oklch(15%_0.015_265)] border border-[oklch(22%_0.015_265)] focus:border-[oklch(85%_0.16_84)] outline-none transition-colors"
+        className="w-full mb-4 px-4 py-2.5 rounded-[10px] text-[13px] bg-[var(--tk-24)] border border-[var(--tk-23)] focus:border-[var(--tk-26)] outline-none transition-colors"
       />
       <div className="flex flex-wrap gap-2 mb-6">
         <button aria-pressed={openOnly} className="nw-btn" onClick={()=>setOpenOnly(!openOnly)}>{openOnly?"✓ Open only":"Open only"}</button>
@@ -52,8 +52,8 @@ export default function ActivityPageV2() {
             onClick={() => setFilter(f)}
             className={`text-[12px] font-semibold px-3 py-1.5 rounded-full ${
               filter === f
-                ? "bg-[oklch(85%_0.16_84)] text-[oklch(18%_0.02_84)]"
-                : "bg-[oklch(15%_0.015_265)] text-[oklch(72%_0.01_265)]"
+                ? "bg-[var(--tk-gold-fill)] text-[var(--tk-27)]"
+                : "bg-[var(--tk-24)] text-[var(--tk-28)]"
             }`}
           >
             {f}
@@ -63,15 +63,15 @@ export default function ActivityPageV2() {
       {isLoading ? (
         <Skeleton className="h-96 w-full" />
       ) : isError ? (
-        <div className="p-6 text-sm text-center text-[oklch(70.4%_0.191_22.216)] border border-[oklch(70.4%_0.191_22.216)] rounded-[14px] bg-[oklch(18%_0.2_22)]">
+        <div className="p-6 text-sm text-center text-[var(--tk-30)] border border-[var(--tk-30)] rounded-[14px] bg-[var(--tk-31)]">
           Failed to load events: {error?.message || "Unknown error"}
         </div>
       ) : (
-        <div className="flex flex-col border border-[oklch(22%_0.015_265)] rounded-[14px] overflow-hidden">
+        <div className="flex flex-col border border-[var(--tk-23)] rounded-[14px] overflow-hidden">
           {(eventsData?.events ?? []).length > 0 ? (
             eventsData!.events.map((ev) => <ActivityRow key={ev.id} event={ev} cameraName={cameraName(ev.camera_id)} />)
           ) : (
-            <div className="p-6 text-sm text-[oklch(55%_0.01_265)] text-center">{search ? `No events match "${search}".` : "No events match this filter."}</div>
+            <div className="p-6 text-sm text-[var(--tk-22)] text-center">{search ? `No events match "${search}".` : "No events match this filter."}</div>
           )}
         </div>
       )}

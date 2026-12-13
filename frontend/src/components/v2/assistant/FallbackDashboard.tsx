@@ -46,7 +46,7 @@ export function FallbackDashboard({ reason }: { reason: "budget" | "unavailable"
 
   return (
     <div>
-      <div className="mb-6 rounded-[14px] border border-[oklch(85%_0.16_84)]/40 bg-[oklch(85%_0.16_84)]/8 px-4 py-3 text-[13px]">
+      <div className="mb-6 rounded-[14px] border border-[var(--tk-26)]/40 bg-[var(--tk-gold-fill)]/8 px-4 py-3 text-[13px]">
         {reason === "budget"
           ? "The assistant is paused — your organisation has reached its daily AI budget. Everything below is live, and every page still works."
           : "The assistant is temporarily unavailable. Everything below is live, and every page still works."}
@@ -58,12 +58,12 @@ export function FallbackDashboard({ reason }: { reason: "budget" | "unavailable"
         <>
           <div className="flex items-baseline justify-between mb-4">
             <div className="text-base font-bold">Your cameras</div>
-            <Link href="/app/cameras" className="text-[13px] font-semibold text-[oklch(72%_0.01_265)]">
+            <Link href="/app/cameras" className="text-[13px] font-semibold text-[var(--tk-28)]">
               See all →
             </Link>
           </div>
           {camsError ? (
-            <p className="text-sm text-[oklch(70.4%_0.191_22.216)] mb-10">
+            <p className="text-sm text-[var(--tk-30)] mb-10">
               {camsErrorObj instanceof Error ? camsErrorObj.message : "Something went wrong loading cameras."}
             </p>
           ) : cameras && cameras.length > 0 ? (
@@ -73,24 +73,24 @@ export function FallbackDashboard({ reason }: { reason: "budget" | "unavailable"
               ))}
             </div>
           ) : (
-            <div className="text-sm text-[oklch(55%_0.01_265)] mb-10">No cameras yet.</div>
+            <div className="text-sm text-[var(--tk-22)] mb-10">No cameras yet.</div>
           )}
 
           <div className="flex items-baseline justify-between mb-4">
             <div className="text-base font-bold">Recent activity</div>
-            <Link href="/app/activity" className="text-[13px] font-semibold text-[oklch(72%_0.01_265)]">
+            <Link href="/app/activity" className="text-[13px] font-semibold text-[var(--tk-28)]">
               See all →
             </Link>
           </div>
-          <div className="flex flex-col border border-[oklch(22%_0.015_265)] rounded-[14px] overflow-hidden mb-9">
+          <div className="flex flex-col border border-[var(--tk-23)] rounded-[14px] overflow-hidden mb-9">
             {eventsError ? (
-              <div className="p-6 text-sm text-[oklch(70.4%_0.191_22.216)] text-center">
+              <div className="p-6 text-sm text-[var(--tk-30)] text-center">
                 {eventsErrorObj instanceof Error ? eventsErrorObj.message : "Something went wrong loading events."}
               </div>
             ) : events.length > 0 ? (
               events.map((ev) => <ActivityRow key={ev.id} event={ev} cameraName={cameraName(ev.camera_id)} />)
             ) : (
-              <div className="p-6 text-sm text-[oklch(55%_0.01_265)] text-center">No recent events.</div>
+              <div className="p-6 text-sm text-[var(--tk-22)] text-center">No recent events.</div>
             )}
           </div>
         </>

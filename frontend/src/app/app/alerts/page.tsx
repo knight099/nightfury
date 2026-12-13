@@ -66,7 +66,7 @@ export default function AlertsPageV2() {
       />
 
       {isSuperAdmin && (
-        <label className="flex items-center gap-2 text-[12px] text-[oklch(55%_0.01_265)] mb-4">
+        <label className="flex items-center gap-2 text-[12px] text-[var(--tk-22)] mb-4">
           <input
             type="checkbox"
             checked={showDeleted}
@@ -84,7 +84,7 @@ export default function AlertsPageV2() {
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-[14px]" />)}
 
         {isError && (
-          <div className="p-6 text-sm text-center text-[oklch(70.4%_0.191_22.216)] border border-[oklch(70.4%_0.191_22.216)] rounded-[14px] bg-[oklch(18%_0.2_22)]">
+          <div className="p-6 text-sm text-center text-[var(--tk-30)] border border-[var(--tk-30)] rounded-[14px] bg-[var(--tk-31)]">
             Failed to load alert rules: {(error as Error).message}
           </div>
         )}
@@ -103,19 +103,19 @@ export default function AlertsPageV2() {
                 {canManage ? (
                   <button
                     onClick={() => toggleMutation.mutate({ id: rule.id, enabled: !rule.enabled })}
-                    className={rule.enabled ? "text-[oklch(79.2%_0.209_151.711)]" : "text-[oklch(42%_0.01_265)]"}
+                    className={rule.enabled ? "text-[var(--tk-40)]" : "text-[var(--tk-41)]"}
                     aria-label={rule.enabled ? "Disable rule" : "Enable rule"}
                   >
                     {rule.enabled ? <ToggleRight size={20} /> : <ToggleLeft size={20} />}
                   </button>
                 ) : (
-                  <span className={rule.enabled ? "text-[oklch(79.2%_0.209_151.711)]" : "text-[oklch(42%_0.01_265)]"}>
+                  <span className={rule.enabled ? "text-[var(--tk-40)]" : "text-[var(--tk-41)]"}>
                     {rule.enabled ? <ToggleRight size={20} /> : <ToggleLeft size={20} />}
                   </span>
                 )}
                 <span
                   className={`text-[14px] font-semibold ${
-                    !rule.enabled ? "text-[oklch(42%_0.01_265)]" : "text-[oklch(97%_0.005_265)]"
+                    !rule.enabled ? "text-[var(--tk-41)]" : "text-[var(--tk-42)]"
                   }`}
                 >
                   {rule.name}
@@ -138,7 +138,7 @@ export default function AlertsPageV2() {
                     )}
                     <button
                       onClick={() => deleteMutation.mutate(rule.id)}
-                      className="p-2 text-[oklch(42%_0.01_265)] hover:text-[oklch(70.4%_0.191_22.216)] transition-colors"
+                      className="p-2 text-[var(--tk-41)] hover:text-[var(--tk-30)] transition-colors"
                       aria-label="Delete rule"
                     >
                       <Trash2 size={15} />
@@ -146,7 +146,7 @@ export default function AlertsPageV2() {
                     </div>
                   )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[12px] text-[oklch(72%_0.01_265)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[12px] text-[var(--tk-28)]">
               <div>Events: {rule.event_types.length ? rule.event_types.join(", ") : "All"}</div>
               <div>Min severity: {rule.min_severity}</div>
               <div>Quiet time: {rule.cooldown_seconds}s between alerts</div>
@@ -438,19 +438,19 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
         <a
           href={`/app/chat?q=${encodeURIComponent(plain.trim() ? `Create an alert rule: ${plain.trim()}` : "")}`}
           aria-disabled={!plain.trim()}
-          className={`shrink-0 px-3 py-2 rounded-md text-[13px] border border-[oklch(30%_0.01_265)] transition-colors ${plain.trim() ? "hover:bg-[oklch(24%_0.01_265)]" : "pointer-events-none opacity-50"}`}
+          className={`shrink-0 px-3 py-2 rounded-md text-[13px] border border-[var(--tk-43)] transition-colors ${plain.trim() ? "hover:bg-[var(--tk-44)]" : "pointer-events-none opacity-50"}`}
         >
           Ask assistant
         </a>
       </div>
 
       <div>
-        <p className="text-[12px] text-[oklch(55%_0.01_265)] mb-2.5">
+        <p className="text-[12px] text-[var(--tk-22)] mb-2.5">
           Start from a template, or fill in the details yourself:
         </p>
         {Array.from(new Set(RULE_TEMPLATES.map((t) => t.group))).map((group) => (
         <div key={group} className="mb-3">
-        <div className="text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)] mb-1.5">{group}</div>
+        <div className="text-[11px] uppercase tracking-[0.04em] text-[var(--tk-22)] mb-1.5">{group}</div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
           {RULE_TEMPLATES.filter((t) => t.group === group).map((t) => (
             <button
@@ -458,13 +458,13 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
               onClick={() => applyTemplate(t)}
               className={`text-left p-3 rounded-[10px] border transition-colors ${
                 template?.id === t.id
-                  ? "border-[oklch(85%_0.16_84)] bg-[oklch(85%_0.16_84)]/10"
-                  : "border-[oklch(24%_0.02_265)] bg-[oklch(15%_0.015_265)] hover:border-[oklch(34%_0.02_265)]"
+                  ? "border-[var(--tk-26)] bg-[var(--tk-gold-fill)]/10"
+                  : "border-[var(--tk-45)] bg-[var(--tk-24)] hover:border-[var(--tk-46)]"
               }`}
             >
               <div className="text-lg mb-1">{t.emoji}</div>
-              <div className="text-[12px] font-semibold text-[oklch(97%_0.005_265)]">{t.title}</div>
-              <div className="mt-0.5 text-[11px] text-[oklch(55%_0.01_265)] leading-snug">
+              <div className="text-[12px] font-semibold text-[var(--tk-42)]">{t.title}</div>
+              <div className="mt-0.5 text-[11px] text-[var(--tk-22)] leading-snug">
                 {t.description}
               </div>
             </button>
@@ -550,7 +550,7 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
         </Field>
       </div>
 
-      <label className="flex items-start gap-2 text-[12px] text-[oklch(72%_0.01_265)]">
+      <label className="flex items-start gap-2 text-[12px] text-[var(--tk-28)]">
         <input type="checkbox" checked={shadow} onChange={(e) => setShadow(e.target.checked)} className="mt-0.5" />
         <span>
           Test silently first — record every match but send nothing, so you can see how often it would fire before
@@ -559,7 +559,7 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
       </label>
 
       <div>
-        <span className="block text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)] mb-2">
+        <span className="block text-[11px] uppercase tracking-[0.04em] text-[var(--tk-22)] mb-2">
           How should we reach you?
         </span>
         <div className="flex flex-wrap gap-2">
@@ -576,8 +576,8 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
               }
               className={`px-3 py-2 rounded-full text-[12px] border transition-colors ${
                 channels.includes(ch.id)
-                  ? "border-[oklch(85%_0.16_84)] bg-[oklch(85%_0.16_84)]/10 text-[oklch(85%_0.16_84)]"
-                  : "border-[oklch(24%_0.02_265)] bg-[oklch(15%_0.015_265)] text-[oklch(72%_0.01_265)] hover:text-[oklch(97%_0.005_265)]"
+                  ? "border-[var(--tk-26)] bg-[var(--tk-gold-fill)]/10 text-[var(--tk-26)]"
+                  : "border-[var(--tk-45)] bg-[var(--tk-24)] text-[var(--tk-28)] hover:text-[var(--tk-42)]"
               }`}
             >
               {ch.label}
@@ -587,7 +587,7 @@ function AddRuleForm({ onClose }: { onClose: () => void }) {
       </div>
 
       {createMutation.isError && (
-        <p className="text-[12px] text-[oklch(70.4%_0.191_22.216)]">
+        <p className="text-[12px] text-[var(--tk-30)]">
           {(createMutation.error as Error).message}
         </p>
       )}

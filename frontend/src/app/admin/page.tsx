@@ -38,8 +38,8 @@ export default function AdminPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-[#F5F5F5] mb-1">Admin Panel</h1>
-      <p className="text-xs text-[#666666] mb-6">God mode — full control over all orgs, users, passwords, sessions</p>
+      <h1 className="text-2xl font-bold text-[var(--tk-1)] mb-1">Admin Panel</h1>
+      <p className="text-xs text-[var(--tk-12)] mb-6">God mode — full control over all orgs, users, passwords, sessions</p>
 
       <div className="flex items-center justify-between mb-6">
         <div className="flex gap-2">
@@ -47,8 +47,8 @@ export default function AdminPage() {
             onClick={() => setTab("users")}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
               tab === "users"
-                ? "bg-[#1E90FF] text-white"
-                : "bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] hover:text-[#F5F5F5]"
+                ? "bg-[var(--tk-5)] text-white"
+                : "bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] hover:text-[var(--tk-1)]"
             }`}
           >
             Users ({users?.length || 0})
@@ -57,14 +57,14 @@ export default function AdminPage() {
             onClick={() => setTab("orgs")}
             className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
               tab === "orgs"
-                ? "bg-[#1E90FF] text-white"
-                : "bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] hover:text-[#F5F5F5]"
+                ? "bg-[var(--tk-5)] text-white"
+                : "bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] hover:text-[var(--tk-1)]"
             }`}
           >
             Organizations ({orgs?.length || 0})
           </button>
         </div>
-        <label className="flex items-center gap-2 text-xs text-[#A3A3A3]">
+        <label className="flex items-center gap-2 text-xs text-[var(--tk-13)]">
           <input
             type="checkbox"
             checked={showDeleted}
@@ -142,10 +142,10 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-lg font-semibold text-[#F5F5F5]">All Users</h2>
+        <h2 className="text-lg font-semibold text-[var(--tk-1)]">All Users</h2>
         <button
           onClick={() => setShowCreate(true)}
-          className="px-3 py-1.5 bg-[#1E90FF] text-white text-sm rounded-md hover:bg-[#3BA0FF] transition-colors"
+          className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white text-sm rounded-md hover:bg-[var(--tk-15)] transition-colors"
         >
           + Create User
         </button>
@@ -156,7 +156,7 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
       ) : (
         <div className="space-y-2">
           {users.map((u) => (
-            <div key={u.id} className="p-3 bg-[#111111] border border-[#2A2A2A] rounded-lg">
+            <div key={u.id} className="p-3 bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg">
               {editingId === u.id ? (
                 <form
                   onSubmit={(e) => {
@@ -171,7 +171,7 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
                       value={editForm.username}
                       onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
                       placeholder="Username"
-                      className="px-2 py-1.5 text-sm bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5]"
+                      className="px-2 py-1.5 text-sm bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)]"
                       required
                     />
                     <input
@@ -179,13 +179,13 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
                       value={editForm.name}
                       onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
                       placeholder="Display name"
-                      className="px-2 py-1.5 text-sm bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5]"
+                      className="px-2 py-1.5 text-sm bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)]"
                       required
                     />
                     <select
                       value={editForm.role}
                       onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
-                      className="px-2 py-1.5 text-sm bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5]"
+                      className="px-2 py-1.5 text-sm bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)]"
                     >
                       <option value="viewer">Viewer</option>
                       <option value="operator">Operator</option>
@@ -195,7 +195,7 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
                     <select
                       value={editForm.org_id}
                       onChange={(e) => setEditForm({ ...editForm, org_id: e.target.value })}
-                      className="px-2 py-1.5 text-sm bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5]"
+                      className="px-2 py-1.5 text-sm bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)]"
                     >
                       <option value="">No org (super admin)</option>
                       {orgs.map((o) => (
@@ -204,7 +204,7 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
                     </select>
                   </div>
                   <div className="flex items-center gap-3">
-                    <label className="flex items-center gap-2 text-xs text-[#A3A3A3]">
+                    <label className="flex items-center gap-2 text-xs text-[var(--tk-13)]">
                       <input
                         type="checkbox"
                         checked={editForm.is_active}
@@ -213,10 +213,10 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
                       />
                       Active
                     </label>
-                    <button type="submit" className="text-xs px-3 py-1 bg-[#1E90FF] text-white rounded">
+                    <button type="submit" className="text-xs px-3 py-1 bg-[var(--tk-5)] text-white rounded">
                       Save
                     </button>
-                    <button type="button" onClick={() => setEditingId(null)} className="text-xs px-3 py-1 text-[#666666] hover:text-[#F5F5F5]">
+                    <button type="button" onClick={() => setEditingId(null)} className="text-xs px-3 py-1 text-[var(--tk-12)] hover:text-[var(--tk-1)]">
                       Cancel
                     </button>
                   </div>
@@ -224,36 +224,36 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
               ) : (
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3 flex-wrap">
-                    <span className="text-sm font-medium text-[#F5F5F5]">{u.name}</span>
-                    <span className="text-xs text-[#666666]">@{u.username}</span>
+                    <span className="text-sm font-medium text-[var(--tk-1)]">{u.name}</span>
+                    <span className="text-xs text-[var(--tk-12)]">@{u.username}</span>
                     <span className={`text-xs px-2 py-0.5 rounded ${
-                      u.role === "super_admin" ? "bg-[#EF4444]/20 text-[#EF4444]" :
-                      u.role === "owner" ? "bg-[#FBBF24]/20 text-[#FBBF24]" :
-                      u.role === "admin" ? "bg-[#F97316]/20 text-[#F97316]" :
-                      "bg-[#1E90FF]/20 text-[#1E90FF]"
+                      u.role === "super_admin" ? "bg-[var(--tk-18)]/20 text-[var(--tk-18)]" :
+                      u.role === "owner" ? "bg-[var(--tk-19)]/20 text-[var(--tk-19)]" :
+                      u.role === "admin" ? "bg-[var(--tk-20)]/20 text-[var(--tk-20)]" :
+                      "bg-[var(--tk-5)]/20 text-[var(--tk-5)]"
                     }`}>
                       {u.role}
                     </span>
                     {u.org_id && (
-                      <span className="text-xs text-[#666666]">
+                      <span className="text-xs text-[var(--tk-12)]">
                         org: {orgs.find(o => o.id === u.org_id)?.name || u.org_id.slice(0, 8)}
                       </span>
                     )}
                     {!u.is_active && (
-                      <span className="text-xs px-2 py-0.5 rounded bg-[#666666]/20 text-[#666666]">disabled</span>
+                      <span className="text-xs px-2 py-0.5 rounded bg-[var(--tk-12)]/20 text-[var(--tk-12)]">disabled</span>
                     )}
                     {u.must_change_password && (
-                      <span className="text-xs px-2 py-0.5 rounded bg-[#F97316]/20 text-[#F97316]">temp pass</span>
+                      <span className="text-xs px-2 py-0.5 rounded bg-[var(--tk-20)]/20 text-[var(--tk-20)]">temp pass</span>
                     )}
                     {u.deleted_at && (
-                      <span className="text-xs px-2 py-0.5 rounded bg-[#EF4444]/20 text-[#EF4444]">deleted</span>
+                      <span className="text-xs px-2 py-0.5 rounded bg-[var(--tk-18)]/20 text-[var(--tk-18)]">deleted</span>
                     )}
                   </div>
                   <div className="flex items-center gap-1 flex-shrink-0">
                     {u.deleted_at ? (
                       <button
                         onClick={() => restoreMutation.mutate(u.id)}
-                        className="text-xs px-2 py-1 text-[#A3A3A3] hover:text-[#4ADE80] transition-colors"
+                        className="text-xs px-2 py-1 text-[var(--tk-13)] hover:text-[var(--tk-10)] transition-colors"
                       >
                         Restore
                       </button>
@@ -270,28 +270,28 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
                           placeholder="New password"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
-                          className="px-2 py-1 text-xs bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5] w-28"
+                          className="px-2 py-1 text-xs bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)] w-28"
                           required
                           minLength={8}
                         />
-                        <button type="submit" className="text-xs px-2 py-1 bg-[#1E90FF] text-white rounded">Set</button>
-                        <button type="button" onClick={() => { setChangePasswordId(null); setNewPassword(""); }} className="text-xs px-1 text-[#666666]">✕</button>
+                        <button type="submit" className="text-xs px-2 py-1 bg-[var(--tk-5)] text-white rounded">Set</button>
+                        <button type="button" onClick={() => { setChangePasswordId(null); setNewPassword(""); }} className="text-xs px-1 text-[var(--tk-12)]">✕</button>
                       </form>
                     ) : (
                       <>
-                        <button onClick={() => startEdit(u)} className="text-xs px-2 py-1 text-[#A3A3A3] hover:text-[#1E90FF] transition-colors">
+                        <button onClick={() => startEdit(u)} className="text-xs px-2 py-1 text-[var(--tk-13)] hover:text-[var(--tk-5)] transition-colors">
                           Edit
                         </button>
-                        <button onClick={() => setChangePasswordId(u.id)} className="text-xs px-2 py-1 text-[#A3A3A3] hover:text-[#1E90FF] transition-colors">
+                        <button onClick={() => setChangePasswordId(u.id)} className="text-xs px-2 py-1 text-[var(--tk-13)] hover:text-[var(--tk-5)] transition-colors">
                           Password
                         </button>
                         <button
                           onClick={() => setOpenSessionsId(openSessionsId === u.id ? null : u.id)}
-                          className="text-xs px-2 py-1 text-[#A3A3A3] hover:text-[#1E90FF] transition-colors"
+                          className="text-xs px-2 py-1 text-[var(--tk-13)] hover:text-[var(--tk-5)] transition-colors"
                         >
                           Sessions
                         </button>
-                        <button onClick={() => forceLogoutMutation.mutate(u.id)} className="text-xs px-2 py-1 text-[#A3A3A3] hover:text-[#FBBF24] transition-colors">
+                        <button onClick={() => forceLogoutMutation.mutate(u.id)} className="text-xs px-2 py-1 text-[var(--tk-13)] hover:text-[var(--tk-19)] transition-colors">
                           Kick
                         </button>
                         {u.role !== "super_admin" && !u.deleted_at && (
@@ -302,7 +302,7 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
                               }
                             }}
                             disabled={impersonateMutation.isPending}
-                            className="text-xs px-2 py-1 text-[#1E90FF] hover:text-[#3BA0FF] transition-colors disabled:opacity-40"
+                            className="text-xs px-2 py-1 text-[var(--tk-5)] hover:text-[var(--tk-15)] transition-colors disabled:opacity-40"
                           >
                             Login as
                           </button>
@@ -310,7 +310,7 @@ function UsersTab({ users, orgs, loading, onMutate }: { users: User[]; orgs: Org
                         {u.role !== "super_admin" && (
                           <button
                             onClick={() => { if (confirm(`Delete @${u.username}?`)) deleteMutation.mutate(u.id); }}
-                            className="text-xs px-2 py-1 text-[#A3A3A3] hover:text-[#EF4444] transition-colors"
+                            className="text-xs px-2 py-1 text-[var(--tk-13)] hover:text-[var(--tk-18)] transition-colors"
                           >
                             Delete
                           </button>
@@ -376,13 +376,13 @@ function SessionsPanel({ userId }: { userId: string }) {
   };
 
   return (
-    <div className="mt-2 bg-[#0D0D0D] border border-[#2A2A2A] rounded p-2">
+    <div className="mt-2 bg-[var(--tk-11)] border border-[var(--tk-14)] rounded p-2">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-xs text-[#666666] uppercase tracking-wide">Active Sessions</span>
+        <span className="text-xs text-[var(--tk-12)] uppercase tracking-wide">Active Sessions</span>
         <button
           onClick={() => refetch()}
           disabled={isFetching}
-          className="text-xs px-2 py-0.5 text-[#A3A3A3] hover:text-[#1E90FF] transition-colors disabled:opacity-50"
+          className="text-xs px-2 py-0.5 text-[var(--tk-13)] hover:text-[var(--tk-5)] transition-colors disabled:opacity-50"
         >
           {isFetching ? "..." : "Refresh"}
         </button>
@@ -390,14 +390,14 @@ function SessionsPanel({ userId }: { userId: string }) {
       {isLoading ? (
         <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-8 rounded-md" />)}</div>
       ) : isError ? (
-        <p className="text-xs text-[#EF4444]">
+        <p className="text-xs text-[var(--tk-18)]">
           {error instanceof Error ? error.message : "Failed to load sessions"}
         </p>
       ) : sessions.length === 0 ? (
-        <p className="text-xs text-[#666666]">No active sessions.</p>
+        <p className="text-xs text-[var(--tk-12)]">No active sessions.</p>
       ) : (
         <div className="space-y-1">
-          <div className="hidden sm:grid grid-cols-[80px_120px_1fr_160px] gap-2 text-[10px] text-[#666666] uppercase tracking-wide px-1">
+          <div className="hidden sm:grid grid-cols-[80px_120px_1fr_160px] gap-2 text-[10px] text-[var(--tk-12)] uppercase tracking-wide px-1">
             <span>Session</span>
             <span>IP</span>
             <span>User Agent</span>
@@ -409,9 +409,9 @@ function SessionsPanel({ userId }: { userId: string }) {
             return (
               <div
                 key={(typeof sid === "string" ? sid : "") + i}
-                className="grid grid-cols-1 sm:grid-cols-[80px_120px_1fr_160px] gap-2 text-xs text-[#A3A3A3] px-1 py-1 border-t border-[#1A1A1A] sm:border-t-0"
+                className="grid grid-cols-1 sm:grid-cols-[80px_120px_1fr_160px] gap-2 text-xs text-[var(--tk-13)] px-1 py-1 border-t border-[var(--tk-6)] sm:border-t-0"
               >
-                <span className="font-mono text-[#F5F5F5]">{shortId(sid)}</span>
+                <span className="font-mono text-[var(--tk-1)]">{shortId(sid)}</span>
                 <span>{fmt(s["ip"])}</span>
                 <span title={typeof s["user_agent"] === "string" ? (s["user_agent"] as string) : undefined}>
                   {truncate(s["user_agent"], 40)}
@@ -455,17 +455,17 @@ function OrgsTab({ orgs, onMutate }: { orgs: Org[]; onMutate: () => void }) {
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-lg font-semibold text-[#F5F5F5]">All Organizations</h2>
+        <h2 className="text-lg font-semibold text-[var(--tk-1)]">All Organizations</h2>
         <button
           onClick={() => setShowCreate(true)}
-          className="px-3 py-1.5 bg-[#1E90FF] text-white text-sm rounded-md hover:bg-[#3BA0FF] transition-colors"
+          className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white text-sm rounded-md hover:bg-[var(--tk-15)] transition-colors"
         >
           + Create Org
         </button>
       </div>
 
       {showCreate && (
-        <div className="mb-4 p-3 bg-[#111111] border border-[#2A2A2A] rounded-lg">
+        <div className="mb-4 p-3 bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -480,23 +480,23 @@ function OrgsTab({ orgs, onMutate }: { orgs: Org[]; onMutate: () => void }) {
               name="orgName"
               type="text"
               placeholder="Organization name"
-              className="flex-1 px-3 py-1.5 text-sm bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+              className="flex-1 px-3 py-1.5 text-sm bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
               required
             />
             <select
               name="orgPlan"
               defaultValue="free"
-              className="px-3 py-1.5 text-sm bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5]"
+              className="px-3 py-1.5 text-sm bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)]"
             >
               <option value="free">Free</option>
               <option value="starter">Starter</option>
               <option value="pro">Pro</option>
               <option value="enterprise">Enterprise</option>
             </select>
-            <button type="submit" disabled={createMutation.isPending} className="px-3 py-1.5 bg-[#1E90FF] text-white text-sm rounded hover:bg-[#3BA0FF] disabled:opacity-50">
+            <button type="submit" disabled={createMutation.isPending} className="glass-btn px-3 py-1.5 bg-[var(--tk-5)]/80 text-white text-sm rounded hover:bg-[var(--tk-15)] disabled:opacity-50">
               {createMutation.isPending ? "..." : "Create"}
             </button>
-            <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-sm text-[#666666] hover:text-[#F5F5F5]">
+            <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-sm text-[var(--tk-12)] hover:text-[var(--tk-1)]">
               Cancel
             </button>
           </form>
@@ -505,7 +505,7 @@ function OrgsTab({ orgs, onMutate }: { orgs: Org[]; onMutate: () => void }) {
 
       <div className="space-y-2">
         {orgs.map((org) => (
-          <div key={org.id} className="p-3 bg-[#111111] border border-[#2A2A2A] rounded-lg">
+          <div key={org.id} className="p-3 bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg">
             {editingId === org.id ? (
               <form
                 onSubmit={(e) => {
@@ -518,38 +518,38 @@ function OrgsTab({ orgs, onMutate }: { orgs: Org[]; onMutate: () => void }) {
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="flex-1 px-2 py-1.5 text-sm bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5]"
+                  className="flex-1 px-2 py-1.5 text-sm bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)]"
                   required
                 />
                 <select
                   value={editPlan}
                   onChange={(e) => setEditPlan(e.target.value)}
-                  className="px-2 py-1.5 text-sm bg-[#1F1F1F] border border-[#2A2A2A] rounded text-[#F5F5F5]"
+                  className="px-2 py-1.5 text-sm bg-[var(--tk-17)] border border-[var(--tk-14)] rounded text-[var(--tk-1)]"
                 >
                   <option value="free">Free</option>
                   <option value="starter">Starter</option>
                   <option value="pro">Pro</option>
                   <option value="enterprise">Enterprise</option>
                 </select>
-                <button type="submit" className="text-xs px-3 py-1 bg-[#1E90FF] text-white rounded">Save</button>
-                <button type="button" onClick={() => setEditingId(null)} className="text-xs px-3 py-1 text-[#666666] hover:text-[#F5F5F5]">Cancel</button>
+                <button type="submit" className="text-xs px-3 py-1 bg-[var(--tk-5)] text-white rounded">Save</button>
+                <button type="button" onClick={() => setEditingId(null)} className="text-xs px-3 py-1 text-[var(--tk-12)] hover:text-[var(--tk-1)]">Cancel</button>
               </form>
             ) : (
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium text-[#F5F5F5]">{org.name}</span>
-                  <span className="text-xs text-[#666666]">{org.slug}</span>
-                  <span className="text-xs px-2 py-0.5 rounded bg-[#1E90FF]/20 text-[#1E90FF]">{org.plan || "free"}</span>
-                  <span className="text-xs text-[#666666]">{new Date(org.created_at).toLocaleDateString()}</span>
+                  <span className="text-sm font-medium text-[var(--tk-1)]">{org.name}</span>
+                  <span className="text-xs text-[var(--tk-12)]">{org.slug}</span>
+                  <span className="text-xs px-2 py-0.5 rounded bg-[var(--tk-5)]/20 text-[var(--tk-5)]">{org.plan || "free"}</span>
+                  <span className="text-xs text-[var(--tk-12)]">{new Date(org.created_at).toLocaleDateString()}</span>
                   {org.deleted_at && (
-                    <span className="text-xs px-2 py-0.5 rounded bg-[#EF4444]/20 text-[#EF4444]">deleted</span>
+                    <span className="text-xs px-2 py-0.5 rounded bg-[var(--tk-18)]/20 text-[var(--tk-18)]">deleted</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
                   {org.deleted_at ? (
                     <button
                       onClick={() => restoreMutation.mutate(org.id)}
-                      className="text-xs px-2 py-1 text-[#A3A3A3] hover:text-[#4ADE80] transition-colors"
+                      className="text-xs px-2 py-1 text-[var(--tk-13)] hover:text-[var(--tk-10)] transition-colors"
                     >
                       Restore
                     </button>
@@ -557,13 +557,13 @@ function OrgsTab({ orgs, onMutate }: { orgs: Org[]; onMutate: () => void }) {
                     <>
                       <button
                         onClick={() => { setEditingId(org.id); setEditName(org.name); setEditPlan(org.plan || "free"); }}
-                        className="text-xs px-2 py-1 text-[#A3A3A3] hover:text-[#1E90FF] transition-colors"
+                        className="text-xs px-2 py-1 text-[var(--tk-13)] hover:text-[var(--tk-5)] transition-colors"
                       >
                         Edit
                       </button>
                       <button
                         onClick={() => { if (confirm(`Delete "${org.name}" and ALL its users/cameras/data? This can be restored later from Admin → Show deleted.`)) deleteMutation.mutate(org.id); }}
-                        className="text-xs px-2 py-1 text-[#A3A3A3] hover:text-[#EF4444] transition-colors"
+                        className="text-xs px-2 py-1 text-[var(--tk-13)] hover:text-[var(--tk-18)] transition-colors"
                       >
                         Delete
                       </button>
@@ -574,7 +574,7 @@ function OrgsTab({ orgs, onMutate }: { orgs: Org[]; onMutate: () => void }) {
             )}
           </div>
         ))}
-        {orgs.length === 0 && <p className="text-sm text-[#666666]">No organizations yet.</p>}
+        {orgs.length === 0 && <p className="text-sm text-[var(--tk-12)]">No organizations yet.</p>}
       </div>
     </div>
   );
@@ -620,15 +620,15 @@ function CreateUserModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="w-full max-w-md p-6 bg-[#111111] border border-[#2A2A2A] rounded-lg">
-        <h3 className="text-lg font-semibold text-[#F5F5F5] mb-4">Create User</h3>
+      <div className="w-full max-w-md p-6 bg-[var(--tk-16)] border border-[var(--tk-14)] rounded-lg">
+        <h3 className="text-lg font-semibold text-[var(--tk-1)] mb-4">Create User</h3>
         <form onSubmit={handleSubmit} className="space-y-3">
           <input
             type="text"
             placeholder="Username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            className="w-full px-3 py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+            className="w-full px-3 py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
             required
           />
           <input
@@ -636,7 +636,7 @@ function CreateUserModal({
             placeholder="Display name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+            className="w-full px-3 py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
             required
           />
           <input
@@ -644,14 +644,14 @@ function CreateUserModal({
             placeholder="One-time password (user must change on login)"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-3 py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+            className="w-full px-3 py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
             required
             minLength={8}
           />
           <select
             value={orgId}
             onChange={(e) => setOrgId(e.target.value)}
-            className="w-full px-3 py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] focus:outline-none focus:border-[#1E90FF]"
+            className="w-full px-3 py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] focus:outline-none focus:border-[var(--tk-5)]"
             required
           >
             <option value="" disabled>Select organization</option>
@@ -662,7 +662,7 @@ function CreateUserModal({
           <select
             value={role}
             onChange={(e) => setRole(e.target.value)}
-            className="w-full px-3 py-2 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] focus:outline-none focus:border-[#1E90FF]"
+            className="w-full px-3 py-2 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] focus:outline-none focus:border-[var(--tk-5)]"
           >
             <option value="viewer">Viewer</option>
             <option value="operator">Operator</option>
@@ -670,7 +670,7 @@ function CreateUserModal({
             <option value="owner">Owner</option>
           </select>
 
-          <p className="text-xs text-[#F97316]">User will be forced to change password on first login.</p>
+          <p className="text-xs text-[var(--tk-20)]">User will be forced to change password on first login.</p>
 
           {error && <p className="text-sm text-red-400">{error}</p>}
 
@@ -678,14 +678,14 @@ function CreateUserModal({
             <button
               type="submit"
               disabled={loading}
-              className="flex-1 py-2 bg-[#1E90FF] text-white rounded-md text-sm font-medium hover:bg-[#3BA0FF] disabled:opacity-50 transition-colors"
+              className="flex-1 py-2 bg-[var(--tk-5)] text-white rounded-md text-sm font-medium hover:bg-[var(--tk-15)] disabled:opacity-50 transition-colors"
             >
               {loading ? "..." : "Create User"}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-[#1A1A1A] text-[#A3A3A3] border border-[#2A2A2A] rounded-md text-sm hover:text-[#F5F5F5] transition-colors"
+              className="px-4 py-2 bg-[var(--tk-6)] text-[var(--tk-13)] border border-[var(--tk-14)] rounded-md text-sm hover:text-[var(--tk-1)] transition-colors"
             >
               Cancel
             </button>

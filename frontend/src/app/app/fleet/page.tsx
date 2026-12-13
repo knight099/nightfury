@@ -153,13 +153,13 @@ function Stat({
 }) {
   const color =
     tone === "warn"
-      ? "text-[oklch(85%_0.16_84)]"
+      ? "text-[var(--tk-26)]"
       : tone === "ok"
-        ? "text-[oklch(79.2%_0.209_151.711)]"
-        : "text-[oklch(97%_0.005_265)]";
+        ? "text-[var(--tk-40)]"
+        : "text-[var(--tk-42)]";
   return (
     <Card padded={false} className="p-4">
-      <div className="text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)]">
+      <div className="text-[11px] uppercase tracking-[0.04em] text-[var(--tk-22)]">
         {label}
       </div>
       <div className={`mt-1 font-mono text-2xl font-bold tabular-nums ${color}`}>{value}</div>
@@ -183,11 +183,11 @@ function UnassignedPanel({
   const withSpare = agents.filter((a) => !a.is_stale && a.spare_capacity > 0);
 
   return (
-    <section className="rounded-[14px] border border-[oklch(85%_0.16_84)]/40 bg-[oklch(85%_0.16_84)]/5 p-4">
-      <h2 className="text-[17px] font-semibold text-[oklch(85%_0.16_84)]">
+    <section className="rounded-[14px] border border-[var(--tk-26)]/40 bg-[var(--tk-gold-fill)]/5 p-4">
+      <h2 className="text-[17px] font-semibold text-[var(--tk-26)]">
         {cameras.length} camera{cameras.length === 1 ? "" : "s"} not being analysed
       </h2>
-      <p className="mt-1 text-[13px] text-[oklch(72%_0.01_265)]">
+      <p className="mt-1 text-[13px] text-[var(--tk-28)]">
         {withSpare.length > 0
           ? "There is spare capacity at this site — assign them to an appliance below."
           : // The remedy, stated as a number rather than a vague "add hardware".
@@ -197,9 +197,9 @@ function UnassignedPanel({
         {cameras.map((camera) => (
           <li
             key={camera.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[oklch(22%_0.015_265)] bg-[oklch(12%_0.015_265)] px-3 py-2"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--tk-23)] bg-[var(--tk-58)] px-3 py-2"
           >
-            <span className="flex items-center gap-2 text-[13px] text-[oklch(97%_0.005_265)]">
+            <span className="flex items-center gap-2 text-[13px] text-[var(--tk-42)]">
               <StatusDot status={camera.status} />
               {camera.name}
             </span>
@@ -236,16 +236,16 @@ function AgentCard({ agent, onUnpin }: { agent: FleetAgent; onUnpin: (cameraId: 
     <Card>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="flex items-center gap-2 text-[14px] font-semibold text-[oklch(97%_0.005_265)]">
+          <h3 className="flex items-center gap-2 text-[14px] font-semibold text-[var(--tk-42)]">
             <StatusDot status={agent.is_stale ? "error" : "online"} />
             {agent.machine_id}
             {agent.version && (
-              <span className="font-mono text-[11px] text-[oklch(42%_0.01_265)]">
+              <span className="font-mono text-[11px] text-[var(--tk-41)]">
                 {agent.version}
               </span>
             )}
           </h3>
-          <p className="mt-1 font-mono text-[11px] text-[oklch(55%_0.01_265)]">
+          <p className="mt-1 font-mono text-[11px] text-[var(--tk-22)]">
             {agent.assigned_count}/{capacity ?? "?"} cameras ·{" "}
             {/* Say whether the capacity number is a guess or a measurement —
                 an operator should know how much to trust it. */}
@@ -257,7 +257,7 @@ function AgentCard({ agent, onUnpin }: { agent: FleetAgent; onUnpin: (cameraId: 
         <LoadBadge agent={agent} />
       </header>
 
-      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[oklch(18%_0.015_265)]">
+      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--tk-29)]">
         <div
           className="h-full transition-all"
           style={{
@@ -268,13 +268,13 @@ function AgentCard({ agent, onUnpin }: { agent: FleetAgent; onUnpin: (cameraId: 
       </div>
 
       {backlogText(agent) && (
-        <p className="mt-2 text-[11.5px] text-[oklch(85%_0.16_84)]">{backlogText(agent)}</p>
+        <p className="mt-2 text-[11.5px] text-[var(--tk-26)]">{backlogText(agent)}</p>
       )}
       {sleepText(agent) && (
-        <p className="mt-2 text-[11.5px] text-[oklch(85%_0.16_84)]">{sleepText(agent)}</p>
+        <p className="mt-2 text-[11.5px] text-[var(--tk-26)]">{sleepText(agent)}</p>
       )}
       {agent.load_reason && (
-        <p className="mt-2 text-[11.5px] text-[oklch(85%_0.16_84)]">{agent.load_reason}</p>
+        <p className="mt-2 text-[11.5px] text-[var(--tk-26)]">{agent.load_reason}</p>
       )}
 
       {agent.cameras.length > 0 && (
@@ -282,7 +282,7 @@ function AgentCard({ agent, onUnpin }: { agent: FleetAgent; onUnpin: (cameraId: 
           {agent.cameras.map((camera) => (
             <li
               key={camera.id}
-              className="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-[13px] text-[oklch(72%_0.01_265)] transition-colors hover:bg-[oklch(15%_0.015_265)]"
+              className="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-[13px] text-[var(--tk-28)] transition-colors hover:bg-[var(--tk-24)]"
             >
               <span className="flex items-center gap-2 truncate">
                 <StatusDot status={camera.status} />
@@ -292,7 +292,7 @@ function AgentCard({ agent, onUnpin }: { agent: FleetAgent; onUnpin: (cameraId: 
                 <button
                   onClick={() => onUnpin(camera.id)}
                   title="Pinned here — click to return it to automatic placement"
-                  className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-[oklch(85%_0.16_84)] transition-colors hover:bg-[oklch(18%_0.015_265)]"
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-[var(--tk-26)] transition-colors hover:bg-[var(--tk-29)]"
                 >
                   pinned
                 </button>

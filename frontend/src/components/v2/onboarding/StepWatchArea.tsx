@@ -54,7 +54,7 @@ export function StepWatchArea({
     <Card className="space-y-4">
       <div>
         <h2 className="text-[15px] font-semibold">Which area should Nightwatch watch?</h2>
-        <p className="text-[13px] text-[oklch(72%_0.01_265)] mt-1">
+        <p className="text-[13px] text-[var(--tk-28)] mt-1">
           Recommended: draw only entrances, gates, doors, and restricted areas.
         </p>
       </div>

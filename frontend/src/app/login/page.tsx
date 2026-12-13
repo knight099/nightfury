@@ -54,16 +54,16 @@ export default function LoginPage() {
   if (hydrated && token) return null;
 
   return (
-    <div className="min-h-dvh flex items-center justify-center bg-[#0D0D0D] px-4 relative overflow-hidden">
+    <div className="min-h-dvh flex items-center justify-center bg-[var(--tk-11)] px-4 relative overflow-hidden">
       <div
         className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[600px] h-[400px] rounded-full opacity-20 blur-3xl"
         style={{ background: "radial-gradient(circle, #1E90FF 0%, transparent 70%)" }}
       />
-      <div className="w-full max-w-sm p-6 sm:p-8 bg-[#111111] rounded-xl border border-[#2A2A2A] shadow-2xl relative">
+      <div className="w-full max-w-sm p-6 sm:p-8 bg-[var(--tk-16)] rounded-xl border border-[var(--tk-14)] shadow-2xl relative">
         <h1 className="text-3xl font-bold text-center mb-2 font-heading tracking-tight">
-          <span className="text-[#1E90FF]">N</span>IGHTWATCH
+          <span className="text-[var(--tk-5)]">N</span>IGHTWATCH
         </h1>
-        <p className="text-sm text-[#A3A3A3] text-center mb-8">
+        <p className="text-sm text-[var(--tk-13)] text-center mb-8">
           Your cameras, watched by AI — day and night.
         </p>
 
@@ -75,7 +75,7 @@ export default function LoginPage() {
                 placeholder="Your name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full px-3.5 py-3 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+                className="w-full px-3.5 py-3 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
                 required
               />
               <input
@@ -83,7 +83,7 @@ export default function LoginPage() {
                 placeholder="Organization name"
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
-                className="w-full px-3.5 py-3 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+                className="w-full px-3.5 py-3 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
                 required
               />
             </>
@@ -94,7 +94,7 @@ export default function LoginPage() {
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             autoComplete="username"
-            className="w-full px-3.5 py-3 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+            className="w-full px-3.5 py-3 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
             required
           />
           <input
@@ -102,7 +102,7 @@ export default function LoginPage() {
             placeholder="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-3.5 py-3 bg-[#1F1F1F] border border-[#2A2A2A] rounded-md text-sm text-[#F5F5F5] placeholder-[#666666] focus:outline-none focus:border-[#1E90FF]"
+            className="w-full px-3.5 py-3 bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md text-sm text-[var(--tk-1)] placeholder-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)]"
             required
           />
 
@@ -111,7 +111,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-[#1E90FF] text-white rounded-md text-sm font-semibold hover:bg-[#3BA0FF] disabled:opacity-50 glow-accent-hover transition-colors"
+            className="glass-btn w-full py-3 bg-[var(--tk-5)]/80 text-white rounded-md text-sm font-semibold hover:bg-[var(--tk-15)] disabled:opacity-50 glow-accent-hover transition-colors"
           >
             {loading ? "Signing in…" : isSignup ? "Create Account" : "Sign In"}
           </button>
@@ -119,7 +119,7 @@ export default function LoginPage() {
 
         <button
           onClick={() => setIsSignup(!isSignup)}
-          className="w-full mt-4 text-xs text-[#666666] hover:text-[#A3A3A3] transition-colors"
+          className="w-full mt-4 text-xs text-[var(--tk-12)] hover:text-[var(--tk-13)] transition-colors"
         >
           {isSignup ? "Already have an account? Sign in" : "Need an account? Sign up"}
         </button>

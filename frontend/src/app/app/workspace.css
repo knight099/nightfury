@@ -1,10 +1,10 @@
 .nw {
-  --edge: #27303c;
-  --quiet: #a2afbd;
-  --gold: #ffca64;
-  --mint: #64e6c2;
-  background: radial-gradient(ellipse at 62% -20%, #17202b, transparent 56%), #0b0e13;
-  color: #eff3f8;
+  --edge: var(--tk-100);
+  --quiet: var(--tk-47);
+  --gold: var(--tk-75);
+  --mint: var(--tk-98);
+  background: radial-gradient(ellipse at 62% -20%, var(--tk-106), transparent 56%), var(--tk-99);
+  color: var(--tk-72);
   color-scheme: dark;
 }
 .nw :is(a, button, input, select, textarea) {
@@ -41,7 +41,7 @@
   width: 224px;
   height: 100dvh;
   overflow: auto;
-  background: #10141b;
+  background: var(--tk-107);
   border-right: 1px solid var(--edge);
   flex-direction: column;
   padding: 28px 15px 18px;
@@ -80,17 +80,17 @@
 .nw :is(.nw-side, .nw-menu) nav a:hover,
 .nw-btn:hover,
 .nw-chips button:hover {
-  background: #202832;
-  color: white;
+  background: var(--tk-108);
+  color: var(--tk-ink);
 }
 .nw :is(.nw-side, .nw-menu, .nw-tabs) a[aria-current] {
-  background: #302921;
+  background: var(--tk-109);
   color: var(--gold);
 }
 .nw-account {
   justify-content: space-between;
-  background: #191f28;
-  color: white;
+  background: var(--tk-110);
+  color: var(--tk-ink);
 }
 .nw-account small {
   text-transform: capitalize;
@@ -99,7 +99,7 @@
   position: fixed;
   inset: auto 0 0;
   z-index: 40;
-  background: #10141bf5;
+  background: var(--tk-111);
   border-top: 1px solid var(--edge);
   padding: 6px 4px max(6px, env(safe-area-inset-bottom));
   backdrop-filter: blur(16px);
@@ -122,8 +122,8 @@
 }
 .nw-menu {
   margin: auto auto 0;
-  background: #131921;
-  color: white;
+  background: var(--tk-112);
+  color: var(--tk-ink);
   width: 100%;
   padding: 20px;
   border-radius: 22px 22px 0 0;
@@ -165,8 +165,8 @@
 .nw-btn,
 .nw-input,
 .nw-chips button {
-  border: 1px solid #343e4c;
-  background: #181e27;
+  border: 1px solid var(--tk-113);
+  background: var(--tk-114);
   border-radius: 10px;
   padding: 11px 16px;
   display: inline-flex;
@@ -185,12 +185,12 @@
 .nw-btn.primary,
 .nw-chips button[aria-pressed="true"] {
   background: var(--gold);
-  color: #231905;
+  color: var(--tk-115);
   border-color: transparent;
 }
 .nw-btn.primary:hover {
-  background: #ffda8d;
-  box-shadow: 0 4px 20px #ffca6422;
+  background: var(--tk-116);
+  box-shadow: 0 4px 20px var(--tk-117);
 }
 .nw-chips {
   display: flex;
@@ -210,7 +210,7 @@
 .nw-assist {
   border: 1px solid var(--edge);
   border-radius: 18px;
-  background: #131922;
+  background: var(--tk-101);
 }
 .nw-hero {
   display: flex;
@@ -221,8 +221,8 @@
   isolation: isolate;
   position: relative;
   overflow: hidden;
-  background: radial-gradient(circle at 10% 45%, #153633, #111e26 27%, #141b26 66%);
-  border-color: #2a4046;
+  background: radial-gradient(circle at 10% 45%, var(--tk-118), var(--tk-119) 27%, var(--tk-120) 66%);
+  border-color: var(--tk-121);
 }
 .nw-hero:before {
   content: "";
@@ -230,8 +230,8 @@
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(#b7ece909 1px, transparent 1px),
-    linear-gradient(90deg, #b7ece909 1px, transparent 1px);
+    linear-gradient(var(--tk-122) 1px, transparent 1px),
+    linear-gradient(90deg, var(--tk-122) 1px, transparent 1px);
   background-size: 24px 24px;
   z-index: -1;
 }
@@ -303,14 +303,14 @@
 }
 .nw-text:hover,
 .nw-sub a:hover {
-  color: white;
+  color: var(--tk-ink);
 }
 .nw-assist {
   display: grid;
   gap: 8px;
   padding: 20px;
-  background: linear-gradient(140deg, #302821, #1d2028);
-  border-color: #514235;
+  background: linear-gradient(140deg, var(--tk-123), var(--tk-124));
+  border-color: var(--tk-125);
   width: 225px;
 }
 .nw-assist span {
@@ -334,7 +334,7 @@
 .nw-preview {
   position: relative;
   isolation: isolate;
-  background: radial-gradient(ellipse, #202e3a, #0d1118);
+  background: radial-gradient(ellipse, var(--tk-126), var(--tk-127));
   display: grid;
   place-items: center;
   aspect-ratio: 16/9;
@@ -354,7 +354,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  background: #0b101ae6;
+  background: var(--tk-128);
   font-size: 11px;
   font-weight: 600;
   padding: 5px 10px;
@@ -376,7 +376,7 @@
   --dot: var(--mint);
 }
 .nw-state[data-tone="red"] {
-  --dot: #ff8088;
+  --dot: var(--tk-129);
 }
 .nw-step {
   padding: 20px;
@@ -391,19 +391,19 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  background: #332b20;
+  background: var(--tk-130);
   color: var(--gold);
   border-radius: 12px;
   flex: none;
 }
 .nw-number[data-done="true"] {
   color: var(--mint);
-  background: #143734;
+  background: var(--tk-131);
 }
 @media (hover: hover) {
   .nw :is(a.nw-step, .nw-tile, .nw-assist):hover {
     transform: translateY(-2px);
-    border-color: #88704c;
+    border-color: var(--tk-132);
     box-shadow: 0 10px 25px #0002;
   }
   .nw-tile:hover img {

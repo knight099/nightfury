@@ -170,7 +170,7 @@ export default function UsagePageV2() {
       <OpsMetricsView />
 
       {isOwner && (
-        <div className="flex gap-2 border-b border-[oklch(22%_0.015_265)] mb-5">
+        <div className="flex gap-2 border-b border-[var(--tk-23)] mb-5">
           {(
             [
               ["mine", "My usage (Redis · Test AI)"],
@@ -182,8 +182,8 @@ export default function UsagePageV2() {
               onClick={() => setTab(id)}
               className={`px-4 py-2 text-[13px] font-semibold transition-colors -mb-px ${
                 tab === id
-                  ? "text-[oklch(85%_0.16_84)] border-b-2 border-[oklch(85%_0.16_84)]"
-                  : "text-[oklch(55%_0.01_265)] hover:text-[oklch(97%_0.005_265)]"
+                  ? "text-[var(--tk-26)] border-b-2 border-[var(--tk-26)]"
+                  : "text-[var(--tk-22)] hover:text-[var(--tk-42)]"
               }`}
             >
               {label}
@@ -208,9 +208,9 @@ export default function UsagePageV2() {
           </div>
 
           <Card padded={false} className="overflow-hidden">
-            <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+            <div className="p-3.5 border-b border-[var(--tk-23)] flex items-center justify-between">
               <h2 className="text-[13px] font-semibold">Recent calls ({history.length})</h2>
-              <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">Last 100 calls (Redis)</span>
+              <span className="text-[11.5px] text-[var(--tk-22)]">Last 100 calls (Redis)</span>
             </div>
             {isLoading ? (
               <div className="p-4 space-y-2">
@@ -219,9 +219,9 @@ export default function UsagePageV2() {
                 ))}
               </div>
             ) : history.length === 0 ? (
-              <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">
+              <div className="p-6 text-center text-[13px] text-[var(--tk-22)]">
                 No usage yet. Try the{" "}
-                <a href="/app/test-camera" className="text-[oklch(85%_0.16_84)] hover:underline">
+                <a href="/app/test-camera" className="text-[var(--tk-26)] hover:underline">
                   Test AI
                 </a>{" "}
                 page.
@@ -237,22 +237,22 @@ export default function UsagePageV2() {
                     {history.map((entry, idx) => (
                       <tr
                         key={idx}
-                        className="border-t border-[oklch(19%_0.015_265)] hover:bg-[oklch(15%_0.015_265)]"
+                        className="border-t border-[var(--tk-78)] hover:bg-[var(--tk-24)]"
                       >
-                        <td className="p-3 text-[oklch(72%_0.01_265)]">
+                        <td className="p-3 text-[var(--tk-28)]">
                           {new Date(entry.timestamp).toLocaleString()}
                         </td>
-                        <td className="p-3 text-[oklch(55%_0.01_265)]">{entry.operation || "—"}</td>
+                        <td className="p-3 text-[var(--tk-22)]">{entry.operation || "—"}</td>
                         <td className="p-3 text-right" style={{ color: BLUE }}>
                           {entry.prompt_tokens.toLocaleString()}
                         </td>
                         <td className="p-3 text-right" style={{ color: V2.amber }}>
                           {entry.output_tokens.toLocaleString()}
                         </td>
-                        <td className="p-3 text-right text-[oklch(97%_0.005_265)]">
+                        <td className="p-3 text-right text-[var(--tk-42)]">
                           {entry.total_tokens.toLocaleString()}
                         </td>
-                        <td className="p-3 text-right text-[oklch(72%_0.01_265)]">
+                        <td className="p-3 text-right text-[var(--tk-28)]">
                           {entry.latency_ms}ms
                         </td>
                         <td className="p-3 text-right" style={{ color: V2.green }}>
@@ -270,19 +270,19 @@ export default function UsagePageV2() {
 
       <Card className="mt-4">
         <h3 className="text-[13px] font-semibold mb-2">Pricing</h3>
-        <div className="text-[12px] text-[oklch(72%_0.01_265)] space-y-1">
+        <div className="text-[12px] text-[var(--tk-28)] space-y-1">
           <p>
-            Model: <span className="text-[oklch(85%_0.16_84)]">gemini-2.5-flash</span> (Vertex AI ·
+            Model: <span className="text-[var(--tk-26)]">gemini-2.5-flash</span> (Vertex AI ·
             us-central1)
           </p>
           <p>
             Input (text + image):{" "}
-            <span className="text-[oklch(97%_0.005_265)]">$0.30 per 1M tokens</span>
+            <span className="text-[var(--tk-42)]">$0.30 per 1M tokens</span>
           </p>
           <p>
-            Output: <span className="text-[oklch(97%_0.005_265)]">$2.50 per 1M tokens</span>
+            Output: <span className="text-[var(--tk-42)]">$2.50 per 1M tokens</span>
           </p>
-          <p className="text-[oklch(55%_0.01_265)] pt-1">
+          <p className="text-[var(--tk-22)] pt-1">
             Cost is an estimate — actual billing may differ. Adjust the pricing constants in the
             backend if Google updates rates.
           </p>
@@ -306,7 +306,7 @@ function OpsMetricsView() {
 
   if (isLoading) return <Skeleton className="h-40 rounded-[14px] mb-5" />;
   if (isError || !data)
-    return <p className="mb-5 text-[12.5px] text-[oklch(70.4%_0.191_22.216)]">Operations numbers unavailable.</p>;
+    return <p className="mb-5 text-[12.5px] text-[var(--tk-30)]">Operations numbers unavailable.</p>;
 
   const lat = data.event_to_alert;
   return (
@@ -327,22 +327,22 @@ function OpsMetricsView() {
       </div>
 
       <Card padded={false} className="overflow-hidden">
-        <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+        <div className="p-3.5 border-b border-[var(--tk-23)] flex items-center justify-between">
           <h2 className="text-[13px] font-semibold">False alarms by rule</h2>
-          <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">Share of reviewed events marked false</span>
+          <span className="text-[11.5px] text-[var(--tk-22)]">Share of reviewed events marked false</span>
         </div>
         {data.rules.length === 0 ? (
-          <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">No alert rules.</div>
+          <div className="p-6 text-center text-[13px] text-[var(--tk-22)]">No alert rules.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-[12.5px]">
               <TableHead cols={["Rule", "Matched", "Reviewed", "False", "Rate"]} rightFrom={1} />
               <tbody>
                 {data.rules.map((r) => (
-                  <tr key={r.rule_id} className="border-t border-[oklch(22%_0.015_265)]">
+                  <tr key={r.rule_id} className="border-t border-[var(--tk-23)]">
                     <td className="p-3">
                       {r.name}
-                      {r.mode === "shadow" && <span className="ml-2 text-[11px] text-[oklch(55%_0.01_265)]">shadow</span>}
+                      {r.mode === "shadow" && <span className="ml-2 text-[11px] text-[var(--tk-22)]">shadow</span>}
                     </td>
                     <td className="p-3 text-right tabular-nums">{r.events_matched}</td>
                     <td className="p-3 text-right tabular-nums">{r.events_reviewed}</td>
@@ -359,19 +359,19 @@ function OpsMetricsView() {
       </Card>
 
       <Card padded={false} className="overflow-hidden">
-        <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+        <div className="p-3.5 border-b border-[var(--tk-23)] flex items-center justify-between">
           <h2 className="text-[13px] font-semibold">Edge box load</h2>
-          <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">From the latest heartbeat</span>
+          <span className="text-[11.5px] text-[var(--tk-22)]">From the latest heartbeat</span>
         </div>
         {data.boxes.length === 0 ? (
-          <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">No edge boxes.</div>
+          <div className="p-6 text-center text-[13px] text-[var(--tk-22)]">No edge boxes.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-[12.5px]">
               <TableHead cols={["Box", "Cameras", "CPU", "CPU / camera", "RAM", "RAM / camera"]} rightFrom={1} />
               <tbody>
                 {data.boxes.map((b) => (
-                  <tr key={b.agent_id} className="border-t border-[oklch(22%_0.015_265)]">
+                  <tr key={b.agent_id} className="border-t border-[var(--tk-23)]">
                     <td className="p-3 font-mono text-[11.5px]">{b.machine_id}</td>
                     <td className="p-3 text-right tabular-nums">{b.cameras}</td>
                     <td className="p-3 text-right tabular-nums">{b.cpu_percent == null ? "—" : `${b.cpu_percent}%`}</td>
@@ -397,7 +397,7 @@ function OpsMetricsView() {
 
 function TableHead({ cols, rightFrom }: { cols: string[]; rightFrom: number }) {
   return (
-    <thead className="bg-[oklch(9%_0.015_265)] text-[oklch(55%_0.01_265)] uppercase text-[10px]">
+    <thead className="bg-[var(--tk-59)] text-[var(--tk-22)] uppercase text-[10px]">
       <tr>
         {cols.map((c, i) => (
           <th key={c} className={`p-3 ${i >= rightFrom ? "text-right" : "text-left"}`}>
@@ -412,7 +412,7 @@ function TableHead({ cols, rightFrom }: { cols: string[]; rightFrom: number }) {
 function Stat({ label, value, color = V2.ink }: { label: string; value: string; color?: string }) {
   return (
     <Card padded={false} className="p-3.5">
-      <div className="text-[11px] uppercase tracking-[0.04em] text-[oklch(55%_0.01_265)]">
+      <div className="text-[11px] uppercase tracking-[0.04em] text-[var(--tk-22)]">
         {label}
       </div>
       <div className="text-xl font-bold mt-1 tabular-nums" style={{ color }}>
@@ -456,25 +456,25 @@ function OrgUsageView({
 
       {data.edge && (
         <Card padded={false} className="overflow-hidden">
-          <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+          <div className="p-3.5 border-b border-[var(--tk-23)] flex items-center justify-between">
             <h2 className="text-[13px] font-semibold">Camera AI on edge boxes</h2>
-            <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">
+            <span className="text-[11.5px] text-[var(--tk-22)]">
               {data.edge.calls.toLocaleString()} calls · {(data.edge.input_tokens + data.edge.output_tokens).toLocaleString()} tokens · ${data.edge.cost_usd.toFixed(4)}
             </span>
           </div>
           {!!data.edge.unpriced_models?.length && (
-            <div role="status" className="px-3.5 py-2 text-[12px] text-[oklch(85%_0.16_84)] border-b border-[oklch(22%_0.015_265)]">
+            <div role="status" className="px-3.5 py-2 text-[12px] text-[var(--tk-26)] border-b border-[var(--tk-23)]">
               No price set for {data.edge.unpriced_models.join(", ")}: its tokens are counted but left out of the cost.
               Add it to VISION_PRICE_PER_MTOK.
             </div>
           )}
           {data.edge.by_camera.length === 0 ? (
-            <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">
+            <div className="p-6 text-center text-[13px] text-[var(--tk-22)]">
               No vision-model calls in this period. YOLO handled everything on the box.
             </div>
           ) : (
             <table className="w-full text-[12.5px]">
-              <thead className="text-[oklch(55%_0.01_265)] text-left">
+              <thead className="text-[var(--tk-22)] text-left">
                 <tr>
                   <th className="px-3.5 py-2 font-medium">Camera</th>
                   <th className="px-3.5 py-2 font-medium">Model</th>
@@ -485,9 +485,9 @@ function OrgUsageView({
               </thead>
               <tbody>
                 {data.edge.by_camera.map((c) => (
-                  <tr key={`${c.camera_id}-${c.provider}`} className="border-t border-[oklch(22%_0.015_265)]">
+                  <tr key={`${c.camera_id}-${c.provider}`} className="border-t border-[var(--tk-23)]">
                     <td className="px-3.5 py-2">{c.camera_name}</td>
-                    <td className="px-3.5 py-2 text-[oklch(62%_0.01_265)]">{c.provider}</td>
+                    <td className="px-3.5 py-2 text-[var(--tk-32)]">{c.provider}</td>
                     <td className="px-3.5 py-2 text-right">{c.calls.toLocaleString()}</td>
                     <td className="px-3.5 py-2 text-right">{(c.input_tokens + c.output_tokens).toLocaleString()}</td>
                     <td className="px-3.5 py-2 text-right">${c.cost_usd.toFixed(4)}</td>
@@ -500,14 +500,14 @@ function OrgUsageView({
       )}
 
       <Card padded={false} className="overflow-hidden">
-        <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+        <div className="p-3.5 border-b border-[var(--tk-23)] flex items-center justify-between">
           <h2 className="text-[13px] font-semibold">By user ({data.by_user.length})</h2>
-          <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">
+          <span className="text-[11.5px] text-[var(--tk-22)]">
             Last {days} day{days === 1 ? "" : "s"}
           </span>
         </div>
         {data.by_user.length === 0 ? (
-          <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">
+          <div className="p-6 text-center text-[13px] text-[var(--tk-22)]">
             No usage in this period.
           </div>
         ) : (
@@ -518,16 +518,16 @@ function OrgUsageView({
                 {data.by_user.map((u) => (
                   <tr
                     key={u.user_id}
-                    className="border-t border-[oklch(19%_0.015_265)] hover:bg-[oklch(15%_0.015_265)]"
+                    className="border-t border-[var(--tk-78)] hover:bg-[var(--tk-24)]"
                   >
                     <td className="p-3">
-                      <div className="text-[oklch(97%_0.005_265)]">{u.name}</div>
-                      <div className="text-[oklch(55%_0.01_265)] text-[10px]">@{u.username}</div>
+                      <div className="text-[var(--tk-42)]">{u.name}</div>
+                      <div className="text-[var(--tk-22)] text-[10px]">@{u.username}</div>
                     </td>
-                    <td className="p-3 text-right text-[oklch(72%_0.01_265)]">
+                    <td className="p-3 text-right text-[var(--tk-28)]">
                       {u.calls.toLocaleString()}
                     </td>
-                    <td className="p-3 text-right text-[oklch(97%_0.005_265)]">
+                    <td className="p-3 text-right text-[var(--tk-42)]">
                       {u.total_tokens.toLocaleString()}
                     </td>
                     <td className="p-3 text-right" style={{ color: V2.green }}>
@@ -545,12 +545,12 @@ function OrgUsageView({
       </Card>
 
       <Card padded={false} className="overflow-hidden">
-        <div className="p-3.5 border-b border-[oklch(22%_0.015_265)] flex items-center justify-between">
+        <div className="p-3.5 border-b border-[var(--tk-23)] flex items-center justify-between">
           <h2 className="text-[13px] font-semibold">Recent calls ({data.recent.length})</h2>
-          <span className="text-[11.5px] text-[oklch(55%_0.01_265)]">Postgres · audit trail</span>
+          <span className="text-[11.5px] text-[var(--tk-22)]">Postgres · audit trail</span>
         </div>
         {data.recent.length === 0 ? (
-          <div className="p-6 text-center text-[13px] text-[oklch(55%_0.01_265)]">
+          <div className="p-6 text-center text-[13px] text-[var(--tk-22)]">
             No calls in this period.
           </div>
         ) : (
@@ -574,24 +574,24 @@ function OrgUsageView({
                 {data.recent.map((entry) => (
                   <tr
                     key={entry.id}
-                    className="border-t border-[oklch(19%_0.015_265)] hover:bg-[oklch(15%_0.015_265)]"
+                    className="border-t border-[var(--tk-78)] hover:bg-[var(--tk-24)]"
                   >
-                    <td className="p-3 text-[oklch(72%_0.01_265)]">
+                    <td className="p-3 text-[var(--tk-28)]">
                       {new Date(entry.timestamp).toLocaleString()}
                     </td>
-                    <td className="p-3 text-[oklch(97%_0.005_265)]">@{entry.username}</td>
-                    <td className="p-3 text-[oklch(55%_0.01_265)]">{entry.operation}</td>
-                    <td className="p-3 text-[oklch(55%_0.01_265)]">{entry.model}</td>
+                    <td className="p-3 text-[var(--tk-42)]">@{entry.username}</td>
+                    <td className="p-3 text-[var(--tk-22)]">{entry.operation}</td>
+                    <td className="p-3 text-[var(--tk-22)]">{entry.model}</td>
                     <td className="p-3 text-right" style={{ color: BLUE }}>
                       {entry.prompt_tokens.toLocaleString()}
                     </td>
                     <td className="p-3 text-right" style={{ color: V2.amber }}>
                       {entry.output_tokens.toLocaleString()}
                     </td>
-                    <td className="p-3 text-right text-[oklch(97%_0.005_265)]">
+                    <td className="p-3 text-right text-[var(--tk-42)]">
                       {entry.total_tokens.toLocaleString()}
                     </td>
-                    <td className="p-3 text-right text-[oklch(72%_0.01_265)]">
+                    <td className="p-3 text-right text-[var(--tk-28)]">
                       {entry.latency_ms}ms
                     </td>
                     <td className="p-3 text-right" style={{ color: V2.green }}>

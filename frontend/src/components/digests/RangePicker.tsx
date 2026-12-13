@@ -43,29 +43,29 @@ export function RangePicker({ onRange }: { onRange: (r: Range) => void }) {
           <button
             key={label}
             onClick={() => onRange(fn())}
-            className="rounded-md border border-[#2A2A2A] bg-[#1A1A1A] px-3 py-1.5 text-sm text-[#F5F5F5] hover:border-[#1E90FF] transition-colors"
+            className="rounded-md border border-[var(--tk-14)] bg-[var(--tk-6)] px-3 py-1.5 text-sm text-[var(--tk-1)] hover:border-[var(--tk-5)] transition-colors"
           >
             {label}
           </button>
         ))}
       </div>
       <div className="flex gap-2 items-end flex-wrap">
-        <label className="flex flex-col text-xs text-[#A3A3A3]">
+        <label className="flex flex-col text-xs text-[var(--tk-13)]">
           Start
           <input
             type="datetime-local"
             value={start}
             onChange={(e) => setStart(e.target.value)}
-            className="mt-1 rounded-md border border-[#2A2A2A] bg-[#1F1F1F] px-2 py-1 text-sm text-[#F5F5F5] focus:border-[#1E90FF] outline-none"
+            className="mt-1 rounded-md border border-[var(--tk-14)] bg-[var(--tk-17)] px-2 py-1 text-sm text-[var(--tk-1)] focus:border-[var(--tk-5)] outline-none"
           />
         </label>
-        <label className="flex flex-col text-xs text-[#A3A3A3]">
+        <label className="flex flex-col text-xs text-[var(--tk-13)]">
           End
           <input
             type="datetime-local"
             value={end}
             onChange={(e) => setEnd(e.target.value)}
-            className="mt-1 rounded-md border border-[#2A2A2A] bg-[#1F1F1F] px-2 py-1 text-sm text-[#F5F5F5] focus:border-[#1E90FF] outline-none"
+            className="mt-1 rounded-md border border-[var(--tk-14)] bg-[var(--tk-17)] px-2 py-1 text-sm text-[var(--tk-1)] focus:border-[var(--tk-5)] outline-none"
           />
         </label>
         <button
@@ -73,7 +73,7 @@ export function RangePicker({ onRange }: { onRange: (r: Range) => void }) {
           onClick={() =>
             onRange({ start: new Date(start), end: new Date(end) })
           }
-          className="rounded-md bg-[#1E90FF] px-3 py-1.5 text-sm text-white hover:bg-[#3BA0FF] disabled:opacity-50 transition-colors"
+          className="glass-btn rounded-md bg-[var(--tk-5)]/80 px-3 py-1.5 text-sm text-white hover:bg-[var(--tk-15)] disabled:opacity-50 transition-colors"
         >
           Generate
         </button>

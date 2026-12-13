@@ -215,11 +215,11 @@ export function ChatSidePanel() {
       <button
         onClick={toggle}
         aria-label="Open chat panel"
-        className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-40 w-8 h-24 bg-[#111111] border border-r-0 border-[#2A2A2A] rounded-l-md flex-col items-center justify-center gap-1 hover:bg-[#1A1A1A] transition-colors"
+        className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-40 w-8 h-24 bg-[var(--tk-16)] border border-r-0 border-[var(--tk-14)] rounded-l-md flex-col items-center justify-center gap-1 hover:bg-[var(--tk-6)] transition-colors"
       >
-        <ChevronLeft size={16} className="text-[#A3A3A3]" />
+        <ChevronLeft size={16} className="text-[var(--tk-13)]" />
         {unread > 0 && (
-          <span className="text-[10px] px-1.5 py-0.5 bg-[#1E90FF] text-white rounded-full font-mono">
+          <span className="text-[10px] px-1.5 py-0.5 bg-[var(--tk-5)] text-white rounded-full font-mono">
             {unread > 99 ? "99+" : unread}
           </span>
         )}
@@ -228,14 +228,14 @@ export function ChatSidePanel() {
   }
 
   return (
-    <aside className="fixed inset-0 lg:inset-auto lg:right-0 lg:top-0 h-dvh lg:h-screen w-full lg:w-[360px] bg-[#111111] lg:border-l border-[#2A2A2A] z-50 lg:z-40 flex flex-col pb-safe">
-      <div className="flex items-center justify-between px-3 py-2 border-b border-[#2A2A2A]">
+    <aside className="fixed inset-0 lg:inset-auto lg:right-0 lg:top-0 h-dvh lg:h-screen w-full lg:w-[360px] bg-[var(--tk-16)] lg:border-l border-[var(--tk-14)] z-50 lg:z-40 flex flex-col pb-safe">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--tk-14)]">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-[#F5F5F5]">
+          <span className="text-sm font-semibold text-[var(--tk-1)]">
             {tab === "events" ? "Events" : "Ask"}
           </span>
           {tab === "events" && (
-            <span className="flex items-center gap-1 text-[10px] text-[#A3A3A3]">
+            <span className="flex items-center gap-1 text-[10px] text-[var(--tk-13)]">
               <span
                 className="inline-block w-1.5 h-1.5 rounded-full"
                 style={{ backgroundColor: connected ? "#4ADE80" : "#666666" }}
@@ -249,7 +249,7 @@ export function ChatSidePanel() {
             <button
               onClick={startNewConversation}
               title="New conversation"
-              className="p-1 rounded text-[#A3A3A3] hover:text-[#F5F5F5] hover:bg-[#1A1A1A] transition-colors"
+              className="p-1 rounded text-[var(--tk-13)] hover:text-[var(--tk-1)] hover:bg-[var(--tk-6)] transition-colors"
             >
               <Plus size={14} />
             </button>
@@ -257,20 +257,20 @@ export function ChatSidePanel() {
           <button
             onClick={toggle}
             aria-label="Collapse chat panel"
-            className="p-1 rounded text-[#A3A3A3] hover:text-[#F5F5F5] hover:bg-[#1A1A1A] transition-colors"
+            className="p-1 rounded text-[var(--tk-13)] hover:text-[var(--tk-1)] hover:bg-[var(--tk-6)] transition-colors"
           >
             <ChevronRight size={16} />
           </button>
         </div>
       </div>
 
-      <div className="flex border-b border-[#2A2A2A]">
+      <div className="flex border-b border-[var(--tk-14)]">
         <button
           onClick={() => setTab("events")}
           className={`flex-1 py-2 text-xs font-medium transition-colors ${
             tab === "events"
-              ? "text-[#F5F5F5] border-b-2 border-[#1E90FF]"
-              : "text-[#A3A3A3] hover:text-[#F5F5F5]"
+              ? "text-[var(--tk-1)] border-b-2 border-[var(--tk-5)]"
+              : "text-[var(--tk-13)] hover:text-[var(--tk-1)]"
           }`}
         >
           Events
@@ -279,8 +279,8 @@ export function ChatSidePanel() {
           onClick={() => setTab("ask")}
           className={`flex-1 py-2 text-xs font-medium transition-colors ${
             tab === "ask"
-              ? "text-[#F5F5F5] border-b-2 border-[#1E90FF]"
-              : "text-[#A3A3A3] hover:text-[#F5F5F5]"
+              ? "text-[var(--tk-1)] border-b-2 border-[var(--tk-5)]"
+              : "text-[var(--tk-13)] hover:text-[var(--tk-1)]"
           }`}
         >
           Ask
@@ -290,11 +290,11 @@ export function ChatSidePanel() {
       {tab === "events" ? (
         <div className="flex-1 overflow-y-auto">
           {liveEvents.length === 0 ? (
-            <div className="p-4 text-xs text-[#666666] text-center">
+            <div className="p-4 text-xs text-[var(--tk-12)] text-center">
               No events yet — they&apos;ll appear here when detected.
             </div>
           ) : (
-            <ul className="divide-y divide-[#2A2A2A]">
+            <ul className="divide-y divide-[var(--tk-14)]">
               {liveEvents.map((ev) => {
                 const name = cameraNameById[ev.camera_id];
                 const color = SEVERITY_COLOR[ev.severity] || "#A3A3A3";
@@ -302,21 +302,21 @@ export function ChatSidePanel() {
                   <li key={ev.id}>
                     <Link
                       href={`/events/${ev.id}`}
-                      className="block px-3 py-2 hover:bg-[#1A1A1A] transition-colors"
+                      className="block px-3 py-2 hover:bg-[var(--tk-6)] transition-colors"
                     >
                       <div className="flex items-center gap-2">
                         <span
                           className="inline-block w-2 h-2 rounded-full flex-shrink-0"
                           style={{ backgroundColor: color }}
                         />
-                        <span className="text-xs font-medium text-[#F5F5F5] capitalize truncate">
+                        <span className="text-xs font-medium text-[var(--tk-1)] capitalize truncate">
                           {ev.event_type.replace(/_/g, " ")}
                         </span>
-                        <span className="ml-auto text-[10px] text-[#666666] flex-shrink-0">
+                        <span className="ml-auto text-[10px] text-[var(--tk-12)] flex-shrink-0">
                           {relativeTime(ev.timestamp)}
                         </span>
                       </div>
-                      <div className="mt-0.5 pl-4 text-[11px] text-[#A3A3A3] truncate">
+                      <div className="mt-0.5 pl-4 text-[11px] text-[var(--tk-13)] truncate">
                         {name || ev.camera_id.slice(0, 8)}
                       </div>
                     </Link>
@@ -328,14 +328,14 @@ export function ChatSidePanel() {
         </div>
       ) : (
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="px-3 py-2 border-b border-[#2A2A2A] flex items-center justify-between gap-2">
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#1A1A1A] border border-[#2A2A2A] text-[#A3A3A3] truncate">
+          <div className="px-3 py-2 border-b border-[var(--tk-14)] flex items-center justify-between gap-2">
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--tk-6)] border border-[var(--tk-14)] text-[var(--tk-13)] truncate">
               {contextLabel}
             </span>
             {(cameraId || eventId) && (
               <button
                 onClick={clearContext}
-                className="text-[10px] text-[#A3A3A3] hover:text-[#F5F5F5] flex items-center gap-1"
+                className="text-[10px] text-[var(--tk-13)] hover:text-[var(--tk-1)] flex items-center gap-1"
               >
                 <X size={10} /> Clear
               </button>
@@ -344,7 +344,7 @@ export function ChatSidePanel() {
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {messages.length === 0 ? (
-              <div className="text-xs text-[#666666] text-center pt-8">
+              <div className="text-xs text-[var(--tk-12)] text-center pt-8">
                 Ask Gemini anything about your cameras or events.
               </div>
             ) : (
@@ -356,8 +356,8 @@ export function ChatSidePanel() {
                   <div
                     className={`max-w-[85%] px-3 py-2 rounded-lg text-xs whitespace-pre-wrap break-words ${
                       m.role === "user"
-                        ? "bg-[#1A1A1A] border border-[#1E90FF] text-[#F5F5F5]"
-                        : "bg-[#1A1A1A] border border-[#2A2A2A] text-[#F5F5F5]"
+                        ? "bg-[var(--tk-6)] border border-[var(--tk-5)] text-[var(--tk-1)]"
+                        : "bg-[var(--tk-6)] border border-[var(--tk-14)] text-[var(--tk-1)]"
                     }`}
                   >
                     {m.content}
@@ -367,7 +367,7 @@ export function ChatSidePanel() {
             )}
             {sending && (
               <div className="flex justify-start">
-                <div className="px-3 py-2 rounded-lg text-xs bg-[#1A1A1A] border border-[#2A2A2A] text-[#A3A3A3]">
+                <div className="px-3 py-2 rounded-lg text-xs bg-[var(--tk-6)] border border-[var(--tk-14)] text-[var(--tk-13)]">
                   Thinking…
                 </div>
               </div>
@@ -375,7 +375,7 @@ export function ChatSidePanel() {
             <div ref={messagesEndRef} />
           </div>
 
-          <div className="border-t border-[#2A2A2A] p-2 space-y-1">
+          <div className="border-t border-[var(--tk-14)] p-2 space-y-1">
             {chatError && (
               <p className="text-[11px] text-red-400 px-1">{chatError}</p>
             )}
@@ -387,13 +387,13 @@ export function ChatSidePanel() {
                 disabled={sending}
                 rows={1}
                 placeholder="Ask a question…"
-                className="flex-1 resize-none bg-[#1F1F1F] border border-[#2A2A2A] rounded-md px-2 py-1.5 text-xs text-[#F5F5F5] placeholder:text-[#666666] focus:outline-none focus:border-[#1E90FF] max-h-24"
+                className="flex-1 resize-none bg-[var(--tk-17)] border border-[var(--tk-14)] rounded-md px-2 py-1.5 text-xs text-[var(--tk-1)] placeholder:text-[var(--tk-12)] focus:outline-none focus:border-[var(--tk-5)] max-h-24"
                 style={{ minHeight: "32px" }}
               />
               <button
                 onClick={sendMessage}
                 disabled={sending || !input.trim()}
-                className="p-1.5 bg-[#1E90FF] hover:bg-[#3BA0FF] disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-white transition-colors"
+                className="p-1.5 bg-[var(--tk-5)] hover:bg-[var(--tk-15)] disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-white transition-colors"
                 aria-label="Send"
               >
                 <Send size={14} />
