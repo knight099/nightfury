@@ -169,6 +169,12 @@ impl AgentHost {
         d
     }
 
+    /// Every source some running agent reads.
+    pub fn sources(&self) -> BTreeSet<String> {
+        let st = self.state.lock().unwrap();
+        st.running.values().flat_map(|r| r.engine.plan().skills.keys().cloned().collect::<Vec<_>>()).collect()
+    }
+
     /// Whether any running agent reads this source.
     pub fn wants(&self, source: &str) -> bool {
         let st = self.state.lock().unwrap();
@@ -206,7 +212,7 @@ impl AgentHost {
             for e in r.engine.tick(now_ms) {
                 r.emitted += 1;
                 let sources = if e.sources.is_empty() { r.engine.plan().spec.sources.clone() } else { e.sources.clone() };
-                match route(&sources) {
+                match route(&sources).or_else(|| route(&r.engine.plan().spec.sources)) {
                     Some(cam) => queued.push((cam, r.id.clone(), e)),
                     None => unrouted.push((r.id.clone(), e.rule_id.clone())),
                 }
@@ -217,6 +223,29 @@ impl AgentHost {
             q.push((id, e));
             if q.len() > 50 {
                 q.remove(0);
+            }
+        }
+        unrouted
+    }
+
+    /// Queue events from a non-camera source (microphone, sensor) for the
+    /// camera that will package them: the first of the emission's sources,
+    /// then of the agent's sources, that `route` accepts. Returns the
+    /// (agent id, rule id) of events no camera here could take.
+    pub fn queue_events(&self, events: Vec<AgentEvent>, route: impl Fn(&[String]) -> Option<String>) -> Vec<(String, String)> {
+        let mut st = self.state.lock().unwrap();
+        let mut unrouted = Vec::new();
+        for ev in events {
+            let agent_sources = st.running.get(&ev.agent_id).map(|r| r.engine.plan().spec.sources.clone()).unwrap_or_default();
+            match route(&ev.emission.sources).or_else(|| route(&agent_sources)) {
+                Some(cam) => {
+                    let q = st.pending.entry(cam).or_default();
+                    q.push((ev.agent_id, ev.emission));
+                    if q.len() > 50 {
+                        q.remove(0);
+                    }
+                }
+                None => unrouted.push((ev.agent_id, ev.emission.rule_id)),
             }
         }
         unrouted
@@ -391,5 +420,34 @@ mod tests {
         assert_eq!(detections[0].track_id, Some(3));
         assert_eq!(detections[0].pose.as_deref(), Some("bending"));
         assert_eq!(detections[1].track_id, None);
+    }
+
+    #[test]
+    fn fuses_microphone_sensor_and_camera_into_one_camera_event() {
+        let host = AgentHost::new();
+        let spec = r#"{"agent":"break-in","sources":["cam-a","mic-1","door"],"rules":[
+            {"id":"b","when":{"fuse":{"within_ms":3000,"all":[
+                {"audio_event":{"source":"mic-1","class":"Glass","min_score":0.5}},
+                {"sensor_threshold":{"sensor":"door","key":"open","op":">=","value":1}},
+                {"presence":{"class":"person","source":"cam-a"}}]}},
+             "emit":"break_in","cooldown_s":60}]}"#;
+        let plan = serde_json::to_value(crate::compile_text(spec).unwrap()).unwrap();
+        host.sync(&[json!({"id": "bi", "plan": plan})]);
+        assert_eq!(host.sources(), BTreeSet::from(["cam-a".to_string(), "door".to_string(), "mic-1".to_string()]));
+        assert!(host.demand("mic-1").has("audio_classify"));
+        assert!(host.demand("door").has("sensor"));
+        let audio = Observation { source: "mic-1".into(), ts_ms: 10_000, payload: Payload::Audio { onset: true, rms_db: Some(-12.0), classes: vec![("Glass".into(), 0.8)] } };
+        assert!(host.observe(&audio).is_empty());
+        let door = Observation { source: "door".into(), ts_ms: 10_500, payload: Payload::Sensor { values: BTreeMap::from([("open".to_string(), 1.0)]) } };
+        assert!(host.observe(&door).is_empty());
+        let frame = frame_observation("cam-a", 11_000, 100, 100, &[("person".into(), 0.9, [10.0, 10.0, 40.0, 90.0])], &[]);
+        let ev = host.observe(&frame);
+        assert_eq!(ev.len(), 1, "fused within 3 s");
+        // Events from a microphone/sensor observation go to a camera of the agent.
+        let un = host.queue_events(ev, |s| s.iter().find(|c| *c == "cam-a").cloned());
+        assert!(un.is_empty());
+        let got = host.take_pending("cam-a");
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].emission.event_type, "break_in");
     }
 }

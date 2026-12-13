@@ -12,6 +12,9 @@ mod api;
 mod broker;
 mod camera;
 mod capacity;
+mod audio;
+mod clock;
+mod sensors;
 mod config;
 mod detection;
 mod ingest;
@@ -19,6 +22,7 @@ mod models;
 mod outbox;
 mod recorder;
 mod reid;
+mod rtsp;
 mod setup;
 mod skills;
 mod supervisor;
@@ -124,6 +128,7 @@ async fn main() {
         agents: Arc::new(agents::AgentHost::new()),
         skills: Arc::new(skills::Skills::load(&cfg, runtime_ok)),
         broker: Arc::new(broker::Broker::new(cfg.verify_per_minute, cfg.verify_cache_seconds)),
+        clock: Arc::new(clock::Clock::new(&cfg.ptp_device)),
     });
 
     let (tx, rx) = tokio::sync::watch::channel(false);

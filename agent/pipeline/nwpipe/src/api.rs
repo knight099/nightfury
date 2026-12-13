@@ -158,6 +158,18 @@ impl Api {
         Some(list)
     }
 
+    /// One NTP-style exchange with the backend clock.
+    pub async fn time_sample(&self) -> Option<crate::clock::Sample> {
+        let t0 = crate::clock::system_ms();
+        let r = self.client.get(self.url("/internal/time")).send().await.ok()?;
+        if r.status() != StatusCode::OK {
+            return None;
+        }
+        let b: Value = r.json().await.ok()?;
+        let t3 = crate::clock::system_ms();
+        Some(crate::clock::ntp_sample(t0, b.get("t1")?.as_f64()?, b.get("t2")?.as_f64()?, t3))
+    }
+
     /// Task-agent plans placed on this box (from the last assignments answer).
     pub fn agent_plans(&self) -> Vec<Value> {
         self.agents.lock().unwrap().clone()

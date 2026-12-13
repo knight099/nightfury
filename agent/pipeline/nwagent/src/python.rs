@@ -166,6 +166,20 @@ impl Host {
         self.inner.tick(now_ms, |sources| sources.iter().find(|s| cameras.contains(s)).cloned())
     }
 
+    /// Every source a running agent reads.
+    fn sources(&self) -> Vec<String> {
+        self.inner.sources().into_iter().collect()
+    }
+
+    /// A microphone / sensor observation: its events are queued for the
+    /// first of `cameras` they route to. Returns (agent id, rule id) of
+    /// events no camera here could take.
+    fn observe_input(&self, observation_json: &str, cameras: Vec<String>) -> PyResult<Vec<(String, String)>> {
+        let obs: crate::Observation = serde_json::from_str(observation_json).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let ev = self.inner.observe(&obs);
+        Ok(self.inner.queue_events(ev, |s| s.iter().find(|c| cameras.contains(c)).cloned()))
+    }
+
     fn take_pending(&self, camera_id: &str) -> String {
         events_json(self.inner.take_pending(camera_id))
     }

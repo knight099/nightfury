@@ -50,17 +50,26 @@ pub struct Supervisor {
     capacity: std::sync::Mutex<Capacity>,
     system: std::sync::Mutex<SystemLoad>,
     rejected: std::sync::Mutex<BTreeSet<String>>,
+    audio: crate::audio::Streams,
+    audio_sources: BTreeMap<String, String>,
+    sensors: crate::sensors::Sensors,
+    /// Cameras running here, for routing audio/sensor events to a packager.
+    here: Arc<std::sync::Mutex<BTreeSet<String>>>,
 }
 
 impl Supervisor {
     pub fn new(ctx: Arc<Ctx>) -> Arc<Supervisor> {
         let cap = Capacity::new(ctx.cfg.max_cameras);
         Arc::new(Supervisor {
-            ctx,
             workers: Mutex::new(HashMap::new()),
             capacity: std::sync::Mutex::new(cap),
             system: std::sync::Mutex::new(SystemLoad::default()),
             rejected: std::sync::Mutex::new(BTreeSet::new()),
+            audio: Default::default(),
+            audio_sources: crate::audio::parse_sources(&ctx.cfg.audio_sources),
+            sensors: crate::sensors::Sensors::new(crate::sensors::parse(&ctx.cfg.sensors)),
+            here: Default::default(),
+            ctx,
         })
     }
 
@@ -75,6 +84,8 @@ impl Supervisor {
             tokio::spawn(self.clone().setup_loop()),
             tokio::spawn(self.clone().outbox_loop()),
             tokio::spawn(self.clone().agent_tick_loop()),
+            tokio::spawn(self.clone().clock_loop()),
+            tokio::spawn(self.clone().inputs_loop()),
         ];
         let mut tick = tokio::time::interval(Duration::from_secs_f64(cfg.health_report_interval));
         tick.tick().await;
@@ -117,6 +128,77 @@ impl Supervisor {
         out
     }
 
+    /// PTP when configured (every 10 s), else a backend exchange a minute
+    /// (three quick ones at start).
+    async fn clock_loop(self: Arc<Self>) {
+        let mut n = 0u64;
+        loop {
+            if !self.ctx.clock.refresh_ptp() && (n < 3 || n % 6 == 0) {
+                if let Some(s) = self.ctx.api.time_sample().await {
+                    self.ctx.clock.add_sample(s);
+                }
+            }
+            n += 1;
+            tokio::time::sleep(Duration::from_secs(if n < 3 { 1 } else { 10 })).await;
+        }
+    }
+
+    /// Every 5 s: start the audio sources and sensors placed agents read
+    /// (a camera's own audio from its stream, else `AUDIO_SOURCES`), stop
+    /// the rest. Their observations go to the agents with the shared clock's
+    /// time, so fuse/compare rules line up sound, sensors and frames.
+    async fn inputs_loop(self: Arc<Self>) {
+        let ctx = self.ctx.clone();
+        let here = self.here.clone();
+        let feed = {
+            let ctx = ctx.clone();
+            let here = here.clone();
+            move |source: &str, payload: nwagent::runtime::Payload| {
+                let obs = nwagent::runtime::Observation { source: source.to_string(), ts_ms: ctx.clock.now_ms_i64(), payload };
+                let events = ctx.agents.observe(&obs);
+                if events.is_empty() {
+                    return;
+                }
+                let cams = here.lock().unwrap().clone();
+                for (id, rule) in ctx.agents.queue_events(events, |s| s.iter().find(|c| cams.contains(*c)).cloned()) {
+                    log::warn!("Task agent {id}: rule {rule} fired on {source} but none of its cameras runs here");
+                }
+            }
+        };
+        let feed = Arc::new(feed);
+        let f2 = feed.clone();
+        let on_audio: Arc<dyn Fn(&str, f64, bool, Vec<(String, f64)>) + Send + Sync> =
+            Arc::new(move |src, db, onset, classes| f2(src, nwagent::runtime::Payload::Audio { onset, rms_db: Some(db), classes }));
+        let f3 = feed.clone();
+        let on_sensor: crate::sensors::OnReading = Arc::new(move |src, values| f3(src, nwagent::runtime::Payload::Sensor { values }));
+        let mut every = tokio::time::interval(Duration::from_secs(5));
+        loop {
+            every.tick().await;
+            let urls: BTreeMap<String, Option<String>> = {
+                let w = self.workers.lock().await;
+                w.iter().map(|(k, c)| (k.clone(), c.config.lock().unwrap().rtsp_url.clone())).collect()
+            };
+            *here.lock().unwrap() = urls.keys().cloned().collect();
+            let sources = ctx.agents.sources();
+            let mut audio = BTreeMap::new();
+            for s in &sources {
+                let d = ctx.agents.demand(s);
+                if !(d.has("audio_onset") || d.has("audio_classify")) {
+                    continue;
+                }
+                let spec = urls.get(s).cloned().flatten().or_else(|| self.audio_sources.get(s).cloned());
+                match spec {
+                    Some(spec) => {
+                        audio.insert(s.clone(), (spec, d.has("audio_classify")));
+                    }
+                    None => log::debug!("audio source {s}: not on this box"),
+                }
+            }
+            self.audio.sync(audio, &ctx.cfg.ffmpeg_path, ctx.skills.audio.clone(), ctx.cfg.audio_min_score, on_audio.clone());
+            self.sensors.sync(&sources, on_sensor.clone());
+        }
+    }
+
     fn sync_agents(&self) {
         let (started, stopped) = self.ctx.agents.sync(&self.ctx.api.agent_plans());
         for id in started {
@@ -137,7 +219,7 @@ impl Supervisor {
                 continue;
             }
             let here: BTreeSet<String> = self.workers.lock().await.keys().cloned().collect();
-            let now_ms = (nwframe::frameloop::now() * 1000.0) as i64;
+            let now_ms = self.ctx.clock.now_ms_i64();
             for (id, rule) in self.ctx.agents.tick(now_ms, |sources| sources.iter().find(|s| here.contains(*s)).cloned()) {
                 log::warn!("Task agent {id}: rule {rule} fired but none of its cameras runs here");
             }
@@ -280,7 +362,12 @@ impl Supervisor {
         let backlog = tokio::task::spawn_blocking(move || outbox.stats()).await.ok();
         let system = self.system.lock().unwrap().read();
         let agents = self.agent_reports();
-        let extra = json!({"edge_skills": self.ctx.skills.status(), "verify": self.ctx.broker.stats_json()});
+        let extra = json!({
+            "edge_skills": self.ctx.skills.status(),
+            "verify": self.ctx.broker.stats_json(),
+            "clock": self.ctx.clock.status(),
+            "inputs": {"audio": self.audio.ids(), "sensors": self.sensors.ids()},
+        });
         self.ctx.api.send_heartbeat(cams, cap, source, state, reason, rejected.clone(), backlog, system, agents, extra).await;
 
         for id in &dead {

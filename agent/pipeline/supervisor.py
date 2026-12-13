@@ -100,6 +100,7 @@ class WorkerSupervisor:
         setup_task = asyncio.create_task(self._setup_loop())
         outbox_task = asyncio.create_task(self._outbox_loop())
         agents_task = asyncio.create_task(self._agent_tick_loop())
+        inputs_task = asyncio.create_task(self._inputs_loop())
         try:
             while True:
                 await asyncio.sleep(config.health_report_interval)
@@ -111,7 +112,7 @@ class WorkerSupervisor:
                 await reconcile_task
             except (asyncio.CancelledError, Exception):
                 pass
-            for task in (setup_task, outbox_task, agents_task):
+            for task in (setup_task, outbox_task, agents_task, inputs_task):
                 task.cancel()
                 try:
                     await task
@@ -161,6 +162,20 @@ class WorkerSupervisor:
                 break
             except Exception as e:
                 logger.error(f"Task-agent tick error: {e}")
+
+    async def _inputs_loop(self):
+        """Every 5 s: start the audio sources and sensors placed agents read, stop the rest."""
+        from edge_inputs import EdgeInputs
+        self.inputs = EdgeInputs(shared_agents())
+        try:
+            while True:
+                try:
+                    self.inputs.sync({cid: w.camera_config.rtsp_url for cid, w in self.workers.items()})
+                except Exception as e:
+                    logger.error(f"Edge inputs sync error: {e}")
+                await asyncio.sleep(5)
+        finally:
+            self.inputs.stop()
 
     async def _cold_start_configs(self) -> list[CameraConfig]:
         """Try backend first, fall back to cameras.json on failure."""

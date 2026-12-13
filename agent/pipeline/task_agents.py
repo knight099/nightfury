@@ -80,6 +80,16 @@ class TaskAgents:
         for agent_id, rule in self.host.tick(int(time.time() * 1000), cameras):
             logger.warning(f"Task agent {agent_id}: rule {rule} fired but none of its cameras runs here")
 
+    def sources(self) -> list[str]:
+        return list(self.host.sources()) if self.host is not None else []
+
+    def observe_input(self, observation: dict, cameras: list[str]) -> None:
+        """A microphone / sensor observation; its events wait for a camera of the agent."""
+        if self.host is None:
+            return
+        for agent_id, rule in self.host.observe_input(json.dumps(observation), cameras):
+            logger.warning(f"Task agent {agent_id}: rule {rule} fired on {observation.get('source')} but none of its cameras runs here")
+
     def take_pending(self, camera_id: str) -> list[dict]:
         """Raw events (emission + metadata) queued by the tick for this camera."""
         if self.host is None:

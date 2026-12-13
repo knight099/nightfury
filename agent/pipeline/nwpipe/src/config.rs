@@ -94,6 +94,15 @@ pub struct Config {
     pub segment_seconds: u64,
     pub segment_keep_minutes: f64,
     pub segment_max_mb: u64,
+    // Clock (clock.rs)
+    pub ptp_device: String,
+    // Audio (audio.rs) and sensors (sensors.rs)
+    pub audio_sources: String,
+    pub audio_model_path: String,
+    pub audio_classes: String,
+    pub audio_min_score: f32,
+    pub sensors: String,
+    pub rtsp_client: String,
 }
 
 fn get(name: &str) -> Option<String> {
@@ -137,6 +146,13 @@ impl Config {
             segment_seconds: n("SEGMENT_SECONDS", 10),
             segment_keep_minutes: n("SEGMENT_KEEP_MINUTES", 10.0),
             segment_max_mb: n("SEGMENT_MAX_MB", 512),
+            ptp_device: s("PTP_DEVICE", ""),
+            audio_sources: s("AUDIO_SOURCES", ""),
+            audio_model_path: s("AUDIO_MODEL_PATH", ""),
+            audio_classes: s("AUDIO_CLASSES", ""),
+            audio_min_score: n("AUDIO_MIN_SCORE", 0.3),
+            sensors: s("SENSORS", ""),
+            rtsp_client: s("RTSP_CLIENT", "ffmpeg"),
             gemini_model: s("GEMINI_MODEL", "gemini-2.5-flash"),
             gemini_max_concurrent: n("GEMINI_MAX_CONCURRENT", 5),
             gemini_timeout_seconds: n("GEMINI_TIMEOUT_SECONDS", 10.0),

@@ -5,6 +5,7 @@
 //! frame, and queues only the sampled frames for Python. Python's lock is
 //! never taken per frame; it is released while Python waits for a sample.
 
+pub mod audio;
 pub mod core;
 pub mod detect;
 pub mod encode;

@@ -171,3 +171,14 @@ async def test_controller_proposes_agent(db_session, test_user, auth_client):
     assert row.status == "live"
     listed = await control.get_task_agents(ctx)
     assert listed["agents"][0]["name"] == "forklift-safety"
+
+
+async def test_internal_time_for_clock_sync(db_session, test_user, client):
+    import time
+
+    site, node, token, cams = await _site(db_session, test_user.org_id)
+    r = await client.get("/internal/time", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["t2"] >= body["t1"] and abs(body["t1"] - time.time() * 1000) < 5000
+    assert (await client.get("/internal/time")).status_code in (401, 403)

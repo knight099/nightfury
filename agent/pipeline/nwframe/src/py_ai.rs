@@ -504,7 +504,58 @@ impl SceneEmbedder {
     }
 }
 
+/// Audio classifier (log-mel patch -> class scores; see `audio.rs`).
+#[pyclass(frozen)]
+struct AudioClassifier {
+    inner: crate::audio::Classifier,
+}
+
+#[pymethods]
+impl AudioClassifier {
+    #[new]
+    #[pyo3(signature = (model, labels, provider="cpu"))]
+    fn new(model: &str, labels: Vec<String>, provider: &str) -> PyResult<Self> {
+        check_provider(provider)?;
+        crate::audio::Classifier::open(model, labels, provider).map(|inner| AudioClassifier { inner }).map_err(err)
+    }
+
+    /// ``[(class, score)]`` at or above ``min_score`` for 0.96 s of 16 kHz mono float samples.
+    #[pyo3(signature = (samples, min_score=0.3))]
+    fn classify(&self, py: Python<'_>, samples: PyReadonlyArray1<'_, f32>, min_score: f32) -> PyResult<Vec<(String, f64)>> {
+        let x = samples.as_slice()?.to_vec();
+        py.detach(|| self.inner.classify(&x, min_score)).map_err(err)
+    }
+}
+
+/// Level-jump onset detector over per-hop dBFS levels.
+#[pyclass]
+struct AudioOnset {
+    inner: crate::audio::Onset,
+}
+
+#[pymethods]
+impl AudioOnset {
+    #[new]
+    #[pyo3(signature = (keep=21, threshold_db=12.0, floor_db=-50.0))]
+    fn new(keep: usize, threshold_db: f64, floor_db: f64) -> Self {
+        AudioOnset { inner: crate::audio::Onset::new(keep, threshold_db, floor_db) }
+    }
+
+    fn update(&mut self, level_db: f64) -> bool {
+        self.inner.update(level_db)
+    }
+}
+
+#[pyfunction]
+fn audio_rms_db(samples: PyReadonlyArray1<'_, f32>) -> PyResult<f64> {
+    Ok(crate::audio::rms_db(samples.as_slice()?))
+}
+
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<AudioClassifier>()?;
+    m.add_class::<AudioOnset>()?;
+    m.add_function(wrap_pyfunction!(audio_rms_db, m)?)?;
+    m.add("AUDIO_PATCH_SAMPLES", crate::audio::PATCH_SAMPLES)?;
     m.add_class::<PlateReader>()?;
     m.add_class::<OpenVocab>()?;
     m.add_class::<SceneEmbedder>()?;

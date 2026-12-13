@@ -34,6 +34,7 @@ pub struct Ctx {
     pub agents: Arc<crate::agents::AgentHost>,
     pub skills: Arc<crate::skills::Skills>,
     pub broker: Arc<crate::broker::Broker>,
+    pub clock: Arc<crate::clock::Clock>,
 }
 
 /// What `package` adds beyond the detection: agent metadata, and a clip cut
@@ -97,9 +98,6 @@ fn now() -> f64 {
     frameloop::now()
 }
 
-fn now_ms() -> i64 {
-    (now() * 1000.0) as i64
-}
 
 impl Camera {
     pub fn new(ctx: Arc<Ctx>, cam: CameraConfig) -> Arc<Camera> {
@@ -530,7 +528,7 @@ impl Camera {
                 Err(e) => log::warn!("[{}] scene embedder failed: {e}", cam.name),
             }
         }
-        let obs = crate::agents::frame_observation_full(&cam.camera_id, now_ms(), w, h, &d, pose_tracks, &objects, &texts, scene);
+        let obs = crate::agents::frame_observation_full(&cam.camera_id, self.ctx.clock.now_ms_i64(), w, h, &d, pose_tracks, &objects, &texts, scene);
         let fired = self.ctx.agents.observe(&obs);
         let dets = match &obs.payload {
             nwagent::Payload::Frame { detections, .. } => detections.clone(),

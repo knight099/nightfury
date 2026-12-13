@@ -329,7 +329,12 @@ SPEC_HELP = (
     "{event:{name}}, {fuse:{all:[...], within_ms}}, {compare:{decision, evidence, within_s}}, "
     "{all:[...]}, {any:[...]}, {not:{...}}. Classes are detector labels: person, car, "
     "truck...; any other class (forklift, helmet, vest) needs the open-vocabulary model on "
-    "the box. A rule with verify asks a cloud model only within budget.verify_per_day."
+    "the box. A rule with verify asks a cloud model only within budget.verify_per_day. "
+    "Sound: a camera id as audio_event.source uses that camera's own audio; other mic ids "
+    "and sensor ids are configured on the box (AUDIO_SOURCES, SENSORS: mqtt, modbus, http, "
+    "serial) and need node_id when the spec has no camera. audio_event.class needs the audio "
+    "classifier on the box (e.g. 'Glass', 'Siren', 'Screaming'). Use fuse to require a sound, "
+    "a sensor value and a camera sighting together."
 )
 
 GET_TASK_AGENTS_DECL = {

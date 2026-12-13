@@ -67,6 +67,18 @@ def _principal_camera_filter(principal: dict) -> list:
     return []
 
 
+@router.get("/time")
+async def server_time() -> dict:
+    """Server clock for the box's NTP-style offset estimate (t1 = receive,
+    t2 = send, epoch milliseconds). Boxes align observation timestamps with
+    it when they have no PTP clock, so fused audio/video/sensor rules and
+    events from different boxes share one timeline."""
+    import time as _time
+
+    t1 = _time.time_ns() / 1e6
+    return {"t1": t1, "t2": _time.time_ns() / 1e6}
+
+
 @router.post("/events", response_model=dict, status_code=201)
 async def ingest_event(
     request: Request,

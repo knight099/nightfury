@@ -136,6 +136,8 @@ pub struct Ingest {
     pub child: Option<Child>,
     pub reconnects: u32,
     pub max_reconnects: u32,
+    /// `RTSP_CLIENT=retina`: the RTSP session runs in Rust (rtsp.rs).
+    pub retina: bool,
 }
 
 impl Ingest {
@@ -152,6 +154,7 @@ impl Ingest {
             child: None,
             reconnects: 0,
             max_reconnects: 5,
+            retina: cfg.rtsp_client == "retina" && cam.ingest_mode == "rtsp_pull",
         }
     }
 
@@ -168,14 +171,22 @@ impl Ingest {
     }
 
     pub fn args(&self) -> Vec<String> {
+        self.args_for(None)
+    }
+
+    /// FFmpeg arguments; `retina_format` = the elementary stream format
+    /// when the RTSP session runs in Rust and FFmpeg reads stdin.
+    pub fn args_for(&self, retina_format: Option<&str>) -> Vec<String> {
         let mut a: Vec<String> = vec!["-hide_banner".into(), "-loglevel".into(), "error".into()];
-        if self.cam.ingest_mode == "rtsp_pull" {
+        if self.cam.ingest_mode == "rtsp_pull" && retina_format.is_none() {
             a.extend(["-rtsp_transport", "tcp", "-timeout", "5000000"].map(String::from));
         }
         a.extend(decoder_args(self.hw.as_deref()));
+        match retina_format {
+            Some(f) => a.extend(crate::rtsp::decode_args(f)),
+            None => a.extend(["-i".into(), self.source()]),
+        }
         a.extend([
-            "-i".into(),
-            self.source(),
             "-f".into(),
             "rawvideo".into(),
             "-pix_fmt".into(),
@@ -193,6 +204,26 @@ impl Ingest {
     /// Start FFmpeg; returns its stdout for the frame loop.
     pub fn start(&mut self) -> std::io::Result<std::process::ChildStdout> {
         self.stop();
+        if self.retina {
+            let session = crate::rtsp::open(&self.source(), std::time::Duration::from_secs(10)).map_err(std::io::Error::other)?;
+            log::info!(
+                "[{}] RTSP session in Rust ({}, {}), FFmpeg decodes ({})",
+                self.cam.name,
+                if self.substream.is_some() { "sub-stream" } else { "main stream" },
+                session.format,
+                self.decoder()
+            );
+            let mut child = Command::new(&self.ffmpeg)
+                .args(self.args_for(Some(session.format)))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()?;
+            crate::rtsp::pump(session, child.stdin.take().expect("piped stdin"));
+            let out = child.stdout.take().expect("piped stdout");
+            self.child = Some(child);
+            return Ok(out);
+        }
         log::info!("[{}] Starting FFmpeg ({}, {})", self.cam.name, if self.substream.is_some() { "sub-stream" } else { "main stream" }, self.decoder());
         let mut child = Command::new(&self.ffmpeg).args(self.args()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
         let out = child.stdout.take().expect("piped stdout");
@@ -267,5 +298,32 @@ mod tests {
         assert_eq!(decoder_args(Some("cuda")), vec!["-hwaccel", "cuda"]);
         assert_eq!(choose_decoder("off", "ffmpeg"), None);
         assert_eq!(choose_decoder("bogus", "ffmpeg"), None);
+    }
+}
+
+#[cfg(test)]
+mod retina_tests {
+    use super::*;
+    use std::io::Read;
+
+    /// Rust RTSP session -> FFmpeg decode -> BGR frames (NWPIPE_TEST_RTSP=rtsp://...).
+    #[test]
+    fn retina_ingest_decodes_frames() {
+        let Ok(url) = std::env::var("NWPIPE_TEST_RTSP") else { return };
+        std::env::set_var("RTSP_CLIENT", "retina");
+        std::env::set_var("USE_SUBSTREAM", "false");
+        std::env::set_var("HW_DECODE", "off");
+        let cfg = Config::from_env();
+        let cam = CameraConfig::from_assignment(&serde_json::json!({"camera_id": "c", "org_id": "o", "ingest_mode": "rtsp_pull", "rtsp_url": url})).unwrap();
+        let mut ing = Ingest::new(&cam, &cfg);
+        assert!(ing.retina);
+        assert!(!ing.args_for(Some("h264")).iter().any(|a| a.contains("rtsp")), "no URL on FFmpeg's command line");
+        let mut out = ing.start().expect("start");
+        let mut frame = vec![0u8; cfg.frame_width * cfg.frame_height * 3];
+        for _ in 0..3 {
+            out.read_exact(&mut frame).expect("a decoded frame");
+        }
+        assert!(frame.iter().any(|b| *b != 0));
+        ing.stop();
     }
 }
