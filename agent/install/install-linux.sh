@@ -3,13 +3,17 @@
 # (Debian/Ubuntu, Fedora/RHEL, Arch), as a systemd service.
 #
 #   sudo ./install-linux.sh --backend https://api.example.com [--binary ./nightwatch-agent]
-#        [--wheel ./nwframe-*.whl] [--ignore-lid] [--no-service] [--prefix /opt/nightwatch]
+#        [--wheel ./nwframe-*.whl] [--nwpipe ./nwpipe] [--ignore-lid] [--no-service]
+#        [--prefix /opt/nightwatch]
 #
 # Run from a checkout (or the unpacked release), so ../pipeline is the
 # pipeline source. --binary defaults to a built ../nightwatch-agent, else it
 # builds one with Go. --wheel installs the Rust stages (nwframe); without it
 # the Rust stages are built when cargo is present, else the pipeline runs
-# its Python code (slower, same results).
+# its Python code (slower, same results). --nwpipe installs the native
+# pipeline binary (agent/pipeline/nwpipe), which the agent then runs instead
+# of the Python one (AGENT_PIPELINE=auto); without it nwpipe is built when
+# cargo is present. The Python pipeline stays installed as the fallback.
 #
 # The agent keeps the computer awake while it runs (AGENT_PREVENT_SLEEP=off
 # in /etc/nightwatch/agent.env to allow sleep). Closing a laptop lid still
@@ -19,6 +23,7 @@ set -eu
 BACKEND_URL="${BACKEND_URL:-}"
 BINARY=""
 WHEEL=""
+NWPIPE=""
 IGNORE_LID=0
 SERVICE=1
 PREFIX=/opt/nightwatch
@@ -30,11 +35,12 @@ while [ $# -gt 0 ]; do
     --backend) BACKEND_URL="$2"; shift 2 ;;
     --binary) BINARY="$2"; shift 2 ;;
     --wheel) WHEEL="$2"; shift 2 ;;
+    --nwpipe) NWPIPE="$2"; shift 2 ;;
     --ignore-lid) IGNORE_LID=1; shift ;;
     --no-service) SERVICE=0; shift ;;
     --prefix) PREFIX="$2"; shift 2 ;;
     --env-dir) ENV_DIR="$2"; shift 2 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -82,7 +88,7 @@ install -m 0755 "$BINARY" "$PREFIX/bin/nightwatch-agent"
 say "installing the detection pipeline in $PREFIX/agent/pipeline"
 PIPE="$PREFIX/agent/pipeline"
 mkdir -p "$PIPE"
-( cd "$HERE/../pipeline" && tar --exclude=.venv --exclude=__pycache__ --exclude=nwframe/target --exclude=tests -cf - . ) | ( cd "$PIPE" && tar -xf - )
+( cd "$HERE/../pipeline" && tar --exclude=.venv --exclude=__pycache__ --exclude=nwframe/target --exclude=nwpipe/target --exclude=tests -cf - . ) | ( cd "$PIPE" && tar -xf - )
 [ -x "$PIPE/.venv/bin/python3" ] || python3 -m venv "$PIPE/.venv"
 "$PIPE/.venv/bin/pip" install -q --upgrade pip
 "$PIPE/.venv/bin/pip" install -q -r "$PIPE/requirements.txt"
@@ -95,6 +101,17 @@ elif command -v cargo >/dev/null 2>&1; then
 else
   say "no nwframe wheel and no cargo: the pipeline runs its Python code"
 fi
+mkdir -p "$PIPE/bin"
+if [ -n "$NWPIPE" ]; then
+  install -m 0755 "$NWPIPE" "$PIPE/bin/nwpipe"
+elif command -v cargo >/dev/null 2>&1; then
+  say "building nwpipe (the pipeline as one native binary)"
+  if (cd "$HERE/../pipeline/nwpipe" && cargo build --release -q); then
+    install -m 0755 "$HERE/../pipeline/nwpipe/target/release/nwpipe" "$PIPE/bin/nwpipe"
+  else
+    say "nwpipe build failed; the agent runs the Python pipeline"
+  fi
+fi
 
 # 4. Config.
 mkdir -p "$ENV_DIR"
@@ -102,6 +119,8 @@ if [ ! -f "$ENV_DIR/agent.env" ]; then
   cat > "$ENV_DIR/agent.env" <<CONF
 BACKEND_URL=$BACKEND_URL
 AGENT_PIPELINE_DIR=$PIPE
+# auto (nwpipe when installed, else Python) | rust | python
+AGENT_PIPELINE=auto
 AGENT_STATE_DIR=/var/lib/nightwatch-agent
 # on (default) keeps this computer awake while the agent runs
 AGENT_PREVENT_SLEEP=on

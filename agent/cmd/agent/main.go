@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -254,12 +253,18 @@ func main() {
 		// device token, so queued events survive a reboot.
 		"NIGHTWATCH_STATE_DIR="+stateDir,
 	)
-	// Only supervise the Python pipeline sidecar when it is actually
-	// installed. An agent without the pipeline directory still serves live
-	// view; spawning a nonexistent interpreter would crash-loop forever.
-	pipelinePython := venvPython(cfg.PipelineDir)
-	if pipelineInstalled(cfg.PipelineDir, pipelinePython) {
-		pipelineSup := pipeline.NewSupervisor(pipelinePython, cfg.PipelineDir, pipelineEnv)
+	// Supervise the detection pipeline only when one is installed: the
+	// native nwpipe binary (AGENT_PIPELINE=auto prefers it) or the Python
+	// sidecar. An agent without either still serves live view; spawning a
+	// missing program would crash-loop forever.
+	pipelinePython := pipeline.VenvPython(cfg.PipelineDir)
+	nwpipe := pipeline.NwpipePath(cfg.PipelineDir, os.Getenv("AGENT_NWPIPE"))
+	if choice, ok, note := pipeline.Choose(os.Getenv("AGENT_PIPELINE"), cfg.PipelineDir, nwpipe, pipelinePython); ok {
+		if note != "" {
+			slog.Warn(note)
+		}
+		slog.Info("detection pipeline", "kind", choice.Kind, "command", choice.Command)
+		pipelineSup := pipeline.NewCommandSupervisor(choice.Command, choice.Args, cfg.PipelineDir, pipelineEnv)
 		go func() {
 			if err := pipelineSup.Run(ctx); err != nil && ctx.Err() == nil {
 				log.Printf("pipeline supervisor stopped: %v", err)
@@ -267,7 +272,7 @@ func main() {
 		}()
 	} else {
 		slog.Info("pipeline sidecar not installed, skipping supervision",
-			"pipeline_dir", cfg.PipelineDir, "python", pipelinePython)
+			"pipeline_dir", cfg.PipelineDir, "python", pipelinePython, "nwpipe", nwpipe)
 	}
 
 	// An unknown camera fails fast: control.Client.handleOffer replies with
@@ -300,34 +305,6 @@ func main() {
 		slog.Error("supervisor exited", "err", err)
 	}
 	slog.Info("agent shutting down")
-}
-
-// venvPython is the pipeline venv's interpreter (Scripts\python.exe on
-// Windows, bin/python3 elsewhere).
-func venvPython(pipelineDir string) string {
-	if runtime.GOOS == "windows" {
-		return filepath.Join(pipelineDir, ".venv", "Scripts", "python.exe")
-	}
-	return filepath.Join(pipelineDir, ".venv", "bin", "python3")
-}
-
-// pipelineInstalled reports whether the Python detection pipeline sidecar is
-// actually present and runnable at the configured location: the pipeline
-// directory must exist, contain main.py, and have an executable interpreter
-// at the venv path the supervisor would spawn.
-func pipelineInstalled(pipelineDir, pythonPath string) bool {
-	if fi, err := os.Stat(pipelineDir); err != nil || !fi.IsDir() {
-		return false
-	}
-	if _, err := os.Stat(filepath.Join(pipelineDir, "main.py")); err != nil {
-		return false
-	}
-	fi, err := os.Stat(pythonPath)
-	// Windows has no execute bit; existing is enough there.
-	if err != nil || fi.IsDir() || (runtime.GOOS != "windows" && fi.Mode()&0111 == 0) {
-		return false
-	}
-	return true
 }
 
 func validateConfiguredIdentity(tok store.Token, cfg config.Config) error {

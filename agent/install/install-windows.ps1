@@ -3,11 +3,12 @@ Install the Nightwatch agent + detection pipeline on a Windows PC, as a
 scheduled task that runs at boot as SYSTEM (no login needed).
 
   powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Backend https://api.example.com `
-      [-Binary .\nightwatch-agent.exe] [-Wheel .\nwframe-*.whl] [-NoSleep]
+      [-Binary .\nightwatch-agent.exe] [-Wheel .\nwframe-*.whl] [-Nwpipe .\nwpipe.exe] [-NoSleep]
 
 Run in an elevated PowerShell from a checkout or the unpacked release, so
 ..\pipeline is the pipeline source. FFmpeg and Python 3.12 come from winget
-when missing.
+when missing. -Nwpipe installs the native pipeline binary, which the agent
+runs instead of the Python one (built with cargo when it is present).
 
 The agent holds SetThreadExecutionState while it runs, which stops idle
 sleep. -NoSleep also sets "sleep after" and "hibernate after" to Never on AC
@@ -18,6 +19,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Backend,
   [string]$Binary = "",
   [string]$Wheel = "",
+  [string]$Nwpipe = "",
   [switch]$NoSleep,
   [string]$Prefix = "$env:ProgramFiles\Nightwatch"
 )
@@ -76,6 +78,15 @@ elseif (Get-Command cargo -ErrorAction SilentlyContinue) {
   & $venvPy -m pip install -q "$Pipe\nwframe"
   if ($LASTEXITCODE -ne 0) { Say "nwframe build failed; the pipeline runs its Python code" }
 } else { Say "no nwframe wheel and no cargo: the pipeline runs its Python code" }
+New-Item -ItemType Directory -Force -Path "$Pipe\bin" | Out-Null
+if ($Nwpipe) { Copy-Item $Nwpipe "$Pipe\bin\nwpipe.exe" -Force }
+elseif (Get-Command cargo -ErrorAction SilentlyContinue) {
+  Push-Location (Join-Path $Here "..\pipeline\nwpipe")
+  & cargo build --release -q
+  if ($LASTEXITCODE -eq 0) { Copy-Item "target\release\nwpipe.exe" "$Pipe\bin\nwpipe.exe" -Force }
+  else { Say "nwpipe build failed; the agent runs the Python pipeline" }
+  Pop-Location
+}
 
 if ($NoSleep) {
   Say "no sleep, hibernate or lid sleep on AC power"
@@ -92,6 +103,7 @@ $launcher = "$Prefix\nightwatch-agent.cmd"
 @echo off
 set BACKEND_URL=$Backend
 set AGENT_PIPELINE_DIR=$Pipe
+set AGENT_PIPELINE=auto
 set AGENT_STATE_DIR=$Prefix\state
 set AGENT_PREVENT_SLEEP=on
 set HW_DECODE=auto

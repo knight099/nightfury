@@ -59,7 +59,7 @@ install -m 0755 "$BINARY" "$PREFIX/bin/nightwatch-agent"
 
 say "installing the detection pipeline"
 PIPE="$PREFIX/agent/pipeline"
-( cd "$HERE/../pipeline" && tar --exclude=.venv --exclude=__pycache__ --exclude=nwframe/target --exclude=tests -cf - . ) | ( cd "$PIPE" && tar -xf - )
+( cd "$HERE/../pipeline" && tar --exclude=.venv --exclude=__pycache__ --exclude=nwframe/target --exclude=nwpipe/target --exclude=tests -cf - . ) | ( cd "$PIPE" && tar -xf - )
 [ -x "$PIPE/.venv/bin/python3" ] || "$PY" -m venv "$PIPE/.venv"
 "$PIPE/.venv/bin/pip" install -q --upgrade pip
 "$PIPE/.venv/bin/pip" install -q -r "$PIPE/requirements.txt"
@@ -68,6 +68,13 @@ elif command -v cargo >/dev/null 2>&1; then
   "$PIPE/.venv/bin/pip" install -q maturin && "$PIPE/.venv/bin/pip" install -q "$PIPE/nwframe" \
     || say "nwframe build failed; the pipeline runs its Python code"
 else say "no nwframe wheel and no cargo: the pipeline runs its Python code"
+fi
+# nwpipe, the pipeline as one native binary; the agent prefers it (AGENT_PIPELINE=auto).
+if command -v cargo >/dev/null 2>&1; then
+  mkdir -p "$PIPE/bin"
+  (cd "$HERE/../pipeline/nwpipe" && cargo build --release -q) \
+    && install -m 0755 "$HERE/../pipeline/nwpipe/target/release/nwpipe" "$PIPE/bin/nwpipe" \
+    || say "nwpipe build failed; the agent runs the Python pipeline"
 fi
 
 if [ "$NO_SLEEP" = 1 ]; then

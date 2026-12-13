@@ -60,6 +60,8 @@
 - The models are batch-dynamic (`tools/dynamic_batch.py`; needs `pip install onnx`). Re-run it after re-exporting a model, or the engine runs one frame at a time
 - Build: `pip install maturin && pip install ./nwframe` (or `maturin develop --release` inside `nwframe/`); tests: `cargo test --release` and `tests/test_rust_stages.py`
 - Rust clip ring: last 6 s as YUV 4:2:0 (`CLIP_FORMAT=yuv420p`) or JPEG (`CLIP_FORMAT=jpeg`, `CLIP_JPEG_QUALITY`). The Python ring holds `RING_BUFFER_SECONDS` of raw frames, ~800 MB a camera at 720p/10 fps
+- `INFERENCE_PROVIDER` (cpu | auto | cuda | openvino | coreml | directml | xnnpack, CPU fallback), `YOLO_PRECISION=int8` (`tools/quantize_int8.py` makes `<model>.int8.onnx`; slower on x86), `REID_MODEL_PATH` runs on `nwframe.Embedder`, `HW_DECODE` (`hw_decode.py`)
+- `nwpipe/`: this whole pipeline as one Rust binary (no Python), same env vars, backend calls and outbox files. `cargo test --release` / `cargo build --release` inside `nwpipe/`; install as `bin/nwpipe` and the Go agent runs it (`AGENT_PIPELINE=auto|rust|python`). Behaviour changes here must be made in both
 - Measure:
   - `python -m tools.rust_parity <videos>`: Rust vs Python outputs and timings
   - `python -m tools.frame_loop_bench agreement <videos>`: motion agreement

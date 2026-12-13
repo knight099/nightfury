@@ -1,5 +1,5 @@
-// Package pipeline supervises the Python detection pipeline (agent/pipeline/)
-// as a restarting child process. It is a process supervisor, distinct from
+// Package pipeline supervises the detection pipeline (agent/pipeline/) as a
+// restarting child process: the native nwpipe binary or the Python sidecar. It is a process supervisor, distinct from
 // the camera-transport orchestration in internal/supervisor.
 package pipeline
 
@@ -10,10 +10,11 @@ import (
 	"time"
 )
 
-// Supervisor runs the Python detection pipeline as a child process,
-// restarting it on crash/exit with exponential backoff capped at 30s.
+// Supervisor runs the detection pipeline as a child process, restarting it
+// on crash/exit with exponential backoff capped at 30s.
 type Supervisor struct {
-	pythonPath  string
+	command     string
+	args        []string
 	pipelineDir string
 	env         []string
 }
@@ -22,11 +23,12 @@ type Supervisor struct {
 // with cwd pipelineDir and the given environment (which should include a
 // base environment such as os.Environ() plus any pipeline-specific vars).
 func NewSupervisor(pythonPath, pipelineDir string, env []string) *Supervisor {
-	return &Supervisor{
-		pythonPath:  pythonPath,
-		pipelineDir: pipelineDir,
-		env:         env,
-	}
+	return NewCommandSupervisor(pythonPath, []string{"main.py"}, pipelineDir, env)
+}
+
+// NewCommandSupervisor runs command with args, cwd pipelineDir.
+func NewCommandSupervisor(command string, args []string, pipelineDir string, env []string) *Supervisor {
+	return &Supervisor{command: command, args: args, pipelineDir: pipelineDir, env: env}
 }
 
 // Run blocks, spawning the pipeline process and restarting it on exit until
@@ -38,7 +40,7 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		cmd := exec.CommandContext(ctx, s.pythonPath, "main.py")
+		cmd := exec.CommandContext(ctx, s.command, s.args...)
 		cmd.Dir = s.pipelineDir
 		cmd.Env = s.env
 		cmd.Stdout = log.Writer()

@@ -93,6 +93,9 @@ jobs:
       - name: nwframe (Rust frame loop, YOLO engine, tracking, encoding, re-ID) unit tests
         working-directory: agent/pipeline/nwframe
         run: cargo test --release
+      - name: nwpipe (the pipeline as one Rust binary) unit tests
+        working-directory: agent/pipeline/nwpipe
+        run: cargo test --release
       - name: Build and install nwframe
         run: pip install maturin && pip install ./nwframe
       - name: pytest, Rust stages (parity with the Python ones)
