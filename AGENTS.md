@@ -252,12 +252,26 @@ Design + gap analysis: `docs/superpowers/plans/2026-08-18-mall-scale-architectur
 - Verified end-to-end against a real running RTSP stream (local `mediamtx` + a looped synthetic clip, no NVR hardware available) — found and fixed a real, unrelated bug along the way: `WorkerSupervisor._load_camera_configs()` (the local `cameras.json` cold-start fallback) never passed `counting_lines`/`step_sequence` into `CameraConfig`, silently losing footfall/step-sequence config for any agent that fell back to its local file
 - Plan: `docs/superpowers/plans/2026-08-21-supervision-tracking-refactor.md`
 
-### Per-frame loop in Rust (`agent/pipeline/nwframe/`, optional, Python kept)
-- `nwframe` (PyO3 + maturin, abi3 ≥3.10) runs the per-frame part of each camera on its own thread: read FFmpeg's raw BGR24, motion (4×4 block grey + Gaussian, same thresholds; agrees with the OpenCV detector on 98.3–100% of frames over six CCTV clips), adaptive sampler + duplicate check, clip ring. Python only receives the sampled frames (1–5 fps); the GIL is released while waiting
-- `FRAME_LOOP` = `auto` (default: Rust when the module is installed) | `rust` | `python`. `frame_source.py` holds both loops behind one interface; the heartbeat reports `frame_loop`. Without the wheel everything runs as before
-- The clip ring keeps only the 6 s the clip needs, as YUV 4:2:0 (`CLIP_FORMAT=yuv420p`, default, ~1.5 ms a frame) or JPEG (`CLIP_FORMAT=jpeg`, ~1/10 the RAM, ~7 ms a frame). The Python loop still holds `RING_BUFFER_SECONDS` (30 s) of raw frames: ~800 MB a camera at 720p/10 fps
-- Stress (`tools/frame_loop_bench.py stress`, store-aisle CCTV replayed in real time per camera, 4-core x86): no YOLO, 16 cameras Python 1.58 cores / 12.8 GB / p99 loop lag 14.8 ms, Rust 1.04 cores / 1.5 GB / 5.2 ms; Python OOMs at 24 on 15 GB, Rust ran 32 cameras at 2.08 cores / 3.0 GB, every frame kept up. With YOLO, 8 cameras: Python 1.59 cores / 7.0 GB / 52.5 ms, Rust 1.28 cores / 1.4 GB / 5.4 ms
-- Built in the pipeline Dockerfile (Rust stage) and in CI (`cargo test`, pytest with and without the module)
+### Rust on the edge box (`agent/pipeline/nwframe/`, optional, Python kept as fallback)
+- One PyO3 extension (maturin, abi3 ≥3.10) with every hot stage. Without the wheel, or with the switches off, the Python code runs exactly as before; tests cover both ways (`tests/test_rust_stages.py` runs each stage both ways and compares)
+- **Per-frame loop** (`FRAME_LOOP` = `auto` | `rust` | `python`, `frame_source.py`): its own thread per camera reads FFmpeg's raw BGR24 and runs motion (agrees with OpenCV on 98.3–100% of frames), the sampler + duplicate check and the clip ring. The ring keeps only the 6 s a clip needs, as YUV 4:2:0 (`CLIP_FORMAT=yuv420p`) or JPEG (`CLIP_FORMAT=jpeg`). The Python loop holds 30 s of raw frames, ~800 MB a camera. Each camera's frame source waits on its own thread, never in asyncio's shared pool
+- **Per-sample stages** (`RUST_STAGES` = `auto` | `off`, `nwaccel.py`):
+  - **YOLO detect + pose**: one shared onnxruntime engine per model, loaded from the `onnxruntime` wheel's own shared library (`ort` crate, `load-dynamic`). Letterbox, decode, pose NMS and the pose/person-down rules run in Rust. All models share one intra-op thread pool and run one at a time (two all-core pools at once oversubscribe the CPU). Pool threads don't spin (`NWFRAME_ORT_SPIN=1` turns spinning back on). Requests from several cameras are batched (`YOLO_MAX_BATCH`, 8); `models/*.onnx` were made batch-dynamic with `tools/dynamic_batch.py` (batch-1 output unchanged)
+  - **Tracking**: ByteTrack (Kalman + Hungarian), the 3-frame smoother, LineZone, PolygonZone and the point-in-polygon test, ported line for line from `sv_vendor/`
+  - **Snapshot / live frame**: boxes and labels drawn in Rust, then WebP (libwebp) or JPEG
+  - **Re-ID**: the stripes-v2 vector
+- **Parity on six recorded CCTV clips** (`tools/rust_parity.py`, 1,280 detections): YOLO and pose boxes 100% identical (confidence within 1e-4), pose labels 100%, tracker ids and footfall counts identical on every frame, re-ID cosine ≥ 0.9986 against Python
+- **Stress** (`tools/frame_loop_bench.py stress --full`: worker-zone CCTV replayed in real time per camera; every stage on a sample: YOLO, footfall, occupancy, pose + tracker + person-down, re-ID, live WebP; 4-core x86):
+
+  | Cameras | Python | Rust |
+  |---|---|---|
+  | 1 | 1.42 cores, 1.2 GB | 0.61 cores, 0.5 GB |
+  | 4 | 3.94 cores, kept only 39% of frames | 2.26 cores, every frame kept |
+  | 8 | 3.93 cores, kept only 24% of frames | 2.85 cores, every frame kept |
+  | 16 | not run (out of RAM) | 3.03 cores, 3.0 GB, every frame kept |
+
+  YOLO only, 8 cameras: Python 3.71 cores, 6.9 GB, kept 85% of frames, p99 loop lag 110 ms; Rust 2.18 cores, 1.6 GB, every frame kept, 4.7 ms. With YOLO and pose loaded together, the shared engine does 21–24 samples/s; Python does 10.7 with one camera and 19.2 with eight. With one camera, Python's onnxruntime calls were no slower; the gain is the frame loop, memory and contention between cameras
+- Built in the pipeline Dockerfile (Rust stage) and in CI (`cargo test`; pytest with and without the module)
 
 ### Agentic Camera Setup (COMPLETE)
 - Operator selects a batch of cameras (max 50); backend enqueues one setup job
@@ -310,6 +324,7 @@ section above and is not repeated here.
 - **Unplaced cameras after a migration**: `python -m scripts.place_unplaced` re-runs placement for every org with `agent_id IS NULL` cameras and prints what is still unplaced; `deploy.yml`'s migrate job runs it after `alembic upgrade head`
 - **Tunable knobs**: `JOURNEY_WINDOW_MINUTES` (10), `JOURNEY_MAX_CHAIN` (5), `SETUP_FRAME_COUNT` (10), `SETUP_OBSERVE_SECONDS` (180). Defaults are still guesses until tuned on real sites
 - **Replay regression set**: `GET /api/events/regression-set?days=&hard_only=` exports operator-labelled events as manifest lines (`image`, `clip`, `lighting` day/night by site time, `truth` from feedback, `rois`, `hard` = false alarm, reclassified, or Gemini check disagreed). Export only; retention unchanged
+- **Footfall crashed on numpy 2.x**: the vendored `cross_product` called `np.cross` on 2-element vectors, which numpy 2 no longer accepts, so the Python footfall path raised on every update. Now written out by hand (`sv_vendor/cross_product.py`)
 - **Foveation Phase 0**: `agent/pipeline/foveate.py` (warp with exact inverse, uniform, crop, fixation choice) and `agent/pipeline/tools/foveation_eval.py` (four arms at matched pixel budget, night-footage decision gate; reads the regression-set export directly). Not wired into the pipeline
 
 ### Not built

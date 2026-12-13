@@ -50,6 +50,9 @@ class Config(BaseSettings):
     # Per-frame loop: "auto" (Rust nwframe when installed), "rust", "python".
     # See frame_source.py.
     frame_loop: str = "auto"
+    rust_stages: str = "auto"  # nwframe for YOLO/pose, tracking, encoding, re-ID: auto | off
+    yolo_max_batch: int = 8  # frames per inference across cameras (needs a dynamic-batch model)
+    yolo_intra_threads: int = 0  # threads in the pool every Rust-run model shares; 0 = one per core
     clip_format: str = "yuv420p"  # Rust loop's clip buffer: yuv420p or jpeg
     clip_jpeg_quality: int = 85
 

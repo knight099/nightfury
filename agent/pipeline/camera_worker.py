@@ -22,6 +22,7 @@ from pose_detector import shared_pose
 from person_tracker import PersonTracker
 from sequence_engine import SequenceState, advance, build_detected_event
 from yolo_detector import point_in_polygon
+from nwaccel import rust
 
 logger = logging.getLogger(__name__)
 
@@ -219,8 +220,7 @@ class CameraWorker:
                     continue
 
                 # Encode frame as JPEG for Gemini
-                _, jpeg_buffer = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
-                frame_jpeg = jpeg_buffer.tobytes()
+                frame_jpeg = await asyncio.to_thread(self._encode_jpeg, frame)
 
                 # Send to Gemini Vision
                 self.gemini_calls += 1
@@ -307,7 +307,17 @@ class CameraWorker:
                 return zone.get("name")
         return None
 
+    @staticmethod
+    def _encode_jpeg(frame: np.ndarray) -> bytes:
+        nw = rust()
+        if nw is not None:
+            return nw.encode_jpeg(frame, 80)
+        return cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+
     def _encode_webp(self, frame: np.ndarray) -> bytes | None:
+        nw = rust()
+        if nw is not None:
+            return nw.encode_webp(frame, float(config.latest_frame_quality))
         ok, buf = cv2.imencode(
             ".webp", frame, [cv2.IMWRITE_WEBP_QUALITY, config.latest_frame_quality]
         )

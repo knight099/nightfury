@@ -87,15 +87,15 @@ jobs:
           cache-dependency-path: agent/pipeline/requirements.txt
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: pip install -r requirements.txt pytest pytest-asyncio
-      - name: pytest, Python frame loop only (nwframe absent)
+      - name: pytest, Python only (nwframe absent)
         run: python -m pytest -q
       - uses: dtolnay/rust-toolchain@stable
-      - name: nwframe (Rust frame loop) unit tests
+      - name: nwframe (Rust frame loop, YOLO engine, tracking, encoding, re-ID) unit tests
         working-directory: agent/pipeline/nwframe
         run: cargo test --release
       - name: Build and install nwframe
         run: pip install maturin && pip install ./nwframe
-      - name: pytest, Rust frame loop
+      - name: pytest, Rust stages (parity with the Python ones)
         run: python -m pytest -q
 
   agent:

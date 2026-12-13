@@ -110,13 +110,64 @@ class ReplayStream:
         self.process.wait()
 
 
-async def _one(mode: str, cameras: int, seconds: float, raw: str, yolo: bool) -> dict:
+class FullStages:
+    """Everything a sample goes through on a camera with every feature on:
+    YOLO, footfall line + occupancy zone, pose + ByteTrack + person-down,
+    re-ID on people every 10th sample, and the live-frame WebP every 2 s.
+    No network: the vision call and uploads are not part of the box's CPU."""
+
+    def __init__(self):
+        from footfall import CountingLine, FootfallCounter
+        from occupancy import OccupancyCounter
+        from person_down import PersonDownMonitor
+        from person_tracker import PersonTracker
+        from pose_detector import shared_pose
+        from yolo_detector import shared_yolo
+
+        self.yolo, self.pose = shared_yolo(), shared_pose()
+        self.footfall = FootfallCounter([CountingLine("door", 0, H // 2, W, H // 2)])
+        zone = {"name": "aisle", "points": [[0, 0], [W // 2, 0], [W // 2, H], [0, H]], "max_people": 50}
+        self.occupancy = OccupancyCounter([zone], alerts=True)
+        self.tracker = PersonTracker(0.3, 2.0, dict)
+        self.down = PersonDownMonitor()
+        self.n = 0
+        self.last_live = 0.0
+
+    def run(self, frame) -> None:
+        import reid
+        from camera_worker import CameraWorker
+
+        now = time.time()
+        self.n += 1
+        dets = self.yolo.detect(frame) or []
+        people = [d.bbox for d in dets if d.coco_class == "person"]
+        self.footfall.update(people, now)
+        self.occupancy.update(people, now)
+        poses = self.pose.detect(frame) or []
+        self.down.update(self.tracker.update(poses, now), now)
+        if self.n % 10 == 0:
+            for b in people[:8]:
+                crop = frame[b.y1:b.y2, b.x1:b.x2]
+                if crop.shape[0] >= 28 and crop.shape[1] >= 12:
+                    reid.stripes_vector(crop)
+        if now - self.last_live >= 2.0:
+            self.last_live = now
+            CameraWorker._encode_webp(None, frame)
+
+
+async def _one(mode: str, cameras: int, seconds: float, raw: str, yolo: bool, full: bool = False) -> dict:
     import psutil
 
     from frame_source import make_source
 
+    # One switch for the comparison: the Rust run uses nwframe for every
+    # stage, the Python run for none.
+    config.rust_stages = "auto" if mode == "rust" else "off"
     det = None
-    if yolo:
+    stages = None
+    if full:
+        stages = [FullStages() for _ in range(cameras)]
+    elif yolo:
         from yolo_detector import shared_yolo
         det = shared_yolo()
     me = psutil.Process()
@@ -124,6 +175,7 @@ async def _one(mode: str, cameras: int, seconds: float, raw: str, yolo: bool) ->
     sources = [make_source(s, config.idle_fps, config.active_fps, mode) for s in streams]
     assert all(s.kind == mode for s in sources), "requested loop not available"
     samples = [0] * cameras
+    analysis: list[float] = []
     stop = False
 
     async def consume(i: int):
@@ -132,8 +184,13 @@ async def _one(mode: str, cameras: int, seconds: float, raw: str, yolo: bool) ->
             if f is None:
                 return
             samples[i] += 1
-            if det is not None:
+            t = time.perf_counter()
+            if stages is not None:
+                await asyncio.to_thread(stages[i].run, f)
+            elif det is not None:
                 await asyncio.to_thread(det.detect, f)
+            if stages is not None or det is not None:
+                analysis.append(time.perf_counter() - t)
 
     lags: list[float] = []
 
@@ -158,6 +215,7 @@ async def _one(mode: str, cameras: int, seconds: float, raw: str, yolo: bool) ->
     c0 = me.cpu_times()
     s0 = list(samples)
     lags.clear()
+    analysis.clear()
     t0 = time.perf_counter()
     await asyncio.sleep(seconds)
     el = time.perf_counter() - t0
@@ -171,8 +229,11 @@ async def _one(mode: str, cameras: int, seconds: float, raw: str, yolo: bool) ->
     await asyncio.wait(tasks, timeout=5)
     frames = [b - a for a, b in zip(f0, f1)]
     lags.sort()
+    analysis.sort()
     return {
-        "loop": mode, "cameras": cameras, "yolo": yolo,
+        "loop": mode, "cameras": cameras, "yolo": yolo, "full": full,
+        "analysis_p50_ms": round(analysis[len(analysis) // 2] * 1000, 1) if analysis else None,
+        "analysis_p95_ms": round(analysis[int(len(analysis) * 0.95)] * 1000, 1) if analysis else None,
         "keep_up": round(sum(frames) / (cameras * FPS * el), 3),
         "worst_camera_keep_up": round(min(frames) / (FPS * el), 3),
         "cpu_cores": round((c1.user - c0.user + c1.system - c0.system) / el, 2),
@@ -182,7 +243,7 @@ async def _one(mode: str, cameras: int, seconds: float, raw: str, yolo: bool) ->
     }
 
 
-def stress(video: str, cameras: list[int], seconds: float, yolo: bool, loops: list[str]) -> list[dict]:
+def stress(video: str, cameras: list[int], seconds: float, yolo: bool, loops: list[str], full: bool = False) -> list[dict]:
     fd, raw = tempfile.mkstemp(suffix=".bgr")
     with os.fdopen(fd, "wb") as fh:  # 8 s of real footage, replayed in a loop
         for f in decode(video, 8):
@@ -194,6 +255,8 @@ def stress(video: str, cameras: list[int], seconds: float, yolo: bool, loops: li
                 cmd = [sys.executable, "-m", "tools.frame_loop_bench", "_one", mode, str(n), str(seconds), raw]
                 if yolo:
                     cmd.append("--yolo")
+                if full:
+                    cmd.append("--full")
                 r = subprocess.run(cmd, capture_output=True, text=True,
                                    cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
                 line = [ln for ln in r.stdout.splitlines() if ln.startswith("{")]
@@ -208,7 +271,7 @@ def stress(video: str, cameras: list[int], seconds: float, yolo: bool, loops: li
 def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "_one":
         mode, n, secs, raw = sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
-        print(json.dumps(asyncio.run(_one(mode, n, secs, raw, "--yolo" in sys.argv))))
+        print(json.dumps(asyncio.run(_one(mode, n, secs, raw, "--yolo" in sys.argv, "--full" in sys.argv))))
         return
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -219,13 +282,14 @@ def main() -> None:
     s.add_argument("--cameras", type=int, nargs="+", default=[1, 4, 8])
     s.add_argument("--seconds", type=float, default=30)
     s.add_argument("--yolo", action="store_true")
+    s.add_argument("--full", action="store_true", help="every per-sample stage, not only YOLO")
     s.add_argument("--loops", nargs="+", default=["python", "rust"])
     args = ap.parse_args()
     if args.cmd == "agreement":
         for r in agreement(args.videos):
             print(json.dumps(r))
     else:
-        stress(args.video, args.cameras, args.seconds, args.yolo, args.loops)
+        stress(args.video, args.cameras, args.seconds, args.yolo, args.loops, args.full)
 
 
 if __name__ == "__main__":

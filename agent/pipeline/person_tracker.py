@@ -5,6 +5,7 @@ import numpy as np
 from sv_vendor import ByteTrack, Detections
 from sv_vendor.smoother import DetectionsSmoother
 
+from nwaccel import rust
 from pose_detector import PersonPose
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,14 @@ class PersonTracker:
         # lost_track_buffer plays the ttl_seconds role but is frame-COUNTS,
         # not seconds (upstream: max_time_lost = int(frame_rate / 30.0 *
         # lost_track_buffer)) — so convert via frame_rate.
+        nw = rust()
+        # nwframe.Tracker: the same ByteTrack + 3-frame smoother, in Rust.
+        self._rust = nw.Tracker(
+            minimum_matching_threshold=iou_threshold,
+            lost_track_buffer=round(ttl_seconds * frame_rate),
+            frame_rate=frame_rate,
+            smooth_length=3,
+        ) if nw is not None else None
         self._bytetrack = ByteTrack(
             minimum_matching_threshold=iou_threshold,
             lost_track_buffer=round(ttl_seconds * frame_rate),
@@ -70,6 +79,8 @@ class PersonTracker:
         self._sequence_states_last_seen.clear()
 
     def update(self, poses: list[PersonPose], now: float) -> list[Track]:
+        if self._rust is not None:
+            return self._update_rust(poses, now)
         if not poses:
             self._bytetrack.update_with_detections(Detections.empty())
             self._prune_sequence_states(now)
@@ -107,6 +118,27 @@ class PersonTracker:
                 last_seen_at=now,
             ))
 
+        self._prune_sequence_states(now)
+        return tracks
+
+    def _update_rust(self, poses: list[PersonPose], now: float) -> list[Track]:
+        if not poses:
+            self._rust.update(np.zeros((0, 4)), np.zeros(0), smooth=False)
+            self._prune_sequence_states(now)
+            return []
+        xyxy = np.array([[p.bbox.x1, p.bbox.y1, p.bbox.x2, p.bbox.y2] for p in poses], dtype=np.float64).reshape(-1, 4)
+        boxes, _, ids = self._rust.update(xyxy, np.ones(len(poses), dtype=np.float64))
+        tracks: list[Track] = []
+        for (tx1, ty1, tx2, ty2), track_id in zip(boxes, ids):
+            track_id = int(track_id)
+            if track_id not in self._sequence_states:
+                self._sequence_states[track_id] = self.sequence_state_factory()
+            self._sequence_states_last_seen[track_id] = now
+            pose = min(
+                poses,
+                key=lambda p: abs(p.bbox.x1 - tx1) + abs(p.bbox.y1 - ty1) + abs(p.bbox.x2 - tx2) + abs(p.bbox.y2 - ty2),
+            )
+            tracks.append(Track(track_id=track_id, pose=pose, sequence_state=self._sequence_states[track_id], last_seen_at=now))
         self._prune_sequence_states(now)
         return tracks
 

@@ -113,8 +113,14 @@ def test_intrusion_matches_editor_drawn_zone():
     from yolo_detector import YoloDetection
     cfg = _cam(["intrusion"], zones=[{"name": "yard", "points": [[0, 0], [0.5, 0], [0.5, 1], [0, 1]]}])
     det = YoloDetection(coco_class="person", confidence=0.9, bbox=BoundingBox(100, 300, 160, 420, "person"))
-    with pytest.raises(IndexError):      # raw fractions crashed the zone check
-        decide([det], cfg, 0.75, 0.35)
+    # Raw fractions: the Python zone check crashed, the Rust one matches nothing.
+    from nwaccel import rust
+    if rust() is None:
+        with pytest.raises(IndexError):
+            decide([det], cfg, 0.75, 0.35)
+    else:
+        raw = decide([det], cfg, 0.75, 0.35)
+        assert all(e.event_type != "intrusion" for e in raw.events)
     import dataclasses
     px = dataclasses.replace(cfg, detection_zones=scale_zones(cfg.detection_zones, 1280, 720))
     d = decide([det], px, 0.75, 0.35)

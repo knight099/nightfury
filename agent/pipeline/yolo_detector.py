@@ -7,6 +7,7 @@ import numpy as np
 
 from config import config
 from models import EDGE_ONLY_EVENT_TYPES, BoundingBox, CameraConfig, DetectedEvent
+from nwaccel import inference, rust
 from sv_vendor import Detections, PolygonZone, Position
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,9 @@ def point_in_polygon(x: float, y: float, points: list) -> bool:
     Kept — still used by camera_worker.py::_zone_for_bbox for the
     pose/step-sequence zone lookup, which is out of scope for this
     refactor (see Task 5 of the supervision-tracking-refactor plan)."""
+    nw = rust()
+    if nw is not None:
+        return len(points) >= 3 and nw.point_in_polygon(float(x), float(y), [(float(p[0]), float(p[1])) for p in points])
     if len(points) < 3:
         return False
     inside = False
@@ -66,6 +70,12 @@ def _get_polygon_zone(zone: dict) -> "PolygonZone | None":
     if len(points) < 3:
         return None
     key = tuple(tuple(p) for p in points)
+    nw = rust()
+    if nw is not None:
+        rkey = ("rust",) + key
+        if rkey not in _polygon_zone_cache:
+            _polygon_zone_cache[rkey] = nw.PolygonZone([(float(p[0]), float(p[1])) for p in points], ["CENTER"])
+        return _polygon_zone_cache[rkey]
     if key not in _polygon_zone_cache:
         polygon = np.array(points, dtype=np.float32)
         # Position.CENTER, not PolygonZone's default BOTTOM_CENTER: the
@@ -81,6 +91,13 @@ def _get_polygon_zone(zone: dict) -> "PolygonZone | None":
 
 
 def _zone_containing(bbox: BoundingBox, zones: list) -> str | None:
+    if rust() is not None:
+        xyxy = np.array([[bbox.x1, bbox.y1, bbox.x2, bbox.y2]], dtype=np.float64)
+        for zone in zones:
+            pz = _get_polygon_zone(zone)
+            if pz is not None and pz.trigger(xyxy)[0]:
+                return zone.get("name", "unnamed")
+        return None
     single = Detections(
         xyxy=np.array([[bbox.x1, bbox.y1, bbox.x2, bbox.y2]], dtype=np.float32),
         confidence=np.array([1.0], dtype=np.float32),
@@ -230,6 +247,22 @@ class YoloDetector:
         self.available = False
         self.session = None
         self.input_name = None
+        self.engine = None
+        self.backend = "python"
+        nw = inference()
+        if nw is not None:
+            try:
+                self.engine = nw.Detector(
+                    config.yolo_model_path, "detect", input_size=config.yolo_input_size,
+                    max_batch=config.yolo_max_batch,
+                    score_threshold=YOLO_SCORE_THRESHOLD,
+                )
+                self.available = True
+                self.backend = "rust"
+                logger.info(f"YOLO model loaded from {config.yolo_model_path} (Rust engine, batch {self.engine.max_batch})")
+                return
+            except Exception as e:
+                logger.warning(f"Rust YOLO engine failed ({e}); using onnxruntime from Python")
         try:
             import onnxruntime as ort
             self.session = ort.InferenceSession(
@@ -252,6 +285,19 @@ class YoloDetector:
         silently dropped."""
         if not self.available:
             return []
+        if self.engine is not None:
+            try:
+                return [
+                    YoloDetection(
+                        coco_class=(name := COCO_CLASSES[int(r[5])] if 0 <= int(r[5]) < len(COCO_CLASSES) else "unknown"),
+                        confidence=float(r[4]),
+                        bbox=BoundingBox(x1=int(r[0]), y1=int(r[1]), x2=int(r[2]), y2=int(r[3]), label=name),
+                    )
+                    for r in self.engine.detect(frame)
+                ]
+            except Exception as e:
+                logger.warning(f"YOLO inference failed: {e}")
+                return None
         try:
             size = config.yolo_input_size
             letterboxed, scale, pad_x, pad_y = self._letterbox(frame, size)

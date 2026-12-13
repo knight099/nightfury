@@ -50,12 +50,20 @@
 - Auto-reconnect on stream drop: 5 attempts with exponential backoff (5s, 10s, 15s, 20s, 25s)
 - After max reconnects → mark camera "error" via heartbeat, stop trying
 
-### Frame loop: Rust or Python (`frame_source.py`)
-- `FRAME_LOOP` = `auto` (Rust when `nwframe` is installed) | `rust` | `python`. Both loops do the same thing: read every decoded frame, keep the clip window, gate on motion, sample; YOLO and everything after only see sampled frames
-- `nwframe/` (Rust, PyO3): one thread per camera, GIL released while waiting. Build: `pip install maturin && pip install ./nwframe` (or `maturin develop --release` inside `nwframe/`); tests: `cargo test --release`
-- Rust clip ring: last 6 s as YUV 4:2:0 (`CLIP_FORMAT=yuv420p`) or JPEG (`CLIP_FORMAT=jpeg`, `CLIP_JPEG_QUALITY`); `event_packager` asks the ring for its FFmpeg input (`get_clip_input`)
-- Python ring holds `RING_BUFFER_SECONDS` of raw frames: ~800 MB a camera at 720p/10 fps — the Rust loop uses ~90 MB
-- Measure: `python -m tools.frame_loop_bench agreement <videos>` (motion agreement) and `... stress <video> --cameras 1 8 16 [--yolo]`
+### Rust stages (`nwframe/`, Python kept as fallback)
+- `FRAME_LOOP` = `auto` (Rust when `nwframe` is installed) | `rust` | `python` (`frame_source.py`). Both loops read every decoded frame, keep the clip window, gate on motion and sample; YOLO and everything after see only sampled frames. Each source waits on its own thread (`_reader`), not on asyncio's shared executor
+- `RUST_STAGES` = `auto` | `off` (`nwaccel.py`) covers the per-sample stages:
+  - `yolo_detector.YoloDetector` / `pose_detector.PoseDetector` use `nwframe.Detector`: one engine per model, one shared onnxruntime thread pool, one run at a time, requests batched across cameras (`YOLO_MAX_BATCH`), no busy-wait spinning (`NWFRAME_ORT_SPIN=1` to allow it). `.backend` says which path runs
+  - `person_tracker` / `footfall` use `nwframe.Tracker` (ByteTrack + smoother) and `nwframe.LineCounter`. Zone checks use `nwframe.PolygonZone` / `nwframe.point_in_polygon`. Pose labels and `lying` come from the engine
+  - Snapshots (`event_packager._snapshot`) and the live frame / vision JPEG (`camera_worker`) use `nwframe.annotate_webp` / `encode_webp` / `encode_jpeg`
+  - `reid.stripes_vector` uses `nwframe.stripes_vector` (`stripes_vector_py` is the Python one)
+- The models are batch-dynamic (`tools/dynamic_batch.py`; needs `pip install onnx`). Re-run it after re-exporting a model, or the engine runs one frame at a time
+- Build: `pip install maturin && pip install ./nwframe` (or `maturin develop --release` inside `nwframe/`); tests: `cargo test --release` and `tests/test_rust_stages.py`
+- Rust clip ring: last 6 s as YUV 4:2:0 (`CLIP_FORMAT=yuv420p`) or JPEG (`CLIP_FORMAT=jpeg`, `CLIP_JPEG_QUALITY`). The Python ring holds `RING_BUFFER_SECONDS` of raw frames, ~800 MB a camera at 720p/10 fps
+- Measure:
+  - `python -m tools.rust_parity <videos>`: Rust vs Python outputs and timings
+  - `python -m tools.frame_loop_bench agreement <videos>`: motion agreement
+  - `python -m tools.frame_loop_bench stress <video> --cameras 1 8 16 [--yolo | --full]`
 
 ### Motion Detection
 - Gate ALL Gemini calls behind motion detection — no motion = no API call = no cost

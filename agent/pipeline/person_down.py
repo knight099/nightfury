@@ -45,6 +45,9 @@ def torso_tilt(keypoints, min_conf: float) -> float | None:
 
 
 def is_lying(pose, min_conf: float = 0.3) -> bool:
+    pre = getattr(pose, "lying", None)
+    if pre is not None and min_conf == config.pose_keypoint_confidence:
+        return pre  # worked out by the Rust pose engine
     b = pose.bbox
     w, h = b.x2 - b.x1, b.y2 - b.y1
     if w <= 0 or h <= 0:

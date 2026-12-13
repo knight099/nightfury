@@ -102,6 +102,17 @@ class AppearanceDescriber:
 
 
 def stripes_vector(crop: np.ndarray) -> np.ndarray:
+    try:
+        from nwaccel import rust
+        nw = rust()
+    except ImportError:  # tools that import reid without the pipeline config
+        nw = None
+    if nw is not None and crop.ndim == 3 and crop.shape[2] == 3 and crop.size:
+        return nw.stripes_vector(np.ascontiguousarray(crop, dtype=np.uint8))
+    return stripes_vector_py(crop)
+
+
+def stripes_vector_py(crop: np.ndarray) -> np.ndarray:
     img = cv2.resize(crop, (CROP_W, CROP_H), interpolation=cv2.INTER_AREA)
     # Central 70% of the width: the box edges are mostly background.
     m = int(CROP_W * 0.15)

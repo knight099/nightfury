@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -37,6 +38,16 @@ except ImportError:  # pragma: no cover - depends on the build
     nwframe = None
 
 CLIP_SECONDS = 5  # event_packager cuts 5 s before the event
+
+
+def _reader() -> ThreadPoolExecutor:
+    """One thread per camera for the blocking wait on its next frame/sample.
+
+    asyncio.to_thread would put that wait (up to a second, all the time) on
+    the shared default executor (cpu + 4 threads), where with several
+    cameras it starves the YOLO / encode calls that need those threads.
+    """
+    return ThreadPoolExecutor(max_workers=1, thread_name_prefix="nw-frames")
 
 
 def rust_available() -> bool:
@@ -63,6 +74,7 @@ class PythonFrameSource:
         self.frame_sampler = FrameSampler(idle_fps=idle_fps, active_fps=active_fps)
         self.frames_processed = 0
         self.last_frame: np.ndarray | None = None
+        self._reader = _reader()
 
     def restart(self) -> None:
         """After a reconnect: the motion reference is from another stream."""
@@ -71,7 +83,7 @@ class PythonFrameSource:
     async def next_sample(self) -> np.ndarray | None:
         """The next frame the sampler keeps; None when the stream ended."""
         while True:
-            frame = await asyncio.to_thread(self.stream.read_frame)
+            frame = await asyncio.get_running_loop().run_in_executor(self._reader, self.stream.read_frame)
             if frame is None:
                 return None
             self.frames_processed += 1
@@ -92,7 +104,7 @@ class PythonFrameSource:
         return self.frame_sampler.state
 
     def close(self) -> None:
-        pass
+        self._reader.shutdown(wait=False)
 
 
 class RustClipBuffer:
@@ -133,6 +145,7 @@ class RustFrameSource:
         self._frames_before = 0  # frames of loops replaced by a reconnect
         self._load_factor = 1.0
         self.ring_buffer = RustClipBuffer(self)
+        self._reader = _reader()
 
     def _open(self) -> None:
         proc = self.stream.process
@@ -158,7 +171,7 @@ class RustFrameSource:
         if self.loop is None:
             self._open()
         while True:
-            got = await asyncio.to_thread(self.loop.next_sample, 1.0)
+            got = await asyncio.get_running_loop().run_in_executor(self._reader, self.loop.next_sample, 1.0)
             if got is not None:
                 return got[0]
             if self.loop.eof:
@@ -193,6 +206,7 @@ class RustFrameSource:
     def close(self) -> None:
         if self.loop is not None:
             self.loop.close()
+        self._reader.shutdown(wait=False)
 
 
 def make_source(stream, idle_fps: float, active_fps: float, mode: str | None = None):

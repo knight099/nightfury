@@ -12,6 +12,7 @@ from gcs_uploader import GCSUploader
 from api_client import EVENT_SCHEMA_VERSION, ApiClient
 from event_outbox import EventOutbox, OutboxSender, get_outbox
 from models import CameraConfig, DetectedEvent
+from nwaccel import rust
 from reid import get_describer
 from ring_buffer import RingBuffer
 
@@ -46,8 +47,7 @@ class EventPackager:
         date_path = timestamp.strftime("%Y/%m/%d")
         base_path = f"{camera_config.org_id}/{date_path}/{camera_config.camera_id}/{event_id}"
 
-        annotated = self._annotate_frame(frame, event)
-        ok, snapshot = cv2.imencode(".webp", annotated, [cv2.IMWRITE_WEBP_QUALITY, 85])
+        snapshot, ok = await asyncio.to_thread(self._snapshot, frame, event)
         clip_bytes = await self._cut_clip(ring_buffer)
 
         payload = {
@@ -68,14 +68,14 @@ class EventPackager:
             "ai_model": event.ai_model or config.gemini_model,
         }
         if camera_config.reid:
-            # From the clean frame, before the boxes are drawn on it.
+            # From the clean frame (the snapshot drew on a copy).
             appearance = get_describer().describe(frame, event.bounding_boxes)
             if appearance:
                 payload["appearance"] = appearance
         try:
             await self.outbox.put(
                 event_id, camera_config.camera_id, base_path, payload,
-                snapshot.tobytes() if ok else None, clip_bytes,
+                snapshot if ok else None, clip_bytes,
             )
         except Exception as e:
             logger.error(f"[{camera_config.name}] could not persist event locally: {e}")
@@ -90,6 +90,16 @@ class EventPackager:
         elif result == "retry":
             logger.info(f"[{camera_config.name}] Event {event_id} queued in outbox for retry")
         return event_id
+
+    def _snapshot(self, frame: np.ndarray, event: DetectedEvent) -> tuple[bytes | None, bool]:
+        """The frame with the event's boxes drawn, as WebP q85."""
+        nw = rust()
+        if nw is not None:
+            boxes = [(int(b.x1), int(b.y1), int(b.x2), int(b.y2), f"{b.label} {event.confidence:.0%}")
+                     for b in event.bounding_boxes]
+            return nw.annotate_webp(frame, boxes, 85.0), True
+        ok, buf = cv2.imencode(".webp", self._annotate_frame(frame, event), [cv2.IMWRITE_WEBP_QUALITY, 85])
+        return (buf.tobytes() if ok else None), ok
 
     def _annotate_frame(self, frame: np.ndarray, event: DetectedEvent) -> np.ndarray:
         """Draw bounding boxes and labels on frame."""

@@ -26,4 +26,7 @@ def cross_product(anchors: np.ndarray, vector: Vector) -> np.ndarray:
         ]
     )
     vector_start = np.array([vector.start.x, vector.start.y])
-    return np.cross(vector_at_zero, anchors - vector_start)
+    rel = anchors - vector_start
+    # z of the 2-D cross product, written out: numpy 2.x removed np.cross
+    # for 2-element vectors (it raised on every footfall update).
+    return vector_at_zero[0] * rel[..., 1] - vector_at_zero[1] * rel[..., 0]

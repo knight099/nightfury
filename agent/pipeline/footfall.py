@@ -33,6 +33,7 @@ import logging
 from dataclasses import dataclass
 
 import numpy as np
+from nwaccel import rust
 from sv_vendor import ByteTrack, Detections, LineZone, Point, Position
 from sv_vendor.smoother import DetectionsSmoother
 
@@ -63,6 +64,18 @@ class FootfallCounter:
 
     def __init__(self, lines: list[CountingLine]):
         self.lines = lines
+        nw = rust()
+        if nw is not None:
+            # nwframe: the same ByteTrack + smoother + LineZone, in Rust.
+            self._rust = nw.Tracker(smooth_length=3)
+            self._zones = {
+                line.name: nw.LineCounter(float(line.x1), float(line.y1), float(line.x2), float(line.y2),
+                                          ["BOTTOM_CENTER"], 1)
+                for line in lines
+            }
+            self._last_totals = {name: {"in": 0, "out": 0} for name in self._zones}
+            return
+        self._rust = None
         self._bytetrack = ByteTrack()
         self._smoother = DetectionsSmoother(length=3)
         self._zones = {
@@ -88,6 +101,16 @@ class FootfallCounter:
         ``person_boxes`` are objects with x1/y1/x2/y2 attributes.
         """
         if not self.lines:
+            return
+        if self._rust is not None:
+            if not person_boxes:
+                self._rust.update(np.zeros((0, 4)), np.zeros(0), smooth=False)
+                return
+            xyxy = np.array([[b.x1, b.y1, b.x2, b.y2] for b in person_boxes], dtype=np.float64).reshape(-1, 4)
+            boxes, _, ids = self._rust.update(xyxy, np.ones(len(person_boxes), dtype=np.float64))
+            if len(ids):
+                for zone in self._zones.values():
+                    zone.trigger(boxes, ids)
             return
         if not person_boxes:
             self._bytetrack.update_with_detections(Detections.empty())

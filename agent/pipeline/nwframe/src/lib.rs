@@ -6,6 +6,12 @@
 //! never taken per frame; it is released while Python waits for a sample.
 
 pub mod core;
+pub mod detect;
+pub mod encode;
+pub mod reid;
+pub mod track;
+#[cfg(feature = "python")]
+mod py_ai;
 
 #[cfg(feature = "python")]
 mod py {
@@ -307,6 +313,7 @@ mod py {
     fn nwframe(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_class::<FrameLoop>()?;
         m.add_class::<PyMotion>()?;
+        crate::py_ai::register(m)?;
         Ok(())
     }
 }

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from config import config
 from models import BoundingBox
+from nwaccel import inference, rust
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,9 @@ class PersonPose:
     bbox: BoundingBox
     keypoints: list  # list[tuple[float, float, float]], (x, y, confidence) x 17, COCO order
     label: str = "unknown"
+    # person_down.is_lying at pose_keypoint_confidence, filled in by the
+    # Rust engine (None = work it out in Python).
+    lying: bool | None = None
 
 
 def _kp(keypoints, name, min_confidence):
@@ -119,6 +123,9 @@ def classify_pose(keypoints, min_confidence: float = 0.3) -> str:
     Priority order avoids ambiguous double-fires: reaching > bending > crouching > sitting > standing.
     Returns "unknown" if no rule has enough visible keypoints to fire.
     """
+    nw = rust()
+    if nw is not None and len(keypoints) == NUM_KEYPOINTS:
+        return nw.classify_pose([tuple(map(float, k)) for k in keypoints], float(min_confidence))
     if _is_reaching(keypoints, min_confidence):
         return "reaching"
 
@@ -152,6 +159,23 @@ class PoseDetector:
         self.available = False
         self.session = None
         self.input_name = None
+        self.engine = None
+        self.backend = "python"
+        nw = inference()
+        if nw is not None:
+            try:
+                self.engine = nw.Detector(
+                    config.pose_model_path, "pose", input_size=config.pose_input_size,
+                    max_batch=config.yolo_max_batch,
+                    score_threshold=POSE_NMS_SCORE_THRESHOLD, iou_threshold=POSE_NMS_IOU_THRESHOLD,
+                    keypoint_confidence=config.pose_keypoint_confidence,
+                )
+                self.available = True
+                self.backend = "rust"
+                logger.info(f"Pose model loaded from {config.pose_model_path} (Rust engine)")
+                return
+            except Exception as e:
+                logger.warning(f"Rust pose engine failed ({e}); using onnxruntime from Python")
         try:
             import onnxruntime as ort
             self.session = ort.InferenceSession(
@@ -169,6 +193,22 @@ class PoseDetector:
     def detect(self, frame):
         if not self.available:
             return []
+        if self.engine is not None:
+            try:
+                rows = self.engine.detect(frame)
+            except Exception as e:
+                logger.warning(f"Pose inference failed: {e}")
+                return None
+            labels = rust().POSE_LABELS
+            return [
+                PersonPose(
+                    bbox=BoundingBox(x1=int(r[0]), y1=int(r[1]), x2=int(r[2]), y2=int(r[3]), label="person"),
+                    keypoints=[(float(r[5 + k * 3]), float(r[6 + k * 3]), float(r[7 + k * 3])) for k in range(NUM_KEYPOINTS)],
+                    label=labels[int(r[5 + NUM_KEYPOINTS * 3])],
+                    lying=bool(r[6 + NUM_KEYPOINTS * 3]),
+                )
+                for r in rows
+            ]
         size = config.pose_input_size
         letterboxed, scale, pad_x, pad_y = self._letterbox(frame, size)
         blob = self._preprocess(letterboxed)
