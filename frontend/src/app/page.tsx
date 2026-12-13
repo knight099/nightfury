@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { Aperture, ArrowRight, Check, X } from "lucide-react";
+import { Aperture, ArrowRight, Check, ChevronDown, X } from "lucide-react";
+import { SceneLoader } from "@/components/landing/SceneLoader";
+import { Counter, Reveal, ScrollLine, SplitWords, Tilt } from "@/components/landing/Motion";
 
 /**
  * Landing page.
@@ -15,6 +17,11 @@ import { Aperture, ArrowRight, Check, X } from "lucide-react";
  * the system flags, mint for "handled", everything else greys on #0b0e13.
  * Every claim on this page has to be true of the shipped product. If a
  * feature changes, change the sentence.
+ *
+ * Behind the copy sits one fixed 3D scene (components/landing/NightScene):
+ * the building at night, its cameras, the box, and the rare event package
+ * rising out. Scrolling flies the camera through it; sections are glass so
+ * the scene stays visible.
  */
 
 const GOLD = "#ffca64";
@@ -26,10 +33,14 @@ const PANEL = "#10141b";
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[#0b0e13] text-[#eff3f8] font-sans antialiased selection:bg-[#ffca64]/30">
+    <div className="relative min-h-screen bg-[#0b0e13] text-[#eff3f8] font-sans antialiased selection:bg-[#ffca64]/30">
+      <SceneLoader />
+      <div aria-hidden className="nw-scrim pointer-events-none fixed inset-0 z-0 hidden lg:block" />
+      <div className="relative z-10">
       <Nav />
       <main>
         <Hero />
+        <Numbers />
         <OneNight />
         <WhatLeaves />
         <Install />
@@ -37,6 +48,7 @@ export default function LandingPage() {
         <Pilot />
       </main>
       <Footer />
+      </div>
     </div>
   );
 }
@@ -66,7 +78,7 @@ function PrimaryLink({ href, children }: { href: string; children: React.ReactNo
 
 function Nav() {
   return (
-    <header className="border-b" style={{ borderColor: EDGE }}>
+    <header className="nw-glass sticky top-0 z-30 border-b" style={{ borderColor: EDGE }}>
       <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between px-6">
         <Link href="/" aria-label="Nightwatch home">
           <Brand />
@@ -86,16 +98,29 @@ function Nav() {
 
 function Hero() {
   return (
-    <section className="mx-auto grid max-w-[1120px] gap-14 px-6 pb-24 pt-20 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:pt-28">
+    <section className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-[1120px] gap-14 px-6 pb-24 pt-16 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
       <div>
-        <h1 className="font-heading text-[42px] font-bold leading-[1.04] tracking-[-0.035em] sm:text-[58px]">
-          Somebody should be watching the cameras at 2am.
+        <Reveal>
+          <p className="mb-6 inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[12px]" style={{ borderColor: "#3a4554", color: MINT }}>
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#64e6c2] opacity-60" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#64e6c2]" />
+            </span>
+            watching 8 cameras · 0 frames uploaded
+          </p>
+        </Reveal>
+        <h1 className="font-heading text-[42px] font-bold leading-[1.04] tracking-[-0.035em] sm:text-[62px]">
+          <SplitWords text="Somebody should be watching the cameras at" />
+          <SplitWords text="2am." className="nw-shimmer" />
         </h1>
+        <Reveal delay={350}>
         <p className="mt-6 max-w-[34rem] text-[17px] leading-[1.65]" style={{ color: QUIET }}>
           Nightwatch is a small box on your network. It watches the cameras you already have and
           messages your duty manager when something needs a person, with a photo and a short note
           on what it saw. The video itself stays in your building.
         </p>
+        </Reveal>
+        <Reveal delay={500}>
         <div className="mt-9 flex flex-wrap items-center gap-5">
           <PrimaryLink href="/login">
             Book a pilot <ArrowRight size={16} aria-hidden />
@@ -107,8 +132,16 @@ function Hero() {
         <p className="mt-10 text-[13px]" style={{ color: DIM }}>
           Works with CP Plus, Hikvision, Dahua, Uniview, Axis, TP-Link VIGI, and anything else that speaks RTSP.
         </p>
+        </Reveal>
       </div>
-      <Phone />
+      <Reveal from="zoom" delay={250}>
+        <Tilt className="mx-auto w-full max-w-[340px] lg:mx-0 lg:ml-auto">
+          <Phone />
+        </Tilt>
+      </Reveal>
+      <a href="#numbers" aria-label="Scroll down" className="nw-scrollcue absolute bottom-6 left-1/2 hidden -translate-x-1/2 lg:block" style={{ color: QUIET }}>
+        <ChevronDown size={22} />
+      </a>
     </section>
   );
 }
@@ -116,8 +149,8 @@ function Hero() {
 /** The thing a customer actually gets: one message, three buttons. */
 function Phone() {
   return (
-    <div className="mx-auto w-full max-w-[340px] lg:mx-0 lg:justify-self-end">
-      <div className="rounded-[34px] border p-2.5 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8)]" style={{ borderColor: "#2b3440", background: "#0e1217" }}>
+    <div className="w-full">
+      <div className="rounded-[34px] border p-2.5 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.9),0_0_60px_-20px_rgba(255,202,100,0.25)]" style={{ borderColor: "#2b3440", background: "#0e1217" }}>
         <div className="overflow-hidden rounded-[26px]" style={{ background: "#121820" }}>
           <div className="flex items-center justify-between px-5 pb-2 pt-3 text-[12px] font-medium" style={{ color: QUIET }}>
             <span className="font-mono">02:47</span>
@@ -182,6 +215,32 @@ function SnapshotSketch() {
   );
 }
 
+/* ----------------------------------------------------------------- numbers */
+
+const NUMBERS: { n: number; suffix: string; label: string }[] = [
+  { n: 0, suffix: "", label: "ports to open on your firewall" },
+  { n: 10, suffix: "s", label: "clip per event. No round-the-clock upload" },
+  { n: 6, suffix: "", label: "digits to pair a box to your account" },
+  { n: 30, suffix: " days", label: "pilot on the cameras you already own" },
+];
+
+function Numbers() {
+  return (
+    <section id="numbers" className="border-t" style={{ borderColor: EDGE }}>
+      <div className="mx-auto grid max-w-[1120px] grid-cols-2 gap-px px-6 py-20 md:grid-cols-4">
+        {NUMBERS.map((x, i) => (
+          <Reveal key={x.label} delay={i * 120}>
+            <div className="px-2 py-4">
+              <Counter to={x.n} suffix={x.suffix} className="font-heading text-[44px] font-bold tabular-nums tracking-[-0.04em] sm:text-[56px]" />
+              <p className="mt-1 max-w-[14rem] text-[13.5px] leading-[1.5]" style={{ color: QUIET }}>{x.label}</p>
+            </div>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /* --------------------------------------------------------------- one night */
 
 const LOG: { t: string; text: string; note?: string; tone?: "gold" | "mint" }[] = [
@@ -195,18 +254,20 @@ const LOG: { t: string; text: string; note?: string; tone?: "gold" | "mint" }[] 
 
 function OneNight() {
   return (
-    <section id="night" className="border-t" style={{ borderColor: EDGE, background: PANEL }}>
+    <section id="night" className="nw-glass border-t" style={{ borderColor: EDGE }}>
       <div className="mx-auto grid max-w-[1120px] gap-12 px-6 py-24 lg:grid-cols-[0.8fr_1.2fr]">
-        <div className="lg:sticky lg:top-10 lg:self-start">
+        <Reveal className="lg:sticky lg:top-28 lg:self-start">
           <h2 className="font-heading text-[32px] font-bold leading-[1.1] tracking-[-0.03em]">One night at a shopping centre</h2>
           <p className="mt-4 max-w-sm text-[16px] leading-[1.65]" style={{ color: QUIET }}>
             Most of what cameras see at night is nothing. The useful part is knowing which two
             minutes out of nine hours someone should have looked at.
           </p>
-        </div>
+        </Reveal>
+        <ScrollLine>
         <ol className="relative">
           {LOG.map((e) => (
-            <li key={e.t} className="grid grid-cols-[64px_1fr] gap-5 border-b py-5 first:pt-0 last:border-b-0" style={{ borderColor: EDGE }}>
+            <li key={e.t} data-step className="group relative grid grid-cols-[64px_1fr] gap-5 border-b py-6 first:pt-0 last:border-b-0" style={{ borderColor: EDGE }}>
+              <span aria-hidden className="nw-dot absolute -left-[30px] top-[30px] h-[9px] w-[9px] rounded-full border group-first:top-[6px]" style={{ borderColor: e.tone === "gold" ? GOLD : MINT, color: e.tone === "gold" ? GOLD : MINT }} />
               <time className="pt-[3px] font-mono text-[13px] tabular-nums" style={{ color: e.tone === "gold" ? GOLD : e.tone === "mint" ? MINT : DIM }}>
                 {e.t}
               </time>
@@ -223,6 +284,7 @@ function OneNight() {
             </li>
           ))}
         </ol>
+        </ScrollLine>
       </div>
     </section>
   );
@@ -232,7 +294,8 @@ function OneNight() {
 
 function WhatLeaves() {
   return (
-    <section id="privacy" className="mx-auto max-w-[1120px] px-6 py-24">
+    <section id="privacy" className="mx-auto max-w-[1120px] px-6 py-32">
+      <Reveal>
       <h2 className="max-w-2xl font-heading text-[32px] font-bold leading-[1.1] tracking-[-0.03em]">
         Your footage stays on the box.
       </h2>
@@ -241,9 +304,11 @@ function WhatLeaves() {
         because there isn&apos;t one. When something happens, we get a small package about that one
         moment.
       </p>
+      </Reveal>
 
-      <div className="mt-12 grid gap-px overflow-hidden rounded-xl border md:grid-cols-2" style={{ borderColor: EDGE, background: EDGE }}>
-        <div className="bg-[#0b0e13] p-7">
+      <div className="mt-12 grid gap-5 md:grid-cols-2">
+        <Reveal from="left">
+        <div className="nw-glass nw-card3d h-full rounded-xl border p-7" style={{ borderColor: EDGE }}>
           <h3 className="text-[15px] font-semibold">Stays in your building</h3>
           <ul className="mt-4 space-y-3 text-[15px] leading-[1.55]" style={{ color: "#cfd7e0" }}>
             <li>Every camera&apos;s video, all day and night</li>
@@ -251,7 +316,9 @@ function WhatLeaves() {
             <li>A queue of events on disk if the internet drops, sent when it comes back</li>
           </ul>
         </div>
-        <div className="bg-[#0b0e13] p-7">
+        </Reveal>
+        <Reveal from="right" delay={150}>
+        <div className="nw-glass nw-card3d h-full rounded-xl border p-7" style={{ borderColor: EDGE }}>
           <h3 className="text-[15px] font-semibold">Leaves the building, per event</h3>
           <ul className="mt-4 space-y-3 text-[15px] leading-[1.55]" style={{ color: "#cfd7e0" }}>
             <li>One annotated photo and a 10-second clip</li>
@@ -259,6 +326,7 @@ function WhatLeaves() {
             <li>For a frame the box can&apos;t judge alone, that single frame to an AI model for a second look</li>
           </ul>
         </div>
+        </Reveal>
       </div>
       <p className="mt-5 text-[13.5px]" style={{ color: DIM }}>
         The box only makes outgoing connections. No port forwarding, no VPN into your network, nothing to open on the firewall.
@@ -279,21 +347,26 @@ const SPEC: [string, string][] = [
 
 function Install() {
   return (
-    <section id="install" className="border-t" style={{ borderColor: EDGE }}>
+    <section id="install" className="nw-glass border-t" style={{ borderColor: EDGE }}>
       <div className="mx-auto max-w-[1120px] px-6 py-24">
         <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
-          <div>
+          <Reveal>
             <h2 className="font-heading text-[32px] font-bold leading-[1.1] tracking-[-0.03em]">Installing it takes an afternoon</h2>
             <p className="mt-4 max-w-sm text-[16px] leading-[1.65]" style={{ color: QUIET }}>
               Usually by whoever looks after the building, not an integrator. You keep your cameras, your NVR and your cabling.
             </p>
-          </div>
+          </Reveal>
           <dl>
-            {SPEC.map(([k, v]) => (
-              <div key={k} className="grid gap-2 border-t py-5 sm:grid-cols-[150px_1fr] sm:gap-6" style={{ borderColor: EDGE }}>
-                <dt className="text-[14px] font-semibold">{k}</dt>
+            {SPEC.map(([k, v], i) => (
+              <Reveal key={k} delay={i * 90} from="right">
+              <div className="grid gap-2 border-t py-5 sm:grid-cols-[150px_1fr] sm:gap-6" style={{ borderColor: EDGE }}>
+                <dt className="flex items-center gap-3 text-[14px] font-semibold">
+                  <span className="font-mono text-[12px]" style={{ color: GOLD }}>0{i + 1}</span>
+                  {k}
+                </dt>
                 <dd className="text-[15px] leading-[1.6]" style={{ color: "#cfd7e0" }}>{v}</dd>
               </div>
+              </Reveal>
             ))}
           </dl>
         </div>
@@ -319,11 +392,14 @@ const DOESNT: string[] = [
 
 function WontDo() {
   return (
-    <section className="border-t" style={{ borderColor: EDGE, background: PANEL }}>
-      <div className="mx-auto max-w-[1120px] px-6 py-24">
+    <section className="border-t" style={{ borderColor: EDGE }}>
+      <div className="mx-auto max-w-[1120px] px-6 py-32">
+        <Reveal>
         <h2 className="font-heading text-[32px] font-bold leading-[1.1] tracking-[-0.03em]">What it does, and what it won&apos;t</h2>
-        <div className="mt-10 grid gap-x-16 gap-y-10 md:grid-cols-2">
-          <ul className="space-y-4">
+        </Reveal>
+        <div className="mt-10 grid gap-6 md:grid-cols-2">
+          <Reveal from="zoom">
+          <ul className="nw-glass nw-card3d h-full space-y-4 rounded-xl border p-7" style={{ borderColor: EDGE }}>
             {DOES.map((d) => (
               <li key={d} className="flex gap-3 text-[15.5px] leading-[1.55]" style={{ color: "#dbe2ea" }}>
                 <Check size={17} className="mt-[3px] shrink-0" style={{ color: MINT }} aria-hidden />
@@ -331,7 +407,9 @@ function WontDo() {
               </li>
             ))}
           </ul>
-          <ul className="space-y-4">
+          </Reveal>
+          <Reveal from="zoom" delay={150}>
+          <ul className="nw-glass nw-card3d h-full space-y-4 rounded-xl border p-7" style={{ borderColor: EDGE }}>
             {DOESNT.map((d) => (
               <li key={d} className="flex gap-3 text-[15.5px] leading-[1.55]" style={{ color: "#dbe2ea" }}>
                 <X size={17} className="mt-[3px] shrink-0" style={{ color: DIM }} aria-hidden />
@@ -342,13 +420,16 @@ function WontDo() {
               </li>
             ))}
           </ul>
+          </Reveal>
         </div>
+        <Reveal>
         <p className="mt-12 max-w-[46rem] border-l-2 pl-5 text-[14.5px] leading-[1.65]" style={{ borderColor: EDGE, color: QUIET }}>
           Two things are early, and labelled that way in the app: spotting someone who may be lying
           on the floor, and crowd counts. Matching people across cameras is off unless an owner turns
           it on; it compares what people are wearing, not faces, so two people in the same uniform
           can look alike to it, and it says so next to every match.
         </p>
+        </Reveal>
       </div>
     </section>
   );
@@ -358,21 +439,21 @@ function WontDo() {
 
 function Pilot() {
   return (
-    <section className="border-t" style={{ borderColor: EDGE }}>
-      <div className="mx-auto flex max-w-[1120px] flex-col gap-8 px-6 py-24 md:flex-row md:items-end md:justify-between">
-        <div>
+    <section className="nw-glass border-t" style={{ borderColor: EDGE }}>
+      <div className="mx-auto flex min-h-[70svh] max-w-[1120px] flex-col justify-center gap-8 px-6 py-32 md:flex-row md:items-end md:justify-between">
+        <Reveal>
           <h2 className="max-w-xl font-heading text-[32px] font-bold leading-[1.1] tracking-[-0.03em]">
             Start with the part of the building that worries you most.
           </h2>
           <p className="mt-4 max-w-[34rem] text-[16px] leading-[1.65]" style={{ color: QUIET }}>
             A pilot is twelve cameras for thirty days. Before it starts, you decide what a pass looks like.
           </p>
-        </div>
-        <div className="shrink-0">
+        </Reveal>
+        <Reveal delay={200} className="shrink-0">
           <PrimaryLink href="/login">
             Book a pilot <ArrowRight size={16} aria-hidden />
           </PrimaryLink>
-        </div>
+        </Reveal>
       </div>
     </section>
   );
