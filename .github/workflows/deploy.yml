@@ -44,7 +44,7 @@ jobs:
         working-directory: backend
         run: |
           IMAGE=$AR_HOST/$GCP_PROJECT/$AR_REPO/backend:${{ github.sha }}
-          docker build -t "$IMAGE" .
+          docker build --build-context nwagent=../agent/pipeline/nwagent -t "$IMAGE" .
           docker push "$IMAGE"
           docker tag "$IMAGE" "$AR_HOST/$GCP_PROJECT/$AR_REPO/backend:latest"
           docker push "$AR_HOST/$GCP_PROJECT/$AR_REPO/backend:latest"

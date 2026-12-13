@@ -47,6 +47,11 @@ jobs:
         with:
           python-version: "3.11"
       - run: uv sync --frozen
+      - name: Build and install nwagent (task-agent compiler, Rust)
+        run: |
+          uv pip install --python .venv/bin/python maturin
+          (cd ../agent/pipeline/nwagent && cargo test --release && ../../../backend/.venv/bin/maturin build --release -o dist)
+          uv pip install --python .venv/bin/python ../agent/pipeline/nwagent/dist/*.whl
       - name: App imports
         run: uv run python -c "from app.main import app"
       - name: Migrations apply, roll back and re-apply on an empty database
@@ -68,9 +73,9 @@ jobs:
         run: uv run pytest -q
       - name: Production image builds and boots its imports
         run: |
-          docker build -t nightwatch-backend:ci .
+          docker build --build-context nwagent=../agent/pipeline/nwagent -t nightwatch-backend:ci .
           docker run --rm -e SECRET_KEY -e WORKER_API_KEY -e STREAM_TOKEN_SECRET \
-            nightwatch-backend:ci python -c "from app.main import app"
+            nightwatch-backend:ci python -c "from app.main import app; import nwagent"
 
   pipeline:
     name: Edge pipeline (pytest)

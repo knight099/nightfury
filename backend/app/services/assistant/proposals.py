@@ -166,6 +166,27 @@ class SetupRunProposal(BaseModel):
     camera_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
 
 
+class AgentSpecProposal(BaseModel):
+    """Create/update a task agent, or change its status."""
+
+    action: Literal["save", "status"] = "save"
+    spec: dict | None = None
+    status: Literal["shadow", "live", "paused", "archived"] = "shadow"
+    node_id: uuid.UUID | None = None
+    agent_spec_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def shape(self):
+        if self.action == "save":
+            if self.spec is None:
+                raise ValueError("spec is required")
+            if self.status == "archived":
+                raise ValueError("save with shadow, live or paused")
+        elif self.agent_spec_id is None:
+            raise ValueError("agent_spec_id is required")
+        return self
+
+
 _SCHEMAS = {
     "alert_rule": AssistantAlert,
     "camera_connection": CreateConnectionRequest,
@@ -177,10 +198,12 @@ _SCHEMAS = {
     "node_scan": NodeScan,
     "node_pin": NodePin,
     "setup_run": SetupRunProposal,
+    "agent_spec": AgentSpecProposal,
 }
 
 # Kinds that need a site on the proposal row.
 _NEEDS_SITE = {"camera_connection", "camera_map", "setup_run"}
+# agent_spec "save" needs a site too (checked in create_proposal).
 
 
 def proposal_risk(kind: str, payload: dict) -> str:
@@ -196,6 +219,10 @@ def proposal_risk(kind: str, payload: dict) -> str:
         return "high" if payload.get("mode") == "live" or payload.get("enabled") else "medium"
     if kind in ("node_claim", "setup_run", "node_site"):
         return "medium"
+    if kind == "agent_spec":
+        if payload.get("status") == "live":
+            return "high"
+        return "low" if payload.get("action") == "status" else "medium"
     return "low"
 
 
@@ -309,6 +336,26 @@ def render_summary(kind: str, payload: dict, names: dict[str, str]) -> str:
             + ". Each camera spends one AI call from today's budget; nothing is configured until you approve the results."
         )
 
+    if kind == "agent_spec":
+        if payload.get("action") == "status":
+            agent = names.get(str(payload["agent_spec_id"]), "an agent")
+            what = {
+                "live": "switch it LIVE: its events will alert",
+                "shadow": "switch it to shadow: events are kept, nothing alerts",
+                "paused": "pause it: no box runs it",
+                "archived": "archive it: stopped for good, history kept",
+            }[payload["status"]]
+            return f"Change {agent}: {what}."
+        mode = {
+            "live": "Runs LIVE: its events alert immediately.",
+            "shadow": "Runs in shadow mode: events are recorded but nothing alerts until you switch it live.",
+            "paused": "Saved paused: no box runs it yet.",
+        }[payload["status"]]
+        verb = "Update" if payload.get("agent_spec_id") else "Create"
+        summary = names.get("__agent_summary__", "")
+        where = f" at {site}" if site else ""
+        return f"{verb} task agent{where}. {summary} {mode}"
+
     raise ValueError(f"no summary template for kind: {kind}")
 
 
@@ -333,6 +380,14 @@ async def _resolve_camera_names(ctx: ToolContext, camera_ids: set[uuid.UUID]) ->
     q = scope_to_sites(q, Camera.site_id, ctx.user)
     rows = (await ctx.db.execute(q)).all()
     return {str(row[0]): row[1] for row in rows}
+
+
+def _is_uuid(v: str) -> bool:
+    try:
+        uuid.UUID(str(v))
+        return True
+    except ValueError:
+        return False
 
 
 def _ids(kind: str, payload: dict) -> tuple[set, set, set, set]:
@@ -380,6 +435,24 @@ async def _resolve_names(ctx: ToolContext, kind: str, payload: dict) -> dict[str
         q = select(Agent.id, Agent.machine_id).where(Agent.id.in_(nodes), Agent.org_id == ctx.org_id)
         q = scope_to_sites(q, Agent.site_id, ctx.user)
         names.update({str(i): f"edge box {m[:12]}" for i, m in (await ctx.db.execute(q)).all()})
+    if kind == "agent_spec":
+        from app.models.agent_spec import AgentSpecRow
+        from app.services import agent_specs
+
+        if payload.get("agent_spec_id"):
+            q = select(AgentSpecRow.id, AgentSpecRow.slug).where(
+                AgentSpecRow.id == uuid.UUID(str(payload["agent_spec_id"])),
+                AgentSpecRow.org_id == ctx.org_id,
+            )
+            names.update({str(i): f'agent "{n}"' for i, n in (await ctx.db.execute(q)).all()})
+        if payload.get("action") == "save":
+            plan, issues = agent_specs.compile_spec(payload["spec"])
+            if issues:
+                raise ValueError("Agent spec is invalid: " + "; ".join(
+                    f"{i['path'] or 'spec'}: {i['message']}" for i in issues[:10]))
+            src_ids = {uuid.UUID(x) for x in plan["spec"]["sources"] if _is_uuid(x)}
+            names.update(await _resolve_camera_names(ctx, src_ids))
+            names["__agent_summary__"] = agent_specs.summarise(plan, names)
     if rules:
         q = select(AlertRule.id, AlertRule.name, AlertRule.site_id).where(
             AlertRule.id.in_(rules), AlertRule.org_id == ctx.org_id, AlertRule.deleted_at.is_(None)
@@ -429,6 +502,10 @@ async def create_proposal(
         clean_payload["site_id"] = str(site_id)
     if kind in _NEEDS_SITE and site_id is None:
         raise ValueError("site_id is required")
+    if kind == "agent_spec" and clean_payload.get("action") == "save":
+        if site_id is None:
+            raise ValueError("site_id is required")
+        clean_payload["site_id"] = str(site_id)
     if kind == "node_site":
         site_id = validated.site_id
 
@@ -682,6 +759,22 @@ async def _apply_setup_run(db, user, prop: Proposal) -> uuid.UUID:
     return run.id
 
 
+async def _apply_agent_spec(db, user, prop: Proposal) -> uuid.UUID:
+    from app.services import agent_specs
+
+    body = AgentSpecProposal.model_validate(prop.payload)
+    if body.action == "status":
+        row = await agent_specs.set_status(db, user, body.agent_spec_id, body.status)
+        return row.id
+    if prop.site_id is None:
+        raise HTTPException(status_code=409, detail="Proposal is missing a site")
+    row = await agent_specs.save(
+        db, user, site_id=prop.site_id, spec=body.spec, status=body.status,
+        node_id=body.node_id, agent_spec_id=body.agent_spec_id,
+    )
+    return row.id
+
+
 _APPLIERS = {
     "alert_rule": _apply_alert_rule,
     "camera_connection": _apply_camera_connection,
@@ -693,6 +786,7 @@ _APPLIERS = {
     "node_scan": _apply_node_scan,
     "node_pin": _apply_node_pin,
     "setup_run": _apply_setup_run,
+    "agent_spec": _apply_agent_spec,
 }
 
 

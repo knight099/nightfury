@@ -25,6 +25,7 @@ from app.schemas.event import CreateEventRequest, EventResponse
 from app.schemas.heartbeat import HeartbeatRequest
 from app.services import agent_power, reid
 from app.services import action_dispatcher
+from app.services import agent_specs
 from app.services.alert_service import alert_service
 from app.services.camera_placement import reconcile_site
 from app.services.gcs import sign_gcs_url
@@ -148,7 +149,17 @@ async def ingest_event(
                 db.add_all(sightings)
                 await db.flush()
 
-    alerts_triggered = await alert_service.evaluate_event(event, db)
+    # A task agent's event: its spec must belong to this org; a shadow agent's
+    # events are kept (to judge it) but never alert.
+    task = await agent_specs.spec_for_event(db, camera.org_id, metadata)
+    if metadata.get("agent_spec_id") and task is None:
+        metadata.pop("agent_spec_id", None)
+        event.metadata_extra = metadata
+    if task is not None and task.status != "live":
+        event.metadata_extra = {**metadata, "agent_shadow": True}
+        alerts_triggered = 0
+    else:
+        alerts_triggered = await alert_service.evaluate_event(event, db)
     # Commit before answering: the box deletes the event from its outbox on
     # 201. get_db (scope="function") would also commit before the response;
     # committing here keeps the order explicit at the one route it matters most.
@@ -255,8 +266,11 @@ async def list_assignments(
         )
         for camera, tz, org_settings in rows
     ]
+    plans: list[dict] = []
+    if principal.get("kind") == "agent":
+        plans = await agent_specs.plans_for_node(db, agent)
     return AssignmentsResponse(
-        assignments=assignments, assignment_version=assignment_version
+        assignments=assignments, assignment_version=assignment_version, agents=plans
     )
 
 
@@ -448,6 +462,18 @@ async def worker_heartbeat(
             # Placement is an optimisation over an already-working system;
             # a failure here must never cost us the health update.
             logger.warning("placement reconcile failed for agent %s: %s", agent.id, exc)
+
+    if agent is not None:
+        extra = body.model_extra or {}
+        try:
+            if isinstance(extra.get("agents"), list):
+                await agent_specs.record_report(db, agent, extra["agents"])
+            if body.cameras is not None:
+                # Cameras may just have moved between boxes: re-place the
+                # site's task agents on the box that now has their cameras.
+                await agent_specs.sync_site(db, agent.org_id, agent.site_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("task agent sync failed for agent %s: %s", agent.id, exc)
 
     return {"status": "ok"}
 

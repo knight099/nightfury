@@ -44,6 +44,7 @@ from app.ws.events import router as ws_router
 from app.api.health import router as health_router
 from app.api.metrics import router as metrics_router
 from app.api.analytics import router as analytics_router
+from app.api.agent_specs import router as agent_specs_router
 from app.services.alert_escalation import run_escalation_sweep
 from app.services.fleet_health import run_fleet_health_sweep
 from app.services.retention import run_retention_sweep
@@ -286,3 +287,4 @@ app.include_router(ws_router)
 app.include_router(health_router)
 app.include_router(metrics_router)
 app.include_router(analytics_router)
+app.include_router(agent_specs_router)

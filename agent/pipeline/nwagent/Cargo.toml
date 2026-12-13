@@ -1,0 +1,28 @@
+[package]
+name = "nwagent"
+version = "0.1.0"
+edition = "2021"
+description = "Nightwatch agent runtime: declarative agent specs compiled to state machines. Shared by the edge node and the backend (PyO3)."
+publish = false
+
+[lib]
+name = "nwagent"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+python = ["dep:pyo3"]
+default = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10"
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"], optional = true }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

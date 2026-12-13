@@ -37,6 +37,8 @@ SITES_SETTING = "app.site_ids"
 # row from no org to the claimer's, which WITH CHECK on the old row's org
 # would refuse); audit_log has its own deny-to-tenants policy below.
 ORG_TABLES = (
+    "agent_specs",
+    "agent_deployments",
     "sites",
     "cameras",
     "events",

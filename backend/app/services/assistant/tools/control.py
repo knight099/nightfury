@@ -305,3 +305,125 @@ PROPOSE_SETUP_DECL = {
 @register(PROPOSE_SETUP_DECL, min_role="admin")
 async def propose_camera_setup(ctx: ToolContext, site_id: str, camera_ids: list[str]) -> dict:
     return await _propose(ctx, "setup_run", {"camera_ids": camera_ids}, site_id)
+
+
+# ─── Task agents (nwagent specs) ────────────────────────────────────────────
+
+SPEC_HELP = (
+    "Spec object: {agent: 'lowercase-name', sources: [camera ids, or node-local "
+    "mic/sensor ids], zones: {name: {points: [[x,y]...] 0..1}}, lines: {name: {a:[x,y], "
+    "b:[x,y]}}, calibration: {source: {px_per_m}}, timezone, budget: {verify_per_day, "
+    "max_events_per_hour}, rules: [{id, when, severity: low|medium|high|critical, emit?, "
+    "cooldown_s?, record?: {pre_s, post_s}, verify?: {question, below_confidence}}]}. "
+    "`when` is ONE of: {presence:{class, zone?, min_count?, for_s?}}, {absence:{class, for_s}}, "
+    "{zone:{zone, class, event: enter|exit|dwell|occupancy, seconds?, min_count?}}, "
+    "{line_cross:{line, class, direction: in|out|any, count?, window_s?}}, "
+    "{missing_with:{subject, required, for_s?}} (e.g. person without helmet), "
+    "{proximity:{a, b, max_m|max_px, for_s?}}, {speed:{class, min_m_s|min_px_s}}, "
+    "{pose_state:{state, for_s?}}, {pose_sequence:{steps:[...], within_s}}, "
+    "{audio_event:{source, onset?, class?, min_db?}}, "
+    "{sensor_threshold:{sensor, key, op: '>'|'<'|..., value, for_s?}}, "
+    "{count_rate:{class, window_s, min?|max?}}, {schedule:{between:'22:00-06:00', days?}}, "
+    "{event:{name}}, {fuse:{all:[...], within_ms}}, {compare:{decision, evidence, within_s}}, "
+    "{all:[...]}, {any:[...]}, {not:{...}}. Classes are detector labels: person, car, "
+    "truck, forklift, helmet, vest..."
+)
+
+GET_TASK_AGENTS_DECL = {
+    "name": "get_task_agents",
+    "description": (
+        "List task agents (declarative specs running on edge boxes): name, status "
+        "(shadow/live/paused), which box runs them, deployment state, events emitted."
+    ),
+    "parameters": {"type": "object", "properties": {"site_id": {"type": "string"}}},
+}
+
+
+@register(GET_TASK_AGENTS_DECL)
+async def get_task_agents(ctx: ToolContext, site_id: str | None = None) -> dict:
+    from app.api.agent_specs import _with_dep
+    from app.models.agent_spec import AgentSpecRow
+
+    q = select(AgentSpecRow).where(AgentSpecRow.org_id == ctx.org_id, AgentSpecRow.status != "archived")
+    q = scope_to_sites(q, AgentSpecRow.site_id, ctx.user)
+    if site_id:
+        q = q.where(AgentSpecRow.site_id == _uuid(site_id))
+    rows = list((await ctx.db.execute(q.limit(50))).scalars().all())
+    out = await _with_dep(ctx.db, rows)
+    for a in out:
+        a.pop("spec", None)
+    return {"agents": out}
+
+
+CHECK_SPEC_DECL = {
+    "name": "check_agent_spec",
+    "description": "Validate a task-agent spec without saving it. Returns issues with paths, or what it would run. " + SPEC_HELP,
+    "parameters": {
+        "type": "object",
+        "properties": {"spec": {"type": "object"}},
+        "required": ["spec"],
+    },
+}
+
+
+@register(CHECK_SPEC_DECL, min_role="admin")
+async def check_agent_spec(ctx: ToolContext, spec: dict) -> dict:
+    from app.services import agent_specs
+
+    plan, issues = agent_specs.compile_spec(spec)
+    if issues:
+        return {"valid": False, "issues": issues[:20]}
+    return {"valid": True, "summary": agent_specs.summarise(plan, {}), "skills": plan["skills"]}
+
+
+PROPOSE_AGENT_DECL = {
+    "name": "propose_agent",
+    "description": (
+        "Prepare creating (or updating, with agent_spec_id) a task agent that an edge box "
+        "runs: multi-camera rules, PPE, proximity, counts, audio/sensor fusion. Starts in "
+        "shadow mode unless status='live' is explicitly requested. Check it with "
+        "check_agent_spec first. " + SPEC_HELP
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "site_id": {"type": "string"},
+            "spec": {"type": "object"},
+            "status": {"type": "string", "enum": ["shadow", "live", "paused"]},
+            "node_id": {"type": "string", "description": "Only for agents with no camera sources."},
+            "agent_spec_id": {"type": "string", "description": "To update an existing agent."},
+        },
+        "required": ["site_id", "spec"],
+    },
+}
+
+
+@register(PROPOSE_AGENT_DECL, min_role="admin")
+async def propose_agent(
+    ctx: ToolContext, site_id: str, spec: dict, status: str | None = None,
+    node_id: str | None = None, agent_spec_id: str | None = None,
+) -> dict:
+    payload = {
+        "action": "save", "spec": spec, "status": status or "shadow",
+        "node_id": node_id, "agent_spec_id": agent_spec_id,
+    }
+    return await _propose(ctx, "agent_spec", payload, site_id)
+
+
+PROPOSE_AGENT_STATUS_DECL = {
+    "name": "propose_agent_status",
+    "description": "Prepare switching a task agent live, back to shadow, pausing or archiving it.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "agent_spec_id": {"type": "string"},
+            "status": {"type": "string", "enum": ["shadow", "live", "paused", "archived"]},
+        },
+        "required": ["agent_spec_id", "status"],
+    },
+}
+
+
+@register(PROPOSE_AGENT_STATUS_DECL, min_role="admin")
+async def propose_agent_status(ctx: ToolContext, agent_spec_id: str, status: str) -> dict:
+    return await _propose(ctx, "agent_spec", {"action": "status", "agent_spec_id": agent_spec_id, "status": status})

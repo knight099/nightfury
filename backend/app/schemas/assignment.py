@@ -33,3 +33,6 @@ class AssignmentsResponse(BaseModel):
     # what keeps a 25-agent fleet polling every 10s from being expensive.
     # None for the cloud-VM worker path, which has no per-agent version.
     assignment_version: int | None = None
+    # Task agents to run on this node: [{id, status, revision, plan}], the
+    # plan compiled by nwagent (the node re-verifies its hash).
+    agents: list[dict] = []

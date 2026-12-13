@@ -21,6 +21,7 @@ from app.models.chat_message import ChatMessage
 from app.models.device_provision import DeviceProvision
 from app.models.audit_log import AuditLog
 from app.models.proposal import Proposal
+from app.models.agent_spec import AgentDeployment, AgentSpecRow
 
 __all__ = [
     "Base",
@@ -45,4 +46,6 @@ __all__ = [
     "DeviceProvision",
     "AuditLog",
     "Proposal",
+    "AgentSpecRow",
+    "AgentDeployment",
 ]
