@@ -75,6 +75,18 @@ class Agent(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # What the box said about its own power (agent/internal/power): "awake",
+    # "asleep" (the computer is suspending) or "off" (the agent was stopped:
+    # shutdown, reboot, service stop). A heartbeat sets it back to "awake".
+    # Lets the fleet view and the coverage alert say "asleep" instead of
+    # "failed" for a customer's own PC.
+    power_state: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="awake", server_default="awake"
+    )
+    power_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The last sleep the box reported on waking: when it began and how long.
+    last_sleep_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_sleep_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, default="unpaired"
     )

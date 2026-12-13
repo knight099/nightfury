@@ -37,6 +37,12 @@ class FleetAgent(BaseModel):
     load_reason: str | None = None
     event_backlog: int = 0
     event_backlog_oldest_seconds: int | None = None
+    # "awake" | "asleep" | "off", as the box reported it (agent/internal/power),
+    # and the last sleep it reported on waking.
+    power_state: str = "awake"
+    power_changed_at: datetime | None = None
+    last_sleep_from: datetime | None = None
+    last_sleep_seconds: int | None = None
 
     # Derived, so the UI does not have to re-implement the rule that a stale
     # heartbeat means the box is not actually working.

@@ -20,6 +20,7 @@ or ``python``.
 from __future__ import annotations
 
 import asyncio
+import sys
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
@@ -38,6 +39,14 @@ except ImportError:  # pragma: no cover - depends on the build
     nwframe = None
 
 CLIP_SECONDS = 5  # event_packager cuts 5 s before the event
+
+
+def _pipe_source(pipe) -> int:
+    """What nwframe.FrameLoop reads: the fd on Unix, the OS handle on Windows."""
+    if sys.platform == "win32":
+        import msvcrt
+        return msvcrt.get_osfhandle(pipe.fileno())
+    return pipe.fileno()
 
 
 def _reader() -> ThreadPoolExecutor:
@@ -152,7 +161,7 @@ class RustFrameSource:
         if proc is None or proc.stdout is None:
             raise RuntimeError("stream not started")
         self.loop = nwframe.FrameLoop(
-            proc.stdout.fileno(), config.frame_width, config.frame_height,
+            _pipe_source(proc.stdout), config.frame_width, config.frame_height,
             ring_frames=(CLIP_SECONDS + 1) * config.max_decode_fps,
             jpeg_quality=config.clip_jpeg_quality,
             motion_threshold=config.motion_threshold, pixel_threshold=config.motion_pixel_threshold,

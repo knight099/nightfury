@@ -23,7 +23,10 @@ async def main():
         shutdown_event.set()
 
     for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, handle_signal)
+        try:
+            loop.add_signal_handler(sig, handle_signal)
+        except (NotImplementedError, RuntimeError):  # Windows event loops
+            signal.signal(sig, lambda *_: loop.call_soon_threadsafe(handle_signal))
 
     task = asyncio.create_task(supervisor.run())
 

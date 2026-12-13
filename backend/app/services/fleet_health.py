@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.agent import Agent
 from app.models.camera import Camera
 from app.models.organization import Organization
+from app.services import agent_power
 from app.services.camera_placement import reconcile_site
 from app.services.notification_service import notification_service
 
@@ -135,10 +136,17 @@ async def _notify_coverage_gap(
     else:
         detail = "Their cameras have been moved to another appliance and are still covered."
 
-    message = (
-        f"Nightwatch: appliance '{agent.machine_id}' has stopped reporting. "
-        f"{camera_count} camera(s) were assigned to it. {detail}"
-    )
+    why = agent_power.describe(agent)
+    if why:
+        message = (
+            f"Nightwatch: appliance '{agent.machine_id}' has stopped watching: {why}. "
+            f"{camera_count} camera(s) were assigned to it. {detail}"
+        )
+    else:
+        message = (
+            f"Nightwatch: appliance '{agent.machine_id}' has stopped reporting. "
+            f"{camera_count} camera(s) were assigned to it. {detail}"
+        )
 
     for number in contacts:
         try:

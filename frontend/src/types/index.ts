@@ -376,6 +376,11 @@ export interface FleetAgent {
   /** Events persisted on the box, not yet accepted by the backend. */
   event_backlog: number;
   event_backlog_oldest_seconds: number | null;
+  /** "awake" | "asleep" | "off": what the box said about its own power. */
+  power_state: string;
+  power_changed_at: string | null;
+  last_sleep_from: string | null;
+  last_sleep_seconds: number | null;
   /** Heartbeat too old — its capacity does not count toward coverage. */
   is_stale: boolean;
   spare_capacity: number;

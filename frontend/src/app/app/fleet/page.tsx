@@ -270,6 +270,9 @@ function AgentCard({ agent, onUnpin }: { agent: FleetAgent; onUnpin: (cameraId: 
       {backlogText(agent) && (
         <p className="mt-2 text-[11.5px] text-[oklch(85%_0.16_84)]">{backlogText(agent)}</p>
       )}
+      {sleepText(agent) && (
+        <p className="mt-2 text-[11.5px] text-[oklch(85%_0.16_84)]">{sleepText(agent)}</p>
+      )}
       {agent.load_reason && (
         <p className="mt-2 text-[11.5px] text-[oklch(85%_0.16_84)]">{agent.load_reason}</p>
       )}
@@ -302,6 +305,20 @@ function AgentCard({ agent, onUnpin }: { agent: FleetAgent; onUnpin: (cameraId: 
   );
 }
 
+function sleepText(agent: FleetAgent): string | null {
+  if (agent.is_stale && agent.power_state === "asleep") {
+    return "The computer this runs on went to sleep. Its cameras are not being watched until it wakes.";
+  }
+  if (agent.is_stale && agent.power_state === "off") {
+    return "The agent was stopped (shutdown, restart or service stop).";
+  }
+  if (!agent.last_sleep_seconds || !agent.last_sleep_from) return null;
+  const s = agent.last_sleep_seconds;
+  const span = s < 3600 ? `${Math.round(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`;
+  const from = new Date(agent.last_sleep_from).toLocaleString();
+  return `Last asleep ${span} from ${from}; cameras were not watched then.`;
+}
+
 function backlogText(agent: FleetAgent): string | null {
   if (!agent.event_backlog) return null;
   const age = agent.event_backlog_oldest_seconds;
@@ -314,7 +331,7 @@ function LoadBadge({ agent }: { agent: FleetAgent }) {
   // Staleness outranks load: a box that is not reporting is not "ok", whatever
   // its last load reading said.
   const [label, color] = agent.is_stale
-    ? ["not reporting", "oklch(70.4% 0.191 22.216)"]
+    ? [agent.power_state === "asleep" ? "asleep" : agent.power_state === "off" ? "switched off" : "not reporting", "oklch(70.4% 0.191 22.216)"]
     : agent.load_state === "over_capacity"
       ? ["over capacity", "oklch(70.4% 0.191 22.216)"]
       : agent.load_state === "degraded"

@@ -23,6 +23,7 @@ from app.core import edge_protocol
 from app.core.bus import Bus, inbox
 from app.core.bus import bus as default_bus
 from app.core.database import async_session_factory
+from app.services import agent_power
 from app.services.agent_auth import resolve_agent_by_token
 
 logger = logging.getLogger(__name__)
@@ -315,6 +316,14 @@ async def agent_control_socket(websocket: WebSocket):
             if data.get("type") == "heartbeat":
                 # Liveness ping only — real heartbeat reporting stays on
                 # POST /internal/heartbeat (Task 2).
+                continue
+            if data.get("type") == "power":
+                # A customer's own PC going to sleep / being stopped / waking.
+                try:
+                    async with async_session_factory() as db:
+                        await agent_power.record_notice(db, agent_id, data)
+                except Exception:  # noqa: BLE001 — never drop the socket over it
+                    logger.exception("power notice from agent %s not recorded", agent_id)
                 continue
             if data.get("type") == "signal_answer" and isinstance(data.get("request_id"), str):
                 registry.resolve(agent_id, websocket, data["request_id"], data)

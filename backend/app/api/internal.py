@@ -23,7 +23,7 @@ from app.models.organization import Organization
 from app.schemas.assignment import Assignment, AssignmentsResponse
 from app.schemas.event import CreateEventRequest, EventResponse
 from app.schemas.heartbeat import HeartbeatRequest
-from app.services import reid
+from app.services import agent_power, reid
 from app.services import action_dispatcher
 from app.services.alert_service import alert_service
 from app.services.camera_placement import reconcile_site
@@ -401,6 +401,7 @@ async def worker_heartbeat(
 
     if agent is not None:
         agent.last_seen_at = now
+        agent_power.mark_awake(agent, now)
         # Recovery from failover. The fleet-health sweep marks a silent agent
         # "offline", which makes placement treat it as unusable. Without this
         # line that flip is permanent: the box would keep heartbeating, keep

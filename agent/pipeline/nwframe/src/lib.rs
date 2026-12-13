@@ -18,7 +18,25 @@ mod py {
     use std::collections::VecDeque;
     use std::fs::File;
     use std::io::Read;
+    #[cfg(unix)]
     use std::os::fd::{BorrowedFd, RawFd};
+    #[cfg(windows)]
+    use std::os::windows::io::{BorrowedHandle, RawHandle};
+    /// FFmpeg's stdout: a file descriptor on Unix, a HANDLE (as an integer,
+    /// from `msvcrt.get_osfhandle`) on Windows.
+    #[cfg(unix)]
+    type Source = RawFd;
+    #[cfg(windows)]
+    type Source = isize;
+
+    #[cfg(unix)]
+    fn open_source(fd: Source) -> std::io::Result<File> {
+        Ok(File::from(unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned()?))
+    }
+    #[cfg(windows)]
+    fn open_source(h: Source) -> std::io::Result<File> {
+        Ok(File::from(unsafe { BorrowedHandle::borrow_raw(h as RawHandle) }.try_clone_to_owned()?))
+    }
     use std::sync::{Arc, Condvar, Mutex};
     use std::thread;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -154,7 +172,7 @@ mod py {
                             clip_format="yuv420p"))]
         #[allow(clippy::too_many_arguments)]
         fn new(
-            fd: RawFd, width: usize, height: usize, ring_frames: usize, jpeg_quality: u8, motion_threshold: f64,
+            fd: Source, width: usize, height: usize, ring_frames: usize, jpeg_quality: u8, motion_threshold: f64,
             pixel_threshold: u8, idle_fps: f64, active_fps: f64, no_motion_timeout: f64, clip_format: &str,
         ) -> PyResult<Self> {
             let clip = match clip_format {
@@ -163,7 +181,7 @@ mod py {
                 other => return Err(pyo3::exceptions::PyValueError::new_err(format!("clip_format {other}: yuv420p or jpeg"))),
             };
             // Our own copy of the descriptor: Python may close its file object.
-            let src = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned()?;
+            let src = open_source(fd)?;
             let shared = Arc::new(Shared {
                 state: Mutex::new(State {
                     samples: VecDeque::with_capacity(QUEUE),
@@ -184,7 +202,7 @@ mod py {
             let sampler = Sampler::new(idle_fps, active_fps, no_motion_timeout);
             thread::Builder::new()
                 .name("nwframe".into())
-                .spawn(move || run(s2, File::from(src), width, height, motion, sampler, jpeg_quality, ring_frames > 0, clip))?;
+                .spawn(move || run(s2, src, width, height, motion, sampler, jpeg_quality, ring_frames > 0, clip))?;
             Ok(FrameLoop { shared, width, height, clip_format: clip })
         }
 

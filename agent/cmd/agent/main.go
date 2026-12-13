@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/nightwatch/agent/internal/localui"
 	"github.com/nightwatch/agent/internal/pairing"
 	"github.com/nightwatch/agent/internal/pipeline"
+	"github.com/nightwatch/agent/internal/power"
 	"github.com/nightwatch/agent/internal/republish"
 	"github.com/nightwatch/agent/internal/store"
 	"github.com/nightwatch/agent/internal/supervisor"
@@ -255,7 +257,7 @@ func main() {
 	// Only supervise the Python pipeline sidecar when it is actually
 	// installed. An agent without the pipeline directory still serves live
 	// view; spawning a nonexistent interpreter would crash-loop forever.
-	pipelinePython := filepath.Join(cfg.PipelineDir, ".venv", "bin", "python3")
+	pipelinePython := venvPython(cfg.PipelineDir)
 	if pipelineInstalled(cfg.PipelineDir, pipelinePython) {
 		pipelineSup := pipeline.NewSupervisor(pipelinePython, cfg.PipelineDir, pipelineEnv)
 		go func() {
@@ -273,16 +275,40 @@ func main() {
 	// snapshot polling straight away.
 	viewer := webrtcsignal.NewViewerServerWithSource(cfg.StreamTokenSecret, sup)
 	controlClient := control.NewClient(backend, tok.DeviceToken, viewer)
+	// The control context outlives ctx by a moment so the "off" notice the
+	// power monitor sends on shutdown still reaches the backend.
+	controlCtx, stopControl := context.WithCancel(context.Background())
+	defer stopControl()
 	go func() {
-		if err := controlClient.Run(ctx); err != nil && ctx.Err() == nil {
+		if err := controlClient.Run(controlCtx); err != nil && controlCtx.Err() == nil {
 			log.Printf("control client stopped: %v", err)
 		}
+	}()
+	// Keeps a customer's own PC awake and tells the dashboard when it
+	// sleeps anyway (internal/power).
+	powerDone := make(chan struct{})
+	go func() {
+		defer close(powerDone)
+		power.New(controlClient).Run(ctx)
+	}()
+	defer func() {
+		<-powerDone
+		controlClient.FlushNotices(2 * time.Second)
 	}()
 
 	if err := sup.Run(ctx); err != nil && err != context.Canceled {
 		slog.Error("supervisor exited", "err", err)
 	}
 	slog.Info("agent shutting down")
+}
+
+// venvPython is the pipeline venv's interpreter (Scripts\python.exe on
+// Windows, bin/python3 elsewhere).
+func venvPython(pipelineDir string) string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(pipelineDir, ".venv", "Scripts", "python.exe")
+	}
+	return filepath.Join(pipelineDir, ".venv", "bin", "python3")
 }
 
 // pipelineInstalled reports whether the Python detection pipeline sidecar is
@@ -297,7 +323,8 @@ func pipelineInstalled(pipelineDir, pythonPath string) bool {
 		return false
 	}
 	fi, err := os.Stat(pythonPath)
-	if err != nil || fi.IsDir() || fi.Mode()&0111 == 0 {
+	// Windows has no execute bit; existing is enough there.
+	if err != nil || fi.IsDir() || (runtime.GOOS != "windows" && fi.Mode()&0111 == 0) {
 		return false
 	}
 	return true

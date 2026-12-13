@@ -20,6 +20,7 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"github.com/nightwatch/agent/internal/discovery"
+	"github.com/nightwatch/agent/internal/power"
 	"github.com/nightwatch/agent/internal/protocol"
 	"github.com/nightwatch/agent/webrtcsignal"
 )
@@ -33,6 +34,74 @@ type Client struct {
 	viewer      *webrtcsignal.ViewerServer
 	scan        scanState
 	outputs     *outputs
+
+	// Notices for the backend (power state), queued while disconnected and
+	// written in order once connected.
+	noticeMu sync.Mutex
+	notices  []power.Notice
+	wake     chan struct{}
+}
+
+// maxNotices bounds the queue while the backend is unreachable.
+const maxNotices = 32
+
+// SendNotice queues n for the backend; never blocks.
+func (c *Client) SendNotice(n power.Notice) {
+	c.noticeMu.Lock()
+	if len(c.notices) >= maxNotices {
+		c.notices = c.notices[1:]
+	}
+	c.notices = append(c.notices, n)
+	c.noticeMu.Unlock()
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+// FlushNotices waits up to d for the queue to empty.
+func (c *Client) FlushNotices(d time.Duration) {
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		c.noticeMu.Lock()
+		n := len(c.notices)
+		c.noticeMu.Unlock()
+		if n == 0 {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// writeNotices sends queued notices on conn until it fails or done closes.
+func (c *Client) writeNotices(conn *websocket.Conn, writeMu *sync.Mutex, done <-chan struct{}) {
+	for {
+		for {
+			c.noticeMu.Lock()
+			if len(c.notices) == 0 {
+				c.noticeMu.Unlock()
+				break
+			}
+			n := c.notices[0]
+			c.noticeMu.Unlock()
+			writeMu.Lock()
+			err := conn.WriteJSON(n)
+			writeMu.Unlock()
+			if err != nil {
+				return // kept in the queue for the next connection
+			}
+			c.noticeMu.Lock()
+			if len(c.notices) > 0 {
+				c.notices = c.notices[1:]
+			}
+			c.noticeMu.Unlock()
+		}
+		select {
+		case <-c.wake:
+		case <-done:
+			return
+		}
+	}
 }
 
 // NewClient builds a control Client. backendURL is the plain http(s)
@@ -40,7 +109,8 @@ type Client struct {
 // ws(s):// internally. deviceToken authenticates the agent to the backend.
 // viewer answers WebRTC offers for cameras published on this agent.
 func NewClient(backendURL, deviceToken string, viewer *webrtcsignal.ViewerServer) *Client {
-	return &Client{backendURL: backendURL, deviceToken: deviceToken, viewer: viewer, outputs: loadOutputs()}
+	return &Client{backendURL: backendURL, deviceToken: deviceToken, viewer: viewer, outputs: loadOutputs(),
+		wake: make(chan struct{}, 1)}
 }
 
 // Run connects to the control channel and processes messages until ctx is
@@ -106,9 +176,12 @@ func (c *Client) runOnce(ctx context.Context) error {
 	// its own goroutine per offer and writes the signal_answer reply, so
 	// all writes to conn — from any goroutine spawned for this connection
 	// — must go through this single mutex, held for the duration of each
-	// write. runOnce itself never writes to conn, only reads, so there is
-	// no separate write path to protect here.
+	// write. runOnce itself never writes to conn, only reads; queued
+	// notices are written by writeNotices under the same mutex.
 	var writeMu sync.Mutex
+	done := make(chan struct{})
+	defer close(done)
+	go c.writeNotices(conn, &writeMu, done)
 
 	for {
 		var msg map[string]any

@@ -97,3 +97,37 @@ async def test_control_socket_rejects_unsupported_protocol(monkeypatch):
     sock = FakeSocket({"authorization": "Bearer tok", HEADER: "9"})
     await agent_control.agent_control_socket(sock)
     assert sock.closed_with == 4426
+
+
+async def test_control_socket_records_power_notices(monkeypatch):
+    """The box's power notices reach agent_power; junk never drops the socket."""
+    agent_id = uuid.uuid4()
+    seen = []
+
+    async def auth(token):
+        return agent_id
+
+    async def record(db, aid, data):
+        seen.append((aid, data["state"]))
+        if data["state"] == "off":
+            raise RuntimeError("db blip")
+        return True
+
+    monkeypatch.setattr(agent_control, "_authenticate_ws", auth)
+    monkeypatch.setattr(agent_control.agent_power, "record_notice", record)
+
+    class Sock(FakeSocket):
+        def __init__(self, msgs, **kw):
+            super().__init__(**kw)
+            self.msgs = list(msgs)
+
+        async def receive_text(self):
+            if self.msgs:
+                return self.msgs.pop(0)
+            raise WebSocketDisconnect(1000)
+
+    msgs = ['{"type":"power","state":"asleep"}', "not json", '{"type":"power","state":"off"}',
+            '{"type":"power","state":"awake","slept_seconds":60}']
+    sock = Sock(msgs, headers={"authorization": "Bearer tok", HEADER: "1"})
+    await asyncio.wait_for(agent_control.agent_control_socket(sock), 2)
+    assert seen == [(agent_id, "asleep"), (agent_id, "off"), (agent_id, "awake")]
