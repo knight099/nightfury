@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Moon, Sun } from "lucide-react";
 
 function useInView<T extends HTMLElement>(threshold = 0.2) {
   const ref = useRef<T>(null);
@@ -133,8 +134,8 @@ export function ScrollLine({ children }: { children: React.ReactNode }) {
   }, []);
   return (
     <div ref={ref} className="relative pl-8">
-      <div className="absolute bottom-0 left-[7px] top-0 w-px bg-[#27303c]" />
-      <div ref={bar} className="absolute bottom-0 left-[7px] top-0 w-px origin-top bg-gradient-to-b from-[#64e6c2] via-[#ffca64] to-[#64e6c2]" style={{ transform: "scaleY(0)" }} />
+      <div className="absolute bottom-0 left-[7px] top-0 w-px bg-[var(--l-edge)]" />
+      <div ref={bar} className="absolute bottom-0 left-[7px] top-0 w-px origin-top bg-gradient-to-b from-[var(--l-mint)] via-[var(--l-gold)] to-[var(--l-mint)]" style={{ transform: "scaleY(0)" }} />
       {children}
     </div>
   );
@@ -161,5 +162,24 @@ export function Counter({ to, suffix = "", className = "" }: { to: number; suffi
       {n}
       {suffix}
     </span>
+  );
+}
+
+export function ThemeToggle() {
+  const ref = useRef<HTMLButtonElement>(null);
+  const flip = () => {
+    const root = ref.current?.closest<HTMLElement>(".nw-land");
+    if (!root) return;
+    const next = root.dataset.theme === "light" ? "dark" : "light";
+    root.dataset.theme = next;
+    try {
+      localStorage.setItem("nw-landing-theme", next);
+    } catch {}
+  };
+  return (
+    <button ref={ref} type="button" onClick={flip} aria-label="Switch between light and dark" className="nw-btn nw-btn-glass nw-btn-icon">
+      <Sun size={16} className="nw-when-dark" aria-hidden />
+      <Moon size={16} className="nw-when-light" aria-hidden />
+    </button>
   );
 }

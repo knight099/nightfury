@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Aperture, ArrowRight, Check, ChevronDown, X } from "lucide-react";
 import { SceneLoader } from "@/components/landing/SceneLoader";
-import { Counter, Reveal, ScrollLine, SplitWords, Tilt } from "@/components/landing/Motion";
+import { Counter, Reveal, ScrollLine, SplitWords, ThemeToggle, Tilt } from "@/components/landing/Motion";
 
 /**
  * Landing page.
@@ -14,7 +14,7 @@ import { Counter, Reveal, ScrollLine, SplitWords, Tilt } from "@/components/land
  * have.
  *
  * Colours are the app's own (V2 workspace): gold for what you press and what
- * the system flags, mint for "handled", everything else greys on #0b0e13.
+ * the system flags, mint for "handled", everything else greys on charcoal #0a0a0a, or on pure white in light mode
  * Every claim on this page has to be true of the shipped product. If a
  * feature changes, change the sentence.
  *
@@ -24,16 +24,20 @@ import { Counter, Reveal, ScrollLine, SplitWords, Tilt } from "@/components/land
  * the scene stays visible.
  */
 
-const GOLD = "#ffca64";
-const MINT = "#64e6c2";
-const EDGE = "#27303c";
-const QUIET = "#a2afbd";
-const DIM = "#6b7684";
-const PANEL = "#10141b";
+const GOLD = "var(--l-gold)";
+const MINT = "var(--l-mint)";
+const EDGE = "var(--l-edge)";
+const QUIET = "var(--l-quiet)";
+const DIM = "var(--l-dim)";
+const PANEL = "var(--l-panel)";
+const BODY = "var(--l-body)";
+
+const THEME_INIT = `(function(){try{var t=localStorage.getItem("nw-landing-theme");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}document.currentScript.parentElement.setAttribute("data-theme",t)}catch(e){}})()`;
 
 export default function LandingPage() {
   return (
-    <div className="relative min-h-screen bg-[#0b0e13] text-[#eff3f8] font-sans antialiased selection:bg-[#ffca64]/30">
+    <div data-theme="dark" suppressHydrationWarning className="nw-land relative min-h-screen bg-[var(--l-bg)] text-[var(--l-fg)] font-sans antialiased selection:bg-[#ffca64]/30">
+      <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
       <SceneLoader />
       <div aria-hidden className="nw-scrim pointer-events-none fixed inset-0 z-0 hidden lg:block" />
       <div className="relative z-10">
@@ -64,11 +68,7 @@ function Brand() {
 
 function PrimaryLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link
-      href={href}
-      className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-[14px] font-semibold text-[#1a1408] transition-colors hover:bg-[#ffd57f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffca64]"
-      style={{ background: GOLD }}
-    >
+    <Link href={href} className="nw-btn nw-btn-gold">
       {children}
     </Link>
   );
@@ -83,11 +83,12 @@ function Nav() {
         <Link href="/" aria-label="Nightwatch home">
           <Brand />
         </Link>
-        <nav className="flex items-center gap-7 text-[14px]" style={{ color: QUIET }}>
-          <a href="#night" className="hidden hover:text-white md:inline">A night</a>
-          <a href="#privacy" className="hidden hover:text-white md:inline">Privacy</a>
-          <a href="#install" className="hidden hover:text-white md:inline">Installing</a>
-          <Link href="/login" className="hover:text-white">Sign in</Link>
+        <nav className="flex items-center gap-6 text-[14px]" style={{ color: QUIET }}>
+          <a href="#night" className="hidden hover:text-[var(--l-fg)] md:inline">A night</a>
+          <a href="#privacy" className="hidden hover:text-[var(--l-fg)] md:inline">Privacy</a>
+          <a href="#install" className="hidden hover:text-[var(--l-fg)] md:inline">Installing</a>
+          <Link href="/login" className="nw-btn nw-btn-glass nw-btn-sm">Sign in</Link>
+          <ThemeToggle />
         </nav>
       </div>
     </header>
@@ -101,10 +102,10 @@ function Hero() {
     <section className="relative mx-auto grid min-h-[calc(100svh-4rem)] max-w-[1120px] gap-14 px-6 pb-24 pt-16 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
       <div>
         <Reveal>
-          <p className="mb-6 inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[12px]" style={{ borderColor: "#3a4554", color: MINT }}>
+          <p className="mb-6 inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[12px]" style={{ borderColor: "var(--l-line)", color: MINT }}>
             <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#64e6c2] opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#64e6c2]" />
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--l-mint)] opacity-60" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--l-mint)]" />
             </span>
             watching 8 cameras · 0 frames uploaded
           </p>
@@ -125,7 +126,7 @@ function Hero() {
           <PrimaryLink href="/login">
             Book a pilot <ArrowRight size={16} aria-hidden />
           </PrimaryLink>
-          <a href="#night" className="text-[14px] underline decoration-[#3a4554] underline-offset-[6px] hover:decoration-white" style={{ color: QUIET }}>
+          <a href="#night" className="nw-btn nw-btn-glass">
             What a night looks like
           </a>
         </div>
@@ -149,26 +150,26 @@ function Hero() {
 /** The thing a customer actually gets: one message, three buttons. */
 function Phone() {
   return (
-    <div className="w-full">
-      <div className="rounded-[34px] border p-2.5 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.9),0_0_60px_-20px_rgba(255,202,100,0.25)]" style={{ borderColor: "#2b3440", background: "#0e1217" }}>
-        <div className="overflow-hidden rounded-[26px]" style={{ background: "#121820" }}>
+    <div className="nw-dark-vars w-full">
+      <div className="rounded-[34px] border p-2.5 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.9),0_0_60px_-20px_rgba(255,202,100,0.25)]" style={{ borderColor: "#2a2a2a", background: "#0d0d0d" }}>
+        <div className="overflow-hidden rounded-[26px]" style={{ background: "#141414" }}>
           <div className="flex items-center justify-between px-5 pb-2 pt-3 text-[12px] font-medium" style={{ color: QUIET }}>
             <span className="font-mono">02:47</span>
             <span>Nightwatch</span>
           </div>
           <div className="space-y-3 px-3.5 pb-5 pt-2">
             <p className="text-center text-[11px]" style={{ color: DIM }}>Today</p>
-            <div className="max-w-[92%] rounded-2xl rounded-tl-md p-2" style={{ background: "#1b222c" }}>
+            <div className="max-w-[92%] rounded-2xl rounded-tl-md p-2" style={{ background: "#1f1f1f" }}>
               <SnapshotSketch />
               <div className="px-1.5 pb-1 pt-2.5 text-[13.5px] leading-[1.5]">
                 <p>
                   <span className="font-semibold">Service corridor</span> · CAM-03
                 </p>
-                <p className="mt-1" style={{ color: "#d6dde6" }}>
+                <p className="mt-1" style={{ color: "#d4d4d4" }}>
                   Person stopped at the roller shutter. Nobody is rostered here until 06:00.
                 </p>
               </div>
-              <div className="mt-2 grid grid-cols-3 gap-1 border-t pt-2 text-center text-[12px] font-semibold" style={{ borderColor: "#2a323d", color: GOLD }}>
+              <div className="mt-2 grid grid-cols-3 gap-1 border-t pt-2 text-center text-[12px] font-semibold" style={{ borderColor: "#2e2e2e", color: GOLD }}>
                 <span className="py-1">Acknowledge</span>
                 <span className="py-1">False alarm</span>
                 <span className="py-1">Sound siren</span>
@@ -207,8 +208,8 @@ function SnapshotSketch() {
         <circle cx="171" cy="70" r="6.5" />
         <path d="M162 80 Q171 74 180 80 L182 112 L176 112 L175 130 L167 130 L166 112 L160 112 Z" />
       </g>
-      <rect x="152" y="58" width="38" height="78" fill="none" stroke={GOLD} strokeWidth="1.6" />
-      <rect x="152" y="47" width="58" height="11" fill={GOLD} />
+      <rect x="152" y="58" width="38" height="78" fill="none" stroke="#ffca64" strokeWidth="1.6" />
+      <rect x="152" y="47" width="58" height="11" fill="#ffca64" />
       <text x="154.5" y="55.5" fontSize="7.5" fontFamily="ui-monospace, monospace" fill="#1a1408">person 0.94</text>
       <text x="8" y="160" fontSize="8" fontFamily="ui-monospace, monospace" fill="#8a94a1">CAM-03  02:47:06</text>
     </svg>
@@ -277,7 +278,7 @@ function OneNight() {
                     {e.note}
                   </p>
                 )}
-                <p className="text-[16px] leading-[1.6]" style={{ color: e.tone ? "#eff3f8" : "#cfd7e0" }}>
+                <p className="text-[16px] leading-[1.6]" style={{ color: e.tone ? "var(--l-fg)" : BODY }}>
                   {e.text}
                 </p>
               </div>
@@ -310,7 +311,7 @@ function WhatLeaves() {
         <Reveal from="left">
         <div className="nw-glass nw-card3d h-full rounded-xl border p-7" style={{ borderColor: EDGE }}>
           <h3 className="text-[15px] font-semibold">Stays in your building</h3>
-          <ul className="mt-4 space-y-3 text-[15px] leading-[1.55]" style={{ color: "#cfd7e0" }}>
+          <ul className="mt-4 space-y-3 text-[15px] leading-[1.55]" style={{ color: BODY }}>
             <li>Every camera&apos;s video, all day and night</li>
             <li>Your NVR address, usernames and passwords</li>
             <li>A queue of events on disk if the internet drops, sent when it comes back</li>
@@ -320,7 +321,7 @@ function WhatLeaves() {
         <Reveal from="right" delay={150}>
         <div className="nw-glass nw-card3d h-full rounded-xl border p-7" style={{ borderColor: EDGE }}>
           <h3 className="text-[15px] font-semibold">Leaves the building, per event</h3>
-          <ul className="mt-4 space-y-3 text-[15px] leading-[1.55]" style={{ color: "#cfd7e0" }}>
+          <ul className="mt-4 space-y-3 text-[15px] leading-[1.55]" style={{ color: BODY }}>
             <li>One annotated photo and a 10-second clip</li>
             <li>A sentence describing what was seen</li>
             <li>For a frame the box can&apos;t judge alone, that single frame to an AI model for a second look</li>
@@ -364,7 +365,7 @@ function Install() {
                   <span className="font-mono text-[12px]" style={{ color: GOLD }}>0{i + 1}</span>
                   {k}
                 </dt>
-                <dd className="text-[15px] leading-[1.6]" style={{ color: "#cfd7e0" }}>{v}</dd>
+                <dd className="text-[15px] leading-[1.6]" style={{ color: BODY }}>{v}</dd>
               </div>
               </Reveal>
             ))}
@@ -401,7 +402,7 @@ function WontDo() {
           <Reveal from="zoom">
           <ul className="nw-glass nw-card3d h-full space-y-4 rounded-xl border p-7" style={{ borderColor: EDGE }}>
             {DOES.map((d) => (
-              <li key={d} className="flex gap-3 text-[15.5px] leading-[1.55]" style={{ color: "#dbe2ea" }}>
+              <li key={d} className="flex gap-3 text-[15.5px] leading-[1.55]" style={{ color: BODY }}>
                 <Check size={17} className="mt-[3px] shrink-0" style={{ color: MINT }} aria-hidden />
                 {d}
               </li>
@@ -411,7 +412,7 @@ function WontDo() {
           <Reveal from="zoom" delay={150}>
           <ul className="nw-glass nw-card3d h-full space-y-4 rounded-xl border p-7" style={{ borderColor: EDGE }}>
             {DOESNT.map((d) => (
-              <li key={d} className="flex gap-3 text-[15.5px] leading-[1.55]" style={{ color: "#dbe2ea" }}>
+              <li key={d} className="flex gap-3 text-[15.5px] leading-[1.55]" style={{ color: BODY }}>
                 <X size={17} className="mt-[3px] shrink-0" style={{ color: DIM }} aria-hidden />
                 <span>
                   <span className="sr-only">Won&apos;t </span>
@@ -470,11 +471,11 @@ function Footer() {
           <span>© 2026</span>
         </div>
         <nav className="flex flex-wrap gap-x-6 gap-y-2">
-          <a href="#night" className="hover:text-white">A night</a>
-          <a href="#privacy" className="hover:text-white">Privacy</a>
-          <a href="#install" className="hover:text-white">Installing</a>
-          <Link href="/app/cameras/connect" className="hover:text-white">Connect a box</Link>
-          <Link href="/login" className="hover:text-white">Sign in</Link>
+          <a href="#night" className="hover:text-[var(--l-fg)]">A night</a>
+          <a href="#privacy" className="hover:text-[var(--l-fg)]">Privacy</a>
+          <a href="#install" className="hover:text-[var(--l-fg)]">Installing</a>
+          <Link href="/app/cameras/connect" className="hover:text-[var(--l-fg)]">Connect a box</Link>
+          <Link href="/login" className="hover:text-[var(--l-fg)]">Sign in</Link>
         </nav>
       </div>
     </footer>

@@ -3,9 +3,60 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 
-const GOLD = 0xffca64;
-const MINT = 0x64e6c2;
-const STEEL = 0x3d4a5c;
+interface Palette {
+  bg: number;
+  fog: number;
+  ambient: number;
+  grid: [number, number];
+  floor: number;
+  wall: number;
+  edge: number;
+  box: number;
+  pole: number;
+  link: number;
+  figure: number;
+  gold: number;
+  mint: number;
+  stars: boolean;
+  additive: boolean;
+}
+
+const PALETTES: Record<"dark" | "light", Palette> = {
+  dark: {
+    bg: 0x0a0a0a,
+    fog: 0x0a0a0a,
+    ambient: 0.55,
+    grid: [0x222222, 0x161616],
+    floor: 0x101010,
+    wall: 0x161616,
+    edge: 0x3a3a3a,
+    box: 0x161616,
+    pole: 0x2e2e2e,
+    link: 0x3a3a3a,
+    figure: 0x050505,
+    gold: 0xffca64,
+    mint: 0x64e6c2,
+    stars: true,
+    additive: true,
+  },
+  light: {
+    bg: 0xffffff,
+    fog: 0xffffff,
+    ambient: 2.6,
+    grid: [0xdedede, 0xededed],
+    floor: 0xf6f6f6,
+    wall: 0xf0f0f0,
+    edge: 0xbdbdbd,
+    box: 0x1a1a1a,
+    pole: 0xc4c4c4,
+    link: 0xc8c8c8,
+    figure: 0x1a1a1a,
+    gold: 0xe09a12,
+    mint: 0x10a37f,
+    stars: false,
+    additive: false,
+  },
+};
 
 interface Shot {
   at: number;
@@ -96,30 +147,39 @@ export default function NightScene() {
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setClearColor(0x0b0e13, 1);
+    const land = el.closest<HTMLElement>(".nw-land");
+    let pal = PALETTES[land?.dataset.theme === "light" ? "light" : "dark"];
+    renderer.setClearColor(pal.bg, 1);
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0b0e13, 0.022);
+    const fog = new THREE.FogExp2(pal.fog, 0.022);
+    scene.fog = fog;
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
 
-    scene.add(new THREE.AmbientLight(0x8899aa, 0.55));
-    const moon = new THREE.DirectionalLight(0x9fb4ff, 0.5);
+    const ambient = new THREE.AmbientLight(0xffffff, pal.ambient);
+    scene.add(ambient);
+    const moon = new THREE.DirectionalLight(0xdfe6ff, 0.5);
     moon.position.set(-20, 30, 10);
     scene.add(moon);
 
-    const grid = new THREE.GridHelper(60, 60, 0x1d2530, 0x141a22);
+    let grid = new THREE.GridHelper(60, 60, pal.grid[0], pal.grid[1]);
     scene.add(grid);
+    const floorMat = new THREE.MeshStandardMaterial({ color: pal.floor, roughness: 1 });
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(26, 20),
-      new THREE.MeshStandardMaterial({ color: 0x10141b, roughness: 1 }),
+      floorMat,
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0.01;
     scene.add(floor);
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x161c25, roughness: 0.9, transparent: true, opacity: 0.9 });
-    const edgeMat = new THREE.LineBasicMaterial({ color: STEEL });
+    const wallMat = new THREE.MeshStandardMaterial({ color: pal.wall, roughness: 0.9, transparent: true, opacity: 0.9 });
+    const edgeMat = new THREE.LineBasicMaterial({ color: pal.edge });
+    const boxMat = new THREE.MeshStandardMaterial({ color: pal.box, metalness: 0.6, roughness: 0.35 });
+    const poleMat = new THREE.MeshStandardMaterial({ color: pal.pole });
+    const linkMat = new THREE.LineDashedMaterial({ color: pal.link, dashSize: 0.3, gapSize: 0.2 });
+    const dotMat = new THREE.MeshBasicMaterial({ color: pal.mint });
     for (const [x1, z1, x2, z2] of WALLS) {
       const len = Math.hypot(x2 - x1, z2 - z1);
       const g = new THREE.BoxGeometry(len, 2.4, 0.18);
@@ -135,27 +195,27 @@ export default function NightScene() {
 
     const box = new THREE.Group();
     const boxGeo = new THREE.BoxGeometry(1.6, 0.6, 1.1);
-    box.add(new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: 0x151b23, metalness: 0.6, roughness: 0.35 })));
-    const boxEdge = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: MINT }));
+    box.add(new THREE.Mesh(boxGeo, boxMat));
+    const boxEdge = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: pal.mint }));
     box.add(boxEdge);
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 12), new THREE.MeshBasicMaterial({ color: MINT }));
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 12), new THREE.MeshBasicMaterial({ color: pal.mint }));
     led.position.set(0.6, 0.05, 0.56);
     box.add(led);
     const halo = new THREE.Mesh(
       new THREE.RingGeometry(1.2, 1.35, 64),
-      new THREE.MeshBasicMaterial({ color: MINT, transparent: true, opacity: 0.4, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: pal.mint, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }),
     );
     halo.rotation.x = -Math.PI / 2;
     halo.position.y = -0.28;
     box.add(halo);
     box.position.set(0, 0.32, 0);
     scene.add(box);
-    const boxLight = new THREE.PointLight(MINT, 6, 9, 2);
+    const boxLight = new THREE.PointLight(pal.mint, 6, 9, 2);
     boxLight.position.set(0, 1.4, 0);
     scene.add(boxLight);
 
     const cloud = new THREE.Group();
-    const ringMat = new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const ringMat = new THREE.MeshBasicMaterial({ color: pal.gold, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
     const rings = [2.2, 1.6, 1.0].map((r, i) => {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.025, 8, 96), ringMat);
       ring.rotation.x = Math.PI / 2 + i * 0.4;
@@ -182,7 +242,7 @@ export default function NightScene() {
     coneGeo.rotateZ(Math.PI / 2);
     const dotGeo = new THREE.SphereGeometry(0.07, 8, 8);
     CAMERAS.forEach((c, i) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, c.pos[1]), new THREE.MeshStandardMaterial({ color: 0x2b3440 }));
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, c.pos[1]), poleMat);
       pole.position.set(c.pos[0], c.pos[1] / 2, c.pos[2]);
       scene.add(pole);
       const head = new THREE.Group();
@@ -190,7 +250,7 @@ export default function NightScene() {
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.3), new THREE.MeshStandardMaterial({ color: 0x9aa6b4, metalness: 0.5, roughness: 0.4 }));
       body.position.x = 0.2;
       head.add(body);
-      const mat = new THREE.MeshBasicMaterial({ color: MINT, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const mat = new THREE.MeshBasicMaterial({ color: pal.mint, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide });
       const cone = new THREE.Mesh(coneGeo, mat);
       cone.rotation.z = -0.32;
       head.add(cone);
@@ -203,13 +263,13 @@ export default function NightScene() {
       );
       const link = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(curve.getPoints(24)),
-        new THREE.LineDashedMaterial({ color: 0x3a4554, dashSize: 0.3, gapSize: 0.2 }),
+        linkMat,
       );
       link.computeLineDistances();
       link.userData.curve = curve;
       scene.add(link);
       const dots = Array.from({ length: 3 }, () => {
-        const d = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: MINT }));
+        const d = new THREE.Mesh(dotGeo, dotMat);
         scene.add(d);
         return d;
       });
@@ -217,7 +277,7 @@ export default function NightScene() {
     });
 
     const walker = new THREE.Group();
-    const figMat = new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 1 });
+    const figMat = new THREE.MeshStandardMaterial({ color: pal.figure, roughness: 1 });
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.8, 4, 12), figMat);
     torso.position.y = 0.95;
     walker.add(torso);
@@ -225,14 +285,14 @@ export default function NightScene() {
     headM.position.y = 1.75;
     walker.add(headM);
     const tagGeo = new THREE.BoxGeometry(0.9, 2.2, 0.9);
-    const tag = new THREE.LineSegments(new THREE.EdgesGeometry(tagGeo), new THREE.LineBasicMaterial({ color: GOLD, transparent: true }));
+    const tag = new THREE.LineSegments(new THREE.EdgesGeometry(tagGeo), new THREE.LineBasicMaterial({ color: pal.gold, transparent: true }));
     tag.position.y = 1.05;
     walker.add(tag);
     scene.add(walker);
 
     const packets: { mesh: THREE.Mesh; t: number }[] = [];
     const packetGeo = new THREE.OctahedronGeometry(0.22);
-    const packetMat = new THREE.MeshBasicMaterial({ color: GOLD });
+    const packetMat = new THREE.MeshBasicMaterial({ color: pal.gold });
     let lastPacket = 0;
 
     const starCount = 700;
@@ -247,7 +307,53 @@ export default function NightScene() {
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x8a94a1, size: 0.35, sizeAttenuation: true, fog: false })));
+    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x8a8a8a, size: 0.35, sizeAttenuation: true, fog: false }));
+    scene.add(stars);
+
+    const blend = () => (pal.additive ? THREE.AdditiveBlending : THREE.NormalBlending);
+    const applyPalette = () => {
+      renderer.setClearColor(pal.bg, 1);
+      fog.color.setHex(pal.fog);
+      ambient.intensity = pal.ambient;
+      scene.remove(grid);
+      grid.geometry.dispose();
+      (grid.material as THREE.Material).dispose();
+      grid = new THREE.GridHelper(60, 60, pal.grid[0], pal.grid[1]);
+      scene.add(grid);
+      floorMat.color.setHex(pal.floor);
+      wallMat.color.setHex(pal.wall);
+      edgeMat.color.setHex(pal.edge);
+      boxMat.color.setHex(pal.box);
+      poleMat.color.setHex(pal.pole);
+      linkMat.color.setHex(pal.link);
+      dotMat.color.setHex(pal.mint);
+      figMat.color.setHex(pal.figure);
+      (boxEdge.material as THREE.LineBasicMaterial).color.setHex(pal.mint);
+      const haloMat = halo.material as THREE.MeshBasicMaterial;
+      haloMat.color.setHex(pal.mint);
+      haloMat.blending = blend();
+      haloMat.needsUpdate = true;
+      boxLight.color.setHex(pal.mint);
+      ringMat.color.setHex(pal.gold);
+      ringMat.blending = blend();
+      ringMat.needsUpdate = true;
+      (tag.material as THREE.LineBasicMaterial).color.setHex(pal.gold);
+      packetMat.color.setHex(pal.gold);
+      for (const c of cams) {
+        c.mat.blending = blend();
+        c.mat.needsUpdate = true;
+      }
+      stars.visible = pal.stars;
+    };
+    applyPalette();
+    const themeWatch = new MutationObserver(() => {
+      const next = PALETTES[land?.dataset.theme === "light" ? "light" : "dark"];
+      if (next === pal) return;
+      pal = next;
+      applyPalette();
+      if (still) frame();
+    });
+    if (land) themeWatch.observe(land, { attributes: true, attributeFilter: ["data-theme"] });
 
     const resize = () => {
       const w = el.clientWidth;
@@ -312,7 +418,7 @@ export default function NightScene() {
         const d = toWalker.length();
         const hit = d < coneLen && fwd.dot(toWalker.normalize()) > Math.cos(0.36);
         if (hit) seen = true;
-        c.mat.color.setHex(hit ? GOLD : MINT);
+        c.mat.color.setHex(hit ? pal.gold : pal.mint);
         c.mat.opacity += ((hit ? 0.24 : 0.09) - c.mat.opacity) * 0.15;
         const curve = c.link.userData.curve as THREE.QuadraticBezierCurve3;
         c.dots.forEach((dot, k) => {
@@ -348,7 +454,7 @@ export default function NightScene() {
       (halo.material as THREE.MeshBasicMaterial).opacity = 0.15 + pulse * 0.35;
       halo.scale.setScalar(1 + pulse * 0.25);
       boxLight.intensity = 4 + pulse * 3;
-      (led.material as THREE.MeshBasicMaterial).color.setHex(seen ? GOLD : MINT);
+      (led.material as THREE.MeshBasicMaterial).color.setHex(seen ? pal.gold : pal.mint);
 
       renderer.render(scene, camera);
       if (!still && visible) raf = requestAnimationFrame(frame);
@@ -371,6 +477,7 @@ export default function NightScene() {
 
     return () => {
       cancelAnimationFrame(raf);
+      themeWatch.disconnect();
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("scroll", frame);
