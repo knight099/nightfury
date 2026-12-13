@@ -8,6 +8,9 @@ ENV PATH=/root/.cargo/bin:$PATH
 RUN pip install --no-cache-dir maturin
 COPY nwframe /src/nwframe
 RUN cd /src/nwframe && maturin build --release -o /wheels
+# nwagent: task agents (the same runtime the backend compiles with).
+COPY nwagent /src/nwagent
+RUN cd /src/nwagent && maturin build --release -o /wheels
 COPY nwpipe /src/nwpipe
 RUN cd /src/nwpipe && cargo build --release && mkdir -p /out && cp target/release/nwpipe /out/
 

@@ -8,6 +8,7 @@
 //! the same code natively.
 
 pub mod compile;
+pub mod host;
 pub mod runtime;
 pub mod spec;
 
@@ -15,6 +16,7 @@ pub mod spec;
 mod python;
 
 pub use compile::{compile, validate, verify_plan, Issue, Plan};
+pub use host::{describe, frame_observation, AgentEvent, AgentHost};
 pub use runtime::{Detection, Emission, Engine, Observation, Payload};
 pub use spec::AgentSpec;
 

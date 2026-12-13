@@ -37,6 +37,8 @@ class ApiClient:
         # 304 and the reconcile diff sees "no change" rather than "empty".
         self._assignments_etag: str | None = None
         self._assignments_cache: list[dict] = []
+        # Task-agent plans placed on this box (last assignments answer).
+        self.agent_plans: list[dict] = []
 
 
     async def post_event(self, event_data: dict) -> str:
@@ -69,6 +71,7 @@ class ApiClient:
         rejected_cameras: list[str],
         event_backlog: dict | None = None,
         system: dict | None = None,
+        agents: list[dict] | None = None,
     ) -> bool:
         """Send ONE heartbeat covering every camera on this box.
 
@@ -90,6 +93,8 @@ class ApiClient:
             payload["event_backlog"] = event_backlog
         if system is not None:
             payload["system"] = system
+        if agents:
+            payload["agents"] = agents
         return await self._post_heartbeat(payload)
 
     async def _post_heartbeat(self, payload: dict) -> bool:
@@ -122,7 +127,9 @@ class ApiClient:
                 logger.warning(f"assignments fetch failed: {resp.status_code}")
                 return None
             self._assignments_etag = resp.headers.get("ETag")
-            self._assignments_cache = resp.json().get("assignments", [])
+            body = resp.json()
+            self._assignments_cache = body.get("assignments", [])
+            self.agent_plans = body.get("agents", []) or []
             return self._assignments_cache
         except Exception as e:
             logger.warning(f"assignments fetch error: {e}")

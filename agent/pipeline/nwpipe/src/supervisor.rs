@@ -74,6 +74,7 @@ impl Supervisor {
             tokio::spawn(self.clone().reconcile_loop()),
             tokio::spawn(self.clone().setup_loop()),
             tokio::spawn(self.clone().outbox_loop()),
+            tokio::spawn(self.clone().agent_tick_loop()),
         ];
         let mut tick = tokio::time::interval(Duration::from_secs_f64(cfg.health_report_interval));
         tick.tick().await;
@@ -93,6 +94,33 @@ impl Supervisor {
         }
     }
 
+    fn sync_agents(&self) {
+        let (started, stopped) = self.ctx.agents.sync(&self.ctx.api.agent_plans());
+        for id in started {
+            log::info!("Task agent {id} started");
+        }
+        for id in stopped {
+            log::info!("Task agent {id} stopped");
+        }
+    }
+
+    /// Once a second: time-driven agent rules (absence, schedules, rates),
+    /// queued to the first of their cameras that runs here.
+    async fn agent_tick_loop(self: Arc<Self>) {
+        let mut every = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            every.tick().await;
+            if self.ctx.agents.is_empty() {
+                continue;
+            }
+            let here: BTreeSet<String> = self.workers.lock().await.keys().cloned().collect();
+            let now_ms = (nwframe::frameloop::now() * 1000.0) as i64;
+            for (id, rule) in self.ctx.agents.tick(now_ms, |sources| sources.iter().find(|s| here.contains(*s)).cloned()) {
+                log::warn!("Task agent {id}: rule {rule} fired but none of its cameras runs here");
+            }
+        }
+    }
+
     async fn cold_start(&self) -> Vec<CameraConfig> {
         match self.ctx.api.get_assignments().await {
             None => {
@@ -103,7 +131,10 @@ impl Supervisor {
                 log::info!("Backend returned no assignments at cold start");
                 Vec::new()
             }
-            Some(a) => a.iter().filter_map(|v| CameraConfig::from_assignment(v).map_err(|e| log::warn!("malformed assignment skipped: {e}")).ok()).collect(),
+            Some(a) => {
+                self.sync_agents();
+                a.iter().filter_map(|v| CameraConfig::from_assignment(v).map_err(|e| log::warn!("malformed assignment skipped: {e}")).ok()).collect()
+            }
         }
     }
 
@@ -119,6 +150,7 @@ impl Supervisor {
             log::debug!("Reconcile: skipped (backend unreachable)");
             return;
         };
+        self.sync_agents();
         let mut desired = BTreeMap::new();
         for a in &assignments {
             match CameraConfig::from_assignment(a) {
@@ -224,7 +256,8 @@ impl Supervisor {
         let outbox = self.ctx.outbox.clone();
         let backlog = tokio::task::spawn_blocking(move || outbox.stats()).await.ok();
         let system = self.system.lock().unwrap().read();
-        self.ctx.api.send_heartbeat(cams, cap, source, state, reason, rejected.clone(), backlog, system).await;
+        let agents = self.ctx.agents.report();
+        self.ctx.api.send_heartbeat(cams, cap, source, state, reason, rejected.clone(), backlog, system, agents).await;
 
         for id in &dead {
             let w = self.workers.lock().await.remove(id);

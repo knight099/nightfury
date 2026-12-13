@@ -31,6 +31,7 @@ pub struct Ctx {
     pub describer: Arc<Describer>,
     pub outbox: Arc<Outbox>,
     pub sender: Arc<Sender>,
+    pub agents: Arc<crate::agents::AgentHost>,
 }
 
 #[derive(Default)]
@@ -77,6 +78,10 @@ pub struct Camera {
 
 fn now() -> f64 {
     frameloop::now()
+}
+
+fn now_ms() -> i64 {
+    (now() * 1000.0) as i64
 }
 
 impl Camera {
@@ -298,6 +303,7 @@ impl Camera {
                 let got = tokio::task::spawn_blocking(move || f2.next_sample(1.0)).await.ok().flatten();
                 match got {
                     Some(sample) => {
+                        self.drain_agent_ticks(&fl).await;
                         if let Err(e) = self.process(&fl, sample).await {
                             log::error!("[{}] Pipeline error: {e}", cam.name);
                             self.error(e);
@@ -306,6 +312,7 @@ impl Camera {
                     }
                     None if fl.eof() => break,
                     None => {
+                        self.drain_agent_ticks(&fl).await;
                         if !ingest.is_running() && fl.eof() {
                             break;
                         }
@@ -366,7 +373,9 @@ impl Camera {
     async fn analyse(self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, zones: &[Zone], frame: Arc<Vec<u8>>, w: usize, h: usize) -> Result<(), String> {
         let cfg = self.ctx.cfg.clone();
         let watch_down = cam.enabled("person_down");
-        if let Some(pose) = self.ctx.pose.clone().filter(|_| cfg.pose_enabled && (!cam.step_sequence.is_empty() || watch_down)) {
+        let agents_here = self.ctx.agents.wants(&cam.camera_id);
+        let mut agent_tracks: Vec<(i64, [f64; 4], String)> = Vec::new();
+        if let Some(pose) = self.ctx.pose.clone().filter(|_| cfg.pose_enabled && (!cam.step_sequence.is_empty() || watch_down || agents_here)) {
             self.stats.lock().unwrap().pose_calls += 1;
             let f = frame.clone();
             let poses = tokio::task::spawn_blocking(move || pose.poses(&f, w, h)).await.map_err(|e| e.to_string())?;
@@ -376,6 +385,9 @@ impl Camera {
                 {
                     let mut a = self.analysis.lock().unwrap();
                     let tracks = a.tracker.update(&poses, t);
+                    if agents_here {
+                        agent_tracks = tracks.iter().map(|tr| (tr.id, tr.pose.bbox.xyxy(), tr.pose.label.to_string())).collect();
+                    }
                     if watch_down {
                         events.extend(a.down.update(&tracks, t));
                     }
@@ -403,6 +415,14 @@ impl Camera {
             match tokio::task::spawn_blocking(move || yolo.detect(&f, w, h)).await.map_err(|e| e.to_string())? {
                 Err(e) => log::warn!("[{}] YOLO inference error on this frame ({e}); escalating instead of dropping", cam.name),
                 Ok(dets) => {
+                    if agents_here {
+                        let d: Vec<(String, f64, [f64; 4])> = dets.iter().map(|d| (d.coco_class.clone(), d.confidence, d.bbox.xyxy())).collect();
+                        let obs = crate::agents::frame_observation(&cam.camera_id, now_ms(), w, h, &d, &agent_tracks);
+                        let fired = self.ctx.agents.observe(&obs);
+                        for e in fired {
+                            self.emit_agent(fl, cam, e, &frame, w, h).await;
+                        }
+                    }
                     let people: Vec<_> = dets.iter().filter(|d| d.coco_class == "person").map(|d| d.bbox.clone()).collect();
                     let crowd = {
                         let mut a = self.analysis.lock().unwrap();
@@ -443,10 +463,46 @@ impl Camera {
         Ok(())
     }
 
+    /// A task agent's emission: boxes of the tracks it names (all the frame's
+    /// boxes for a whole-scene rule), templated text, agent metadata.
+    async fn emit_agent(self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, ev: crate::agents::AgentEvent, frame: &Arc<Vec<u8>>, w: usize, h: usize) {
+        let e = &ev.emission;
+        let event = DetectedEvent {
+            event_type: e.event_type.clone(),
+            confidence: e.confidence,
+            severity: e.severity.clone(),
+            description: crate::agents::describe(e),
+            bounding_boxes: Vec::new(),
+            zone: None,
+            ai_model: Some(format!("agent:{}", e.agent)),
+        };
+        let extra = ev.metadata();
+        self.emit_with(fl, cam, event, frame, w, h, Some(extra)).await;
+    }
+
+    /// Emissions queued by the supervisor's tick for this camera.
+    async fn drain_agent_ticks(self: &Arc<Self>, fl: &FrameLoop) {
+        let cam = self.config.lock().unwrap().clone();
+        let pending = self.ctx.agents.take_pending(&cam.camera_id);
+        if pending.is_empty() {
+            return;
+        }
+        let Some((_, frame)) = fl.latest() else { return };
+        let (w, h) = (self.ctx.cfg.frame_width, self.ctx.cfg.frame_height);
+        for e in pending {
+            self.emit_agent(fl, &cam, e, &frame, w, h).await;
+        }
+    }
+
     /// Persist the event to the outbox, then try to deliver it.
     async fn emit(self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, event: DetectedEvent, frame: &Arc<Vec<u8>>, w: usize, h: usize) {
+        self.emit_with(fl, cam, event, frame, w, h, None).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn emit_with(self: &Arc<Self>, fl: &FrameLoop, cam: &CameraConfig, event: DetectedEvent, frame: &Arc<Vec<u8>>, w: usize, h: usize, extra: Option<Value>) {
         self.stats.lock().unwrap().events_detected += 1;
-        match package(&self.ctx, fl, cam, &event, frame.clone(), w, h).await {
+        match package(&self.ctx, fl, cam, &event, frame.clone(), w, h, extra).await {
             Ok(id) => {
                 let sender = self.ctx.sender.clone();
                 let name = cam.name.clone();
@@ -534,7 +590,8 @@ pub fn label(b: &crate::models::BoundingBox, confidence: f64) -> String {
 }
 
 /// Snapshot, clip and payload into the outbox; returns the event id.
-pub async fn package(ctx: &Ctx, fl: &FrameLoop, cam: &CameraConfig, event: &DetectedEvent, frame: Arc<Vec<u8>>, w: usize, h: usize) -> Result<String, String> {
+#[allow(clippy::too_many_arguments)]
+pub async fn package(ctx: &Ctx, fl: &FrameLoop, cam: &CameraConfig, event: &DetectedEvent, frame: Arc<Vec<u8>>, w: usize, h: usize, extra: Option<Value>) -> Result<String, String> {
     let event_id = uuid::Uuid::new_v4().to_string();
     let ts = chrono::Utc::now();
     let base = format!("{}/{}/{}/{}", cam.org_id, ts.format("%Y/%m/%d"), cam.camera_id, event_id);
@@ -568,6 +625,9 @@ pub async fn package(ctx: &Ctx, fl: &FrameLoop, cam: &CameraConfig, event: &Dete
         "clip_url": null,
         "ai_model": event.ai_model.clone().unwrap_or_else(|| ctx.cfg.gemini_model.clone()),
     });
+    if let Some(x) = extra {
+        payload["metadata_extra"] = x;
+    }
     if cam.reid {
         let (d, f, b) = (ctx.describer.clone(), frame.clone(), event.bounding_boxes.clone());
         let appearance = tokio::task::spawn_blocking(move || d.describe(&f, w, h, &b)).await.unwrap_or_default();

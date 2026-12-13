@@ -61,6 +61,7 @@
 - Build: `pip install maturin && pip install ./nwframe` (or `maturin develop --release` inside `nwframe/`); tests: `cargo test --release` and `tests/test_rust_stages.py`
 - Rust clip ring: last 6 s as YUV 4:2:0 (`CLIP_FORMAT=yuv420p`) or JPEG (`CLIP_FORMAT=jpeg`, `CLIP_JPEG_QUALITY`). The Python ring holds `RING_BUFFER_SECONDS` of raw frames, ~800 MB a camera at 720p/10 fps
 - `INFERENCE_PROVIDER` (cpu | auto | cuda | openvino | coreml | directml | xnnpack, CPU fallback), `YOLO_PRECISION=int8` (`tools/quantize_int8.py` makes `<model>.int8.onnx`; slower on x86), `REID_MODEL_PATH` runs on `nwframe.Embedder`, `HW_DECODE` (`hw_decode.py`)
+- `nwagent/`: task agents. `task_agents.py` wraps `nwagent.Host` (the same host nwpipe links): plans from assignments `agents`, one frame observation per YOLO-analysed sample (pose tracks matched onto person boxes), a 1 s tick in the supervisor for time rules, events with `metadata_extra`, per-agent state in the heartbeat. Without the wheel every placed plan is reported as an error. Tests: `cargo test --release` in `nwagent/`, `tests/test_task_agents.py`
 - `nwpipe/`: this whole pipeline as one Rust binary (no Python), same env vars, backend calls and outbox files. `cargo test --release` / `cargo build --release` inside `nwpipe/`; install as `bin/nwpipe` and the Go agent runs it (`AGENT_PIPELINE=auto|rust|python`). Behaviour changes here must be made in both
 - Measure:
   - `python -m tools.rust_parity <videos>`: Rust vs Python outputs and timings

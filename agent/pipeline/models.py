@@ -92,6 +92,8 @@ class DetectedEvent:
     # Which model produced this event (e.g. "gemini-2.5-flash", "gpt-4.1-mini").
     # None = not a vision-model event; the packager falls back to its default.
     ai_model: str | None = None
+    # Task-agent events: agent_spec_id, rule_id, plan_hash (metadata_extra).
+    metadata: dict | None = None
 
 
 @dataclass

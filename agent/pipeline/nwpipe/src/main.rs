@@ -7,6 +7,7 @@
 //! variables, same backend calls, same outbox files. The Go agent runs it
 //! instead of `python main.py` when it is installed (`AGENT_PIPELINE`).
 
+mod agents;
 mod api;
 mod camera;
 mod capacity;
@@ -116,6 +117,7 @@ async fn main() {
         describer: Arc::new(describer),
         outbox,
         sender,
+        agents: Arc::new(agents::AgentHost::new()),
     });
 
     let (tx, rx) = tokio::sync::watch::channel(false);

@@ -26,6 +26,8 @@ pub struct Api {
     plain: Client,
     worker_id: String,
     assignments: Mutex<(Option<String>, Vec<Value>)>,
+    /// Task-agent plans from the last assignments answer.
+    agents: Mutex<Vec<Value>>,
 }
 
 /// Status codes that mean "never going to work": drop the event.
@@ -54,6 +56,7 @@ impl Api {
             plain,
             worker_id: cfg.worker_id.clone(),
             assignments: Mutex::new((None, Vec::new())),
+            agents: Mutex::new(Vec::new()),
         }
     }
 
@@ -85,7 +88,7 @@ impl Api {
     #[allow(clippy::too_many_arguments)]
     pub async fn send_heartbeat(
         &self, cameras: Vec<Value>, capacity: usize, capacity_source: &str, load_state: &str,
-        load_reason: Option<String>, rejected: Vec<String>, event_backlog: Option<Value>, system: Option<Value>,
+        load_reason: Option<String>, rejected: Vec<String>, event_backlog: Option<Value>, system: Option<Value>, agents: Vec<Value>,
     ) -> bool {
         let mut payload = json!({
             "worker_id": self.worker_id,
@@ -101,6 +104,9 @@ impl Api {
         }
         if let Some(s) = system {
             payload["system"] = s;
+        }
+        if !agents.is_empty() {
+            payload["agents"] = Value::Array(agents);
         }
         match self.client.post(self.url("/internal/heartbeat")).json(&payload).send().await {
             Ok(r) => r.status() == StatusCode::OK,
@@ -142,8 +148,14 @@ impl Api {
             }
         };
         let list = body.get("assignments").and_then(|a| a.as_array()).cloned().unwrap_or_default();
+        *self.agents.lock().unwrap() = body.get("agents").and_then(|a| a.as_array()).cloned().unwrap_or_default();
         *self.assignments.lock().unwrap() = (etag, list.clone());
         Some(list)
+    }
+
+    /// Task-agent plans placed on this box (from the last assignments answer).
+    pub fn agent_plans(&self) -> Vec<Value> {
+        self.agents.lock().unwrap().clone()
     }
 
     pub async fn get_setup_jobs(&self) -> Vec<Value> {

@@ -18,6 +18,7 @@ from event_packager import EventPackager
 from gcs_uploader import GCSUploader
 from api_client import ApiClient
 from yolo_detector import decide, shared_yolo
+from task_agents import shared_agents
 from pose_detector import shared_pose
 from person_tracker import PersonTracker
 from sequence_engine import SequenceState, advance, build_detected_event
@@ -42,6 +43,7 @@ class CameraWorker:
         self.ring_buffer = self.source.ring_buffer
         self.gemini = gemini
         self.yolo = shared_yolo()
+        self.agents = shared_agents()
         # Footfall runs off the YOLO person detections the gate already
         # produces — no extra inference, so a camera with counting lines costs
         # no more per frame than one without.
@@ -127,6 +129,7 @@ class CameraWorker:
                     continue
 
                 self.last_frame_time = time.time()
+                await self._drain_agent_ticks(frame)
 
                 # Everything past this point is the expensive part (pose, YOLO,
                 # Gemini escalation) — the part whose cost decides how many
@@ -135,13 +138,17 @@ class CameraWorker:
                 cfg = self._pixel_config(frame)
 
                 watch_down = "person_down" in self.camera_config.enabled_events
+                agents_here = self.agents.wants(self.camera_config.camera_id)
+                agent_tracks = []
                 if config.pose_enabled and self.pose.available and (
-                    self.camera_config.step_sequence or watch_down
+                    self.camera_config.step_sequence or watch_down or agents_here
                 ):
                     self.pose_calls += 1
                     poses = await asyncio.to_thread(self.pose.detect, frame)
                     if poses is not None:
                         tracks = self.tracker.update(poses, time.time())
+                        if agents_here:
+                            agent_tracks = tracks
                         if watch_down:
                             for event in self.person_down.update(
                                 tracks, time.time(), config.pose_keypoint_confidence
@@ -177,6 +184,15 @@ class CameraWorker:
                             "frame; escalating to Gemini instead of dropping"
                         )
                     else:
+                        if agents_here:
+                            h, w = frame.shape[:2]
+                            for event in self.agents.observe_frame(
+                                self.camera_config.camera_id, w, h, yolo_detections, agent_tracks
+                            ):
+                                self.events_detected += 1
+                                await self.packager.package_and_send(
+                                    event, frame, self.ring_buffer, self.camera_config
+                                )
                         # Count crossings BEFORE decide() branches: the "drop"
                         # path returns early, and footfall must still be
                         # counted on a frame that produced no event.
@@ -241,6 +257,12 @@ class CameraWorker:
                 logger.error(f"[{self.camera_config.name}] Pipeline error: {e}")
                 self.errors.append(str(e)[:100])
                 await asyncio.sleep(1)
+
+    async def _drain_agent_ticks(self, frame) -> None:
+        """Task-agent emissions the supervisor's tick queued for this camera."""
+        for event in self.agents.take_pending(self.camera_config.camera_id):
+            self.events_detected += 1
+            await self.packager.package_and_send(event, frame, self.ring_buffer, self.camera_config)
 
     async def _latest_frame_loop(self):
         """Periodically encode and upload the most recent frame to GCS for live snapshot polling."""

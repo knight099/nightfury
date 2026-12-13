@@ -11,6 +11,7 @@ from vision_router import VisionRouter
 from api_client import ApiClient
 from event_outbox import OutboxSender, get_outbox
 from gcs_uploader import GCSUploader
+from task_agents import shared_agents
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +99,7 @@ class WorkerSupervisor:
         reconcile_task = asyncio.create_task(self._reconcile_loop())
         setup_task = asyncio.create_task(self._setup_loop())
         outbox_task = asyncio.create_task(self._outbox_loop())
+        agents_task = asyncio.create_task(self._agent_tick_loop())
         try:
             while True:
                 await asyncio.sleep(config.health_report_interval)
@@ -109,7 +111,7 @@ class WorkerSupervisor:
                 await reconcile_task
             except (asyncio.CancelledError, Exception):
                 pass
-            for task in (setup_task, outbox_task):
+            for task in (setup_task, outbox_task, agents_task):
                 task.cancel()
                 try:
                     await task
@@ -137,6 +139,17 @@ class WorkerSupervisor:
                 logger.warning(f"outbox drain failed: {e}")
             await asyncio.sleep(config.outbox_drain_interval_seconds)
 
+    async def _agent_tick_loop(self):
+        """Once a second: time-driven task-agent rules (absence, schedules)."""
+        while True:
+            try:
+                await asyncio.sleep(1)
+                shared_agents().tick(list(self.workers))
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.error(f"Task-agent tick error: {e}")
+
     async def _cold_start_configs(self) -> list[CameraConfig]:
         """Try backend first, fall back to cameras.json on failure."""
         assignments = await self.api_client.get_assignments()
@@ -146,6 +159,7 @@ class WorkerSupervisor:
         if not assignments:
             logger.info("Backend returned no assignments at cold start")
             return []
+        shared_agents().sync(getattr(self.api_client, "agent_plans", []))
         return [CameraConfig.from_assignment(a) for a in assignments]
 
     async def _reconcile_loop(self):
@@ -164,6 +178,7 @@ class WorkerSupervisor:
         if assignments is None:
             logger.debug("Reconcile: skipped (backend unreachable)")
             return
+        shared_agents().sync(getattr(self.api_client, "agent_plans", []))
 
         desired: dict[str, CameraConfig] = {}
         for a in assignments:
@@ -383,6 +398,7 @@ class WorkerSupervisor:
             rejected_cameras=sorted(self.rejected),
             event_backlog=await self._event_backlog(),
             system=self.system_load.read(),
+            agents=shared_agents().report(),
         )
 
         # Restart dead workers

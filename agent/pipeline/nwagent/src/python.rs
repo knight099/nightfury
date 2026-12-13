@@ -4,7 +4,7 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-use crate::compile::{compile, verify_plan, Plan};
+use crate::compile::{verify_plan, Plan};
 use crate::runtime::{Engine, Observation};
 use crate::spec::AgentSpec;
 
@@ -63,8 +63,88 @@ fn replay(plan_json: &str, observations_json: &str) -> PyResult<String> {
     Ok(serde_json::to_string(&out).expect("emissions serialise"))
 }
 
+fn events_json(events: Vec<crate::AgentEvent>) -> String {
+    let v: Vec<serde_json::Value> = events
+        .iter()
+        .map(|e| {
+            serde_json::json!({
+                "agent_id": e.agent_id,
+                "emission": e.emission,
+                "metadata": e.metadata(),
+                "description": crate::describe(&e.emission),
+            })
+        })
+        .collect();
+    serde_json::to_string(&v).expect("events serialise")
+}
+
+/// The node-side host for the Python pipeline: the same code nwpipe runs.
+/// JSON in, JSON out.
+#[pyclass(module = "nwagent")]
+struct Host {
+    inner: crate::AgentHost,
+}
+
+#[pymethods]
+impl Host {
+    #[new]
+    fn new() -> Self {
+        Host { inner: crate::AgentHost::new() }
+    }
+
+    /// Plans from the assignments answer (JSON list). Returns (started, stopped).
+    fn sync(&self, agents_json: &str) -> PyResult<(Vec<String>, Vec<String>)> {
+        let v: Vec<serde_json::Value> = serde_json::from_str(agents_json).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(self.inner.sync(&v))
+    }
+
+    fn wants(&self, source: &str) -> bool {
+        self.inner.wants(source)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    /// dets: [(class, confidence, (x1, y1, x2, y2))]; tracks: [(id, (x1, y1, x2, y2), pose label)].
+    /// Returns the events as JSON.
+    #[allow(clippy::type_complexity)]
+    fn observe_frame(
+        &self, py: Python<'_>, source: &str, ts_ms: i64, width: usize, height: usize,
+        dets: Vec<(String, f64, (f64, f64, f64, f64))>, tracks: Vec<(i64, (f64, f64, f64, f64), String)>,
+    ) -> String {
+        let d: Vec<(String, f64, [f64; 4])> = dets.into_iter().map(|(c, p, b)| (c, p, [b.0, b.1, b.2, b.3])).collect();
+        let t: Vec<(i64, [f64; 4], String)> = tracks.into_iter().map(|(i, b, l)| (i, [b.0, b.1, b.2, b.3], l)).collect();
+        py.detach(|| {
+            let obs = crate::frame_observation(source, ts_ms, width, height, &d, &t);
+            events_json(self.inner.observe(&obs))
+        })
+    }
+
+    /// Any observation as JSON (audio, sensor). Returns the events as JSON.
+    fn observe(&self, observation_json: &str) -> PyResult<String> {
+        let obs: Observation = serde_json::from_str(observation_json).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(events_json(self.inner.observe(&obs)))
+    }
+
+    /// Time-driven rules; emissions queue for the first listed camera they
+    /// name. Returns [(agent id, rule id)] no camera here could take.
+    fn tick(&self, now_ms: i64, cameras: Vec<String>) -> Vec<(String, String)> {
+        self.inner.tick(now_ms, |sources| sources.iter().find(|s| cameras.contains(s)).cloned())
+    }
+
+    fn take_pending(&self, camera_id: &str) -> String {
+        events_json(self.inner.take_pending(camera_id))
+    }
+
+    fn report(&self) -> String {
+        serde_json::to_string(&self.inner.report()).expect("report serialises")
+    }
+}
+
 #[pymodule]
 fn nwagent(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<Host>()?;
     m.add_function(wrap_pyfunction!(validate, m)?)?;
     m.add_function(wrap_pyfunction!(compile_spec, m)?)?;
     m.add_function(wrap_pyfunction!(normalise, m)?)?;

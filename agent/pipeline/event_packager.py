@@ -67,6 +67,8 @@ class EventPackager:
             "clip_url": None,
             "ai_model": event.ai_model or config.gemini_model,
         }
+        if event.metadata:
+            payload["metadata_extra"] = event.metadata
         if camera_config.reid:
             # From the clean frame (the snapshot drew on a copy).
             appearance = get_describer().describe(frame, event.bounding_boxes)

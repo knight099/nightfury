@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 nwframe = { path = "../nwframe", default-features = false }
+nwagent = { path = "../nwagent", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "signal", "sync", "fs", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
