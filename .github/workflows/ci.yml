@@ -127,6 +127,9 @@ jobs:
         run: |
           GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/agent
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null ./cmd/agent
+      - name: nwnode (the agent as one Rust binary) unit tests
+        working-directory: agent/nwnode
+        run: cargo test --release
 
   frontend:
     name: Frontend (build)

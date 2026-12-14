@@ -2,13 +2,13 @@
 # Install the Nightwatch agent + detection pipeline on a Linux PC or server
 # (Debian/Ubuntu, Fedora/RHEL, Arch), as a systemd service.
 #
-#   sudo ./install-linux.sh --backend https://api.example.com [--binary ./nightwatch-agent]
+#   sudo ./install-linux.sh --backend https://api.example.com [--binary ./nightwatch-agent] [--rust]
 #        [--wheel ./nwframe-*.whl] [--nwpipe ./nwpipe] [--ignore-lid] [--no-service]
 #        [--prefix /opt/nightwatch]
 #
 # Run from a checkout (or the unpacked release), so ../pipeline is the
 # pipeline source. --binary defaults to a built ../nightwatch-agent, else it
-# builds one with Go. --wheel installs the Rust stages (nwframe); without it
+# builds one with Go; --rust installs the Rust agent (agent/nwnode) instead. --wheel installs the Rust stages (nwframe); without it
 # the Rust stages are built when cargo is present, else the pipeline runs
 # its Python code (slower, same results). --nwpipe installs the native
 # pipeline binary (agent/pipeline/nwpipe), which the agent then runs instead
@@ -22,6 +22,7 @@ set -eu
 
 BACKEND_URL="${BACKEND_URL:-}"
 BINARY=""
+RUST=0
 WHEEL=""
 NWPIPE=""
 IGNORE_LID=0
@@ -34,6 +35,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --backend) BACKEND_URL="$2"; shift 2 ;;
     --binary) BINARY="$2"; shift 2 ;;
+    --rust) RUST=1; shift ;;
     --wheel) WHEEL="$2"; shift 2 ;;
     --nwpipe) NWPIPE="$2"; shift 2 ;;
     --ignore-lid) IGNORE_LID=1; shift ;;
@@ -74,6 +76,15 @@ fi
 python3 -m venv --help >/dev/null 2>&1 || { [ "$(id -u)" = 0 ] && pkg_install python3-venv; }
 
 # 2. Agent binary.
+if [ -z "$BINARY" ] && [ "$RUST" = 1 ]; then
+  # The agent as one Rust binary (agent/nwnode): same env, state files and
+  # backend calls as the Go one, so a box switches either way without re-pairing.
+  if [ -x "$HERE/../nwnode/target/release/nightwatch-node" ]; then BINARY="$HERE/../nwnode/target/release/nightwatch-node"
+  elif command -v cargo >/dev/null 2>&1; then
+    say "building the Rust agent (nightwatch-node)"; (cd "$HERE/../nwnode" && cargo build --release -q); BINARY="$HERE/../nwnode/target/release/nightwatch-node"
+  else echo "--rust needs cargo or a built agent/nwnode/target/release/nightwatch-node" >&2; exit 1
+  fi
+fi
 if [ -z "$BINARY" ]; then
   if [ -x "$HERE/../nightwatch-agent" ]; then BINARY="$HERE/../nightwatch-agent"
   elif command -v go >/dev/null 2>&1; then

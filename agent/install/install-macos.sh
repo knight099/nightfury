@@ -2,7 +2,7 @@
 # Install the Nightwatch agent + detection pipeline on a Mac, as a launchd
 # daemon that starts at boot.
 #
-#   sudo ./install-macos.sh --backend https://api.example.com [--binary ./nightwatch-agent]
+#   sudo ./install-macos.sh --backend https://api.example.com [--binary ./nightwatch-agent] [--rust]
 #        [--wheel ./nwframe-*.whl] [--no-sleep]
 #
 # Needs Homebrew for FFmpeg (and Python 3.10+ if the system one is older).
@@ -14,6 +14,7 @@ set -eu
 
 BACKEND_URL="${BACKEND_URL:-}"
 BINARY=""
+RUST=0
 WHEEL=""
 NO_SLEEP=0
 PREFIX=/usr/local/nightwatch
@@ -23,6 +24,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --backend) BACKEND_URL="$2"; shift 2 ;;
     --binary) BINARY="$2"; shift 2 ;;
+    --rust) RUST=1; shift ;;
     --wheel) WHEEL="$2"; shift 2 ;;
     --no-sleep) NO_SLEEP=1; shift ;;
     -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
@@ -47,6 +49,15 @@ if ! $PY -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
   say "installing python"; brew_install python@3.12; PY="$(ls /opt/homebrew/bin/python3.12 /usr/local/bin/python3.12 2>/dev/null | head -1)"
 fi
 
+if [ -z "$BINARY" ] && [ "$RUST" = 1 ]; then
+  # The agent as one Rust binary (agent/nwnode): same env, state files and
+  # backend calls as the Go one, so a box switches either way without re-pairing.
+  if [ -x "$HERE/../nwnode/target/release/nightwatch-node" ]; then BINARY="$HERE/../nwnode/target/release/nightwatch-node"
+  elif command -v cargo >/dev/null 2>&1; then
+    say "building the Rust agent (nightwatch-node)"; (cd "$HERE/../nwnode" && cargo build --release -q); BINARY="$HERE/../nwnode/target/release/nightwatch-node"
+  else echo "--rust needs cargo or a built agent/nwnode/target/release/nightwatch-node" >&2; exit 1
+  fi
+fi
 if [ -z "$BINARY" ]; then
   if [ -x "$HERE/../nightwatch-agent" ]; then BINARY="$HERE/../nightwatch-agent"
   elif command -v go >/dev/null 2>&1; then
