@@ -1,5 +1,5 @@
 import os
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -228,6 +228,15 @@ class Settings(BaseSettings):
     local_detection_fastpath_confidence: float = 0.80
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @field_validator("redis_url")
+    @classmethod
+    def _tls_for_managed_redis(cls, v: str) -> str:
+        # Upstash only accepts TLS; a plain redis:// URL copied from its
+        # console fails to connect.
+        if v.startswith("redis://") and ".upstash.io" in v:
+            return "rediss://" + v[len("redis://"):]
+        return v
 
     @model_validator(mode="after")
     def _refuse_placeholder_secrets(self) -> "Settings":
