@@ -18,6 +18,8 @@ def _get_engine():
             connect_args = {"ssl": "require"}
         elif "pooler.supabase.com" in url:
             connect_args = {"ssl": False}
+        elif ".neon.tech" in url:
+            connect_args = {"ssl": "require"}
         _engine = create_async_engine(
             settings.database_url,
             poolclass=NullPool,
