@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
-from app.config import settings
+from app.config import MISCONFIGURED, settings
 from app.core.bus import bus, run_once
 from app.core.database import async_session_factory, engine
 from app.core.middleware import ImpersonationAuditMiddleware, RequestIDMiddleware, TimingMiddleware
@@ -130,6 +130,10 @@ def _once(name: str, ttl_seconds: int, job):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if MISCONFIGURED:
+        # No scheduler, dispatcher or seeding with placeholder secrets.
+        yield
+        return
     # Startup
     # A failed check only stops startup when REQUIRE_TENANT_RLS is set; a DB
     # blip during a cold start must not take the API down otherwise.
@@ -245,9 +249,38 @@ async def invalid_request(request: Request, exc: RequestValidationError):
     })
 
 
+class MisconfiguredGuard:
+    """Refuse every route but the health checks while secrets are unset.
+
+    Innermost, so CORS still wraps the 503 and the dashboard can show it.
+    """
+
+    ALLOWED = {"/health", "/healthz", "/readyz"}
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if MISCONFIGURED and scope["type"] in ("http", "websocket") and scope["path"] not in self.ALLOWED:
+            detail = (
+                "Server misconfigured: set " + ", ".join(MISCONFIGURED)
+                + " on the backend to random values of at least 16 characters, then redeploy."
+            )
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1011})
+                return
+            await JSONResponse(status_code=503, content={"detail": detail})(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+if MISCONFIGURED:
+    logger.error("Refusing to serve: placeholder or short secrets: %s", ", ".join(MISCONFIGURED))
+
 # Middleware — order matters: last added = outermost (first to handle request/response).
 # CORSMiddleware must be outermost so CORS headers are present on ALL responses,
 # including errors thrown by inner middleware (rate limiter, etc.).
+app.add_middleware(MisconfiguredGuard)
 app.add_middleware(TimingMiddleware)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(ImpersonationAuditMiddleware)

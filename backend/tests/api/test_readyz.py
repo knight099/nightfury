@@ -39,7 +39,7 @@ async def test_readyz_ready_at_head(client, db_session):
     try:
         resp = await client.get("/readyz")
         assert resp.status_code == 200, resp.json()
-        assert resp.json() == {"status": "ready", "checks": {"database": "ok", "redis": "ok"}}
+        assert resp.json() == {"status": "ready", "checks": {"database": "ok", "redis": "ok", "config": "ok"}}
     finally:
         await db_session.execute(text("DROP TABLE alembic_version"))
         await db_session.commit()

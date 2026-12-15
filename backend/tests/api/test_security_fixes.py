@@ -365,3 +365,33 @@ async def test_webhook_signed_with_rule_secret(monkeypatch):
     expected = hmac.new(b"rule-secret", f"{ts}.{sent['content']}".encode(), hashlib.sha256).hexdigest()
     assert sent["headers"]["X-Nightwatch-Signature"] == expected
     assert sent["follow"] is False
+
+
+def test_missing_secrets_boot_misconfigured_not_crash():
+    """A deploy without its secrets must boot, answer health, and refuse the rest by name."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    code = (
+        "from fastapi.testclient import TestClient\n"
+        "from app.main import app\n"
+        "with TestClient(app) as c:\n"
+        "    print(c.get('/healthz').status_code)\n"
+        "    r = c.post('/api/auth/login', json={'username': 'a', 'password': 'b'})\n"
+        "    print(r.status_code, r.json()['detail'])\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k not in ("SECRET_KEY", "WORKER_API_KEY", "STREAM_TOKEN_SECRET", "DEBUG")}
+    env["STREAM_TOKEN_SECRET"] = "short"
+    env["SECRET_KEY"] = "z" * 32
+    env["WORKER_API_KEY"] = "w" * 32
+    out = subprocess.run(
+        [sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[2], env=env,
+        capture_output=True, text=True, timeout=120,
+    )
+    assert out.returncode == 0, out.stderr[-2000:]
+    lines = out.stdout.strip().splitlines()
+    assert lines[-2] == "200"
+    assert lines[-1].startswith("503 Server misconfigured: set STREAM_TOKEN_SECRET")
+    assert "SECRET_KEY," not in lines[-1]

@@ -104,8 +104,12 @@ REDIS_URL=rediss://...
 SECRET_KEY=<32-byte random hex>
 WORKER_API_KEY=<random, >=16 chars; legacy X-Worker-Key>
 STREAM_TOKEN_SECRET=<random, >=16 chars; live-view tokens>
-# Production refuses to boot if any of the three secrets above is a
-# "change-me" placeholder or shorter than 16 chars.
+# Outside DEBUG, if any of the three secrets above is a "change-me"
+# placeholder or shorter than 16 chars, the API boots but answers every
+# route except /healthz and /readyz with 503 naming the variables to set
+# (/readyz reports them under checks.config).
+# Browsers can only call the API from APP_PUBLIC_URL, DASHBOARD_BASE_URL or
+# CORS_EXTRA_ORIGINS (comma-separated): add the dashboard's domain there.
 TWILIO_ACCOUNT_SID=...        # SMS + phone-call alerts
 TWILIO_AUTH_TOKEN=...
 TWILIO_FROM_NUMBER=+1...

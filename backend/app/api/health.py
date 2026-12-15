@@ -76,11 +76,14 @@ async def readyz(db: AsyncSession = Depends(get_db, scope="function")):
             await db.rollback()
         except Exception:
             pass
-    ready = db_ok and redis_ok
+    from app.config import MISCONFIGURED
+
+    config_msg = ("unset: " + ", ".join(MISCONFIGURED)) if MISCONFIGURED else "ok"
+    ready = db_ok and redis_ok and not MISCONFIGURED
     return JSONResponse(
         status_code=200 if ready else 503,
         content={
             "status": "ready" if ready else "not_ready",
-            "checks": {"database": db_msg, "redis": redis_msg},
+            "checks": {"database": db_msg, "redis": redis_msg, "config": config_msg},
         },
     )

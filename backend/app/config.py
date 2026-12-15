@@ -237,15 +237,8 @@ class Settings(BaseSettings):
         protects every session, so a deploy that forgot to set them must
         fail loudly instead of running with values published in the repo.
         """
-        if self.debug:
-            return self
-        bad = [
-            name.upper()
-            for name in _SECRET_FIELDS
-            if getattr(self, name).startswith(_PLACEHOLDER_PREFIX)
-            or len(getattr(self, name)) < _MIN_SECRET_LEN
-        ]
-        if bad:
+        bad = self.unsafe_secrets()
+        if bad and not _BOOT_DEGRADED:
             raise ValueError(
                 "Refusing to start with placeholder or short secrets: "
                 + ", ".join(bad)
@@ -254,4 +247,41 @@ class Settings(BaseSettings):
             )
         return self
 
-settings = Settings()
+    def unsafe_secrets(self) -> list[str]:
+        """Secrets still at a placeholder or too short (none in debug)."""
+        if self.debug:
+            return []
+        return [
+            name.upper()
+            for name in _SECRET_FIELDS
+            if getattr(self, name).startswith(_PLACEHOLDER_PREFIX)
+            or len(getattr(self, name)) < _MIN_SECRET_LEN
+        ]
+
+
+# A deploy that forgot its secrets must not run with values published in the
+# repo, but it must not crash on import either: a crashed serverless function
+# answers every request (health included) with an opaque platform error and
+# says nothing about why. Instead the app boots "misconfigured": app.main
+# refuses every route except the health checks with a 503 that names the
+# variables to set, so the placeholder secrets are never used for anything.
+_BOOT_DEGRADED = False
+
+
+def _load_settings() -> Settings:
+    global _BOOT_DEGRADED
+    try:
+        return Settings()
+    except ValueError as exc:
+        if "placeholder or short secrets" not in str(exc):
+            raise
+    _BOOT_DEGRADED = True
+    try:
+        return Settings()
+    finally:
+        _BOOT_DEGRADED = False
+
+
+settings = _load_settings()
+# Names of the secrets that must be set before the API serves anything.
+MISCONFIGURED: list[str] = settings.unsafe_secrets()
